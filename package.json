@@ -1,0 +1,24 @@
+{
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@types/three": "^0.187.0",
+    "playwright": "1.64.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node rally.test.mjs",
+    "offline": "node offline.mjs",
+    "browser": "node check.mjs",
+    "campaign": "node campaign.mjs"
+  },
+  "type": "module"
+}
