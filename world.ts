@@ -1,3 +1,6 @@
+import { blackout, powerAt } from "./lighting.ts";
+import { landmarks, deer, star } from "./landmarks.ts";
+import type { Run } from "./rally.ts";
 import * as T from "three";
 import {
   box,
@@ -7,26 +10,40 @@ import {
   group,
   gift,
   snowman,
-  sled,
   red,
   white,
   gold,
   brown,
   dark,
   type Obj,
-} from "./models";
-import { Track, obstacleX } from "./rally";
+} from "./models.ts";
+import { Track, obstacleX } from "./rally.ts";
 const { sin, cos, abs, min, max, PI } = Math;
-const lamps = [-0xff3d50, -0xffe273, -0x4effc0, -0x8deaff];
+const lamps = powerAt("race", 0)
+  ? [-0xff3d50, -0xffe273, -0x4effc0, -0x8deaff]
+  : [blackout.bulb, 0x29354a, blackout.metal, 0x4a5568];
 const plank = 0x875041;
 function pine(a: Obj, s: number, lit = false) {
-  a.scale.setScalar(s);
+  // Independent aspect ratios and uneven layers break up repeated silhouettes.
+  const variation = sin(a.position.z * 8.351 + a.position.x * 1.14);
+  a.scale.set(s, s * (1 + 0.21 * variation), s);
   cyl(a, plank, 0, 1.1, 0, 0.32, 2.2);
   for (let i = 0; i < 4; i++) {
     let radius = 2.24 - 0.38 * i,
       y = 2.5 + 1.25 * i;
-    peak(a, i % 2 ? 0x075258 : 0x0d6558, 0, y, 0, radius, 3.55);
-    peak(a, white, 0, y + 0.34, 0, radius * 0.92, 3.26);
+    const offset = variation * 0.095 * (i - 1);
+    const green = variation > 0 ? 0x164449 : i % 2 ? 0x075258 : 0x0d6558;
+    const needles = peak(a, green, offset, y, 0, radius, 3.55);
+    const cap = peak(
+      a,
+      variation > 0.6 ? 0xd7e9fc : white,
+      offset,
+      y + 0.47 + 0.16 * variation,
+      0,
+      radius * (0.84 + 0.045 * variation),
+      3.12,
+    );
+    cap.rotation.z = needles.rotation.z = variation * (i % 2 ? -0.067 : 0.045);
     if (lit)
       for (let k = 0; k < 11; k++) {
         let t = k * 0.572;
@@ -42,7 +59,8 @@ function pine(a: Obj, s: number, lit = false) {
   }
   if (lit) {
     for (let i = 0; i < 3; i++)
-      box(a, -gold, 0, 8.15, 0, 0.22, 1.16, 0.22).rotation.z = (i * PI) / 3;
+      box(a, blackout.metal, 0, 8.15, 0, 0.22, 1.16, 0.22).rotation.z =
+        (i * PI) / 3;
   }
 }
 function house(a: Obj, color: number, big = false) {
@@ -63,7 +81,11 @@ function house(a: Obj, color: number, big = false) {
         let w = group(a, k ? side * 4.04 : side * 2.42, y, k ? 1 : 3.54);
         w.rotation.y = k ? (side * PI) / 2 : 0;
         box(w, plank, 0, 0, 0, 1.86, 1.96, 0.21);
-        box(w, -0xffbd55, 0, 0, 0.12, 1.55, 1.53, 0.1);
+        box(w, blackout.glass, 0, 0, 0.12, 1.55, 1.53, 0.1);
+        if (!k && !j && side === 1 && big) {
+          ball(w, 0x0d1523, 0.32, 0.13, 0.178, 0.19, 0.22, 0.025);
+          ball(w, 0x0d1523, 0.32, -0.49, 0.18, 0.37, 0.45, 0.026);
+        }
         box(w, brown, 0, 0, 0.19, 0.09, 1.6, 0.1);
         box(w, brown, 0, 0, 0.19, 1.6, 0.09, 0.1);
         box(w, white, 0, -0.96, 0.15, 2, 0.19, 0.46);
@@ -126,7 +148,9 @@ function batch(root: Obj, scene: Obj) {
       let key =
         m.geometry.uuid +
         m.material.type +
-        Math.floor(m.matrixWorld.elements[14] / 85);
+        Math.floor(m.matrixWorld.elements[12] / 128) +
+        ":" +
+        Math.floor(m.matrixWorld.elements[14] / 96);
       if (!sets.has(key)) sets.set(key, []);
       sets.get(key)!.push(m);
     }
@@ -157,75 +181,228 @@ function terrain(track: Track, root: Obj) {
     rgb: number[] = [],
     faces: number[] = [];
   const color = new T.Color();
+  const shoulder = new T.Color(colors[5]);
+  const palette = colors.map((rgb) => new T.Color(rgb));
+  const woodsColor = new T.Color();
   const strips = [
     -65, -34, -19, -10, -4, -1, 0, 0.026, 0.13, 0.19, 0.24, 0.31, 0.494, 0.506,
     0.69, 0.76, 0.81, 0.87, 0.974, 1, 2, 5, 11, 20, 35, 66,
   ];
-  function line(d: number) {
+  function line(d: number, approach = false) {
     let center = track.center(d),
       w = track.width(d),
       road = track.road(d);
     let deck = track.deck(d),
       edge = deck ? track.limit(d) : w;
-    return strips.map((t) => {
+    const forest = track.forest(d);
+    // Let snow reach under buildings and trees in clearings. Taper the
+    // inside of tight turns before a strip can fold back across the road.
+    const verge = (side: number) => {
+      if (track.fast) return 7;
+      let reach = track.id === 4 ? 12 : 32;
+      for (let j = -32; j <= 32; j += 4) {
+        const curvature = side * track.bend(d + j);
+        if (curvature > 0)
+          reach = min(reach, 0.91 / curvature - edge + abs(j) * 0.6);
+      }
+      if (side === track.side && d > track.fork - 46 && d < track.merge + 46) {
+        const toJunction = min(abs(d - track.fork), abs(d - track.merge));
+        reach = min(reach, 9 + toJunction * 0.44);
+      }
+      return max(9, reach);
+    };
+    const left = verge(-1),
+      right = verge(1);
+    // Each half of the Y ends at the SAME world-space seam. Pair rows by
+    // real metres, since branch station numbers advance at different rates.
+    const u = track.branchDistance(d),
+      len = track.junctionLength;
+    const shared = !approach && u >= -1e-6 && u < len + 14;
+    const innerSide = track.fast ? -track.side : track.side;
+    const mid = track.point(0, d);
+    let seam = mid,
+      crown = track.elevationAt(d);
+    if (shared) {
+      const other = track.fast ? track.main : track.shortcut!;
+      const nearFork = d < track.bridge;
+      const at = nearFork
+        ? track.fork + u / other.scale
+        : track.merge - u / other.scale;
+      const there = other.point(0, at),
+        weight = w / (w + other.width(at));
+      crown = (crown + other.elevationAt(at)) * 0.5;
+      seam = {
+        x: mid.x + (there.x - mid.x) * weight,
+        z: mid.z + (there.z - mid.z) * weight,
+        a: mid.a,
+      };
+    }
+    const blend = min(1, max(0, (u - len) / 14));
+    return strips.map((t, i) => {
       let x =
         center + (t < 0 ? t - edge : t > 1 ? t - 1 + edge : (t * 2 - 1) * edge);
-      let outside = t < 0 || t > 1;
-      let y = outside ? track.ground(x, d) : track.height(d);
-      if (track.id === 4 && outside && !deck) {
-        x =
-          center +
-          Math.sign(x - center) *
-            (15 + Math.min(3, Math.max(0, abs(x - center) - edge - 1)) * 0.13);
+      if (forest) {
+        // Put mesh vertices directly in the wheel ruts even as the trail widens.
+        const side = i < 13 ? -1 : 1;
+        const inner = side < 0 ? i : 25 - i;
+        if (inner === 10) x = side * 1.94;
+        if (inner === 11) x = side * 1.2;
+        if (inner === 12) x = side * 0.46;
       }
-      if (deck && outside) y -= 11;
-      if (!deck && outside && track.id !== 4)
-        y +=
-          max(0, abs(x - center) - 20) *
-          (0.36 + 0.24 * cos(d * 0.078 + x * 0.093));
-      return { x, y, c: outside ? (track.id === 4 ? 3 : 5) : road };
+      const outside = t < 0 || t > 1;
+      const extent = abs(x) - edge;
+      const inner = shared && x * innerSide > 0;
+      const divider = inner && u <= len + 0.00001;
+      if (outside) {
+        let reach = x < 0 ? left : right;
+        if (!approach && x * innerSide > 0 && u >= 0)
+          reach = min(reach, max(0, (u - len) * 0.34));
+        x = Math.sign(x) * (edge + min(extent, reach));
+      }
+      let y = track.ground(x, d);
+      const point = track.point(x, d);
+      if (inner) {
+        const fraction = min(1, abs(x) / w);
+        // Stitch the inside shoulders into a low snow ridge until both
+        // trails have their own verges. Keep its crest out of the tyre path.
+        const fade = max(0, (blend - 0.7) / 0.3);
+        const mix = outside
+          ? min(1, blend * 2) * (extent > 15 ? fade : 1)
+          : min(1, blend * 2);
+        point.x =
+          point.x * mix + (1 - mix) * (mid.x + (seam.x - mid.x) * fraction);
+        point.z =
+          point.z * mix + (1 - mix) * (mid.z + (seam.z - mid.z) * fraction);
+        if (divider) y = track.elevationAt(d);
+        else if (outside && extent > 15)
+          y = y * fade + (1 - fade) * (crown + 1.25 * sin(blend * PI));
+      }
+      if (outside && extent > 40 && !divider)
+        y -= extent * (inner ? max(0, (blend - 0.7) / 0.3) : 1);
+      return {
+        ...point,
+        divider,
+        inner,
+        y,
+        c: track.surface(x, d),
+        across: x,
+        lateral: x / w,
+        d,
+      };
     });
   }
-  let last = line(-38);
-  for (let d = -37; d <= track.length + 48; d++) {
-    let row = line(d);
+  const from = track.fast ? track.fork : -38,
+    to = track.fast ? track.merge : track.length + 48;
+  // Sample identical cross sections on both branches. Include exact ramp
+  // boundaries so a fractional landing station never loses the last triangle.
+  const stations = new Set<number>([from, to]);
+  for (let d = from + 1; d < to; d++) {
+    if (track.fast && track.branchDistance(d) < track.junctionLength + 14)
+      continue;
+    stations.add(d);
+  }
+  if (track.fast)
+    for (let u = 1; u <= track.junctionLength + 14; u++) {
+      stations.add(track.fork + u / track.scale);
+      stations.add(track.merge - u / track.scale);
+    }
+  for (const ramp of track.ramps) {
+    const metric = track.metric(ramp.at);
+    for (let i = 0; i <= ramp.run * 2; i++)
+      stations.add(ramp.at - (i * 0.5) / metric);
+    stations.add(ramp.at + ramp.gap / metric);
+  }
+  let previous = from;
+  let last = line(from);
+  for (const d of [...stations].sort((a, b) => a - b).slice(1)) {
+    let row = line(d, !track.fast && d === track.fork),
+      woodland = track.forest(d);
     for (let i = 0; i < row.length - 1; i++) {
       let exterior = i < 6 || i >= 19;
-      if (exterior && track.deck(d)) continue;
+      if (
+        track.gap((d + previous) / 2) ||
+        (exterior && row[i].divider && last[i].divider) ||
+        (exterior && (track.deck(d) || (track.cliff(d) && i >= 19)))
+      )
+        continue;
       const n = vertices.length / 3,
         mat = row[exterior && i < 6 ? i : i + 1].c;
       let brightness =
         1 + 0.026 * sin(d * 187.63 + i * 38) + 0.015 * cos(d * 0.88 + i);
       if ([8, 10, 14, 16].includes(i)) brightness *= 0.85;
       color.setHex(colors[mat]).multiplyScalar(brightness);
-      if ((i === 6 || i === 18) && !exterior)
+      if (!woodland && (i === 6 || i === 18) && !exterior && !row[i].divider)
         color.setHex(mat === 3 ? 0xc2ffff : mat === 6 ? 0xffbe41 : 0xf4faff);
-      if (i === 12 && mat === 0 && d % 9 < 4) color.setHex(0xf1d088);
+      if (
+        !woodland &&
+        i === 12 &&
+        mat === 0 &&
+        d % 9 < 4 &&
+        !track.inJunction(d, 12)
+      )
+        color.setHex(0xf1d088);
       for (let j = 0; j < 4; j++) {
         let p = (j < 2 ? last : row)[i + (j % 2)];
-        vertices.push(p.x, p.y, -d + (j < 2 ? 1 : 0));
-        rgb.push(color.r, color.g, color.b);
+        vertices.push(p.x, p.y, p.z);
+        if (track.inJunction(d, 6) && !exterior) {
+          const trackMark = abs(abs(p.across) - 1.2) < 0.6;
+          const margin = p.divider
+            ? 0
+            : min(1, max(0, (abs(p.lateral) - 0.76) * 3.9));
+          woodsColor
+            .copy(palette[mat])
+            .lerp(shoulder, woodland ? margin : 0)
+            .multiplyScalar(trackMark ? 0.72 : 0.98);
+          rgb.push(woodsColor.r, woodsColor.g, woodsColor.b);
+        } else if (woodland) {
+          // A ragged snow margin, fading into the tracks left by the tyres.
+          const lateral = p.lateral;
+          const edge =
+            abs(lateral) +
+            0.065 * sin(p.d * 0.38 + lateral * 6) +
+            0.04 * sin(p.d * 0.1);
+          const blend =
+            p.c === 3 || p.c === 5 || (p.c === 2 && abs(lateral) > 1)
+              ? 0
+              : min(1, max(0, (edge - 0.64) * 2.65));
+          woodsColor.copy(palette[p.c]).lerp(shoulder, blend);
+          const rut = abs(abs(p.across) - 1.2) < 0.55 ? 0.8 : 1;
+          woodsColor.multiplyScalar(
+            rut * (0.98 + sin(p.d * 0.27 + p.across) * 0.025),
+          );
+          rgb.push(woodsColor.r, woodsColor.g, woodsColor.b);
+        } else rgb.push(color.r, color.g, color.b);
       }
       faces.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
     }
-    last = row;
+    previous = d;
+    last =
+      !track.fast && (d === track.fork || d === track.merge)
+        ? line(d, d === track.merge)
+        : row;
+    if (d % 96 === 0 || d === to) {
+      flush();
+      vertices.length = rgb.length = faces.length = 0;
+    }
   }
-  let g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-  g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
-  g.setIndex(faces);
-  g.computeVertexNormals();
-  let a = new T.Mesh(
-    g,
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.8,
-      side: T.DoubleSide,
-    }),
-  );
-  a.receiveShadow = true;
-  a.userData.unique = true;
-  root.add(a);
+  function flush() {
+    let g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
+    g.setIndex(faces);
+    g.computeVertexNormals();
+    let a = new T.Mesh(
+      g,
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.8,
+        side: T.DoubleSide,
+      }),
+    );
+    a.receiveShadow = true;
+    a.userData.unique = true;
+    root.add(a);
+  }
 }
 export function landscape(track: Track) {
   let root = new T.Group(),
@@ -234,7 +411,8 @@ export function landscape(track: Track) {
     seed = 931 + id,
     sky = track.spec.sky;
   let rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  let village = id === 0 || id === 5,
+  const chimneySmoke: { cloud: Obj; y: number; x: number }[] = [];
+  let village = id === 0 || id === 10,
     night = sky >= 2;
   const place = (d: number, offset: number, y = 0) =>
     group(
@@ -243,7 +421,7 @@ export function landscape(track: Track) {
       track.ground(track.center(d) + offset, d) + y,
       -d,
     );
-  const solid = (a: Obj, r: number, type: "house" | "pine") =>
+  const solid = (a: Obj, r: number, type: "house" | "pine" | "outcrop") =>
     track.hazards.push({
       x: a.position.x,
       d: -a.position.z,
@@ -252,11 +430,27 @@ export function landscape(track: Track) {
       swing: 0,
     });
   terrain(track, root);
+  for (const o of track.hazards) {
+    if (o.type !== "pine") continue;
+    const tree = place(o.d, o.x, -0.23);
+    pine(tree, o.r / 0.32, rand() < (id === 14 ? 0.088 : 0.012));
+    tree.rotation.y = rand() * PI;
+  }
   // Buildings, guide poles and tree lines are all positioned in the same coordinates as the driving surface.
   for (let d = -20; d < track.length + 32; d += 4) {
     let w = track.width(d),
       bridge = track.deck(d);
     for (let side of [-1, 1]) {
+      if (
+        (abs(d - track.fork) < 56 || abs(d - track.merge) < 56) &&
+        side === track.side
+      )
+        continue;
+      if (
+        track.inJunction(d, 9) ||
+        track.ramps.some((r) => d > r.at - r.run - 2 && d < r.at + r.gap + 9)
+      )
+        continue;
       if (bridge) {
         let x = track.limit(d);
         let a = place(d, side * x);
@@ -268,16 +462,85 @@ export function landscape(track: Track) {
         }
         continue;
       }
-      if (d % 12 === 0) {
+      if (
+        d % 64 === 0 &&
+        abs(track.bend(d)) < 0.006 &&
+        (d < track.fork - 70 || d > track.merge + 70)
+      ) {
+        let x = track.center(d) + side * (88 + rand() * 30),
+          h = 28 + rand() * 83;
+        if (track.sceneryFits(x, d, 48)) {
+          peak(fixed, 0x667faa, x, track.height(d) + h * 0.18, -d, 48, h);
+          peak(
+            fixed,
+            0xe6f4ff,
+            x,
+            track.height(d) + h * 0.54,
+            -d,
+            14,
+            h * 0.287,
+          );
+        }
+      }
+      if (track.forest(d)) {
+        // Leave an opening around the landmark and both arms of the fork.
+        const margin = w;
+        if (abs(d - track.event) > 65 && d % 8 === 0) {
+          const offset = side * (margin + 2.6 + rand() * 2.3);
+          const bank = place(d, offset, -0.54);
+          bank.rotation.x = Math.atan(track.grade(d));
+          ball(
+            bank,
+            0xe8f6ff,
+            0,
+            0,
+            0,
+            1.9 + rand(),
+            0.74 + rand() * 0.88,
+            2.1 + rand() * 1.7,
+          );
+          if (rand() < 0.29) {
+            ball(bank, 0x59657a, 0, 1.04, 0, 1.32, 0.93, 1.27);
+            ball(bank, 0xf2fbff, 0, 1.61, 0, 1.12, 0.44, 1.04);
+            solid(bank, 1.17, "outcrop");
+          }
+        }
+        if (d % 8 === 0 && abs(d - track.event) > 44) {
+          const x = side * (margin + 7 + rand() * 2);
+          const size = 1.38 + rand() * 1.52;
+          const spruce = place(d, x, -0.49);
+          pine(spruce, size);
+          solid(spruce, 0.32 * size, "pine");
+        }
+
+        continue;
+      }
+      if (d % 12 === 0 && !(id === 2 && abs(d - track.event) < 75)) {
         let a = place(d, side * (w + 0.55));
         cyl(a, red, 0, 0.76, 0, 0.105, 1.65);
         cyl(a, -white, 0, 1.22, 0, 0.115, 0.5);
         if (night || d % 36 === 0) ball(a, -gold, 0, 1.68, 0, 0.16);
       }
-      let town = village || d < 55 || d > track.length - 50;
-      if (town && d % 20 === 0) {
+      if (id !== 4 && d % 24 === 0 && abs(d - track.event) < 119 && id !== 3) {
+        let spruce = place(d, side * (w + 7.5), -0.55);
+        pine(spruce, 1.3 + rand() * 1.28, id === 7);
+      }
+      if (track.cliff(d) && side > 0 && d % 12 === 0) {
+        let edge = place(d, w + 1.22);
+        cyl(edge, red, 0, 1.27, 0, 0.15, 2.54);
+        ball(edge, -gold, 0, 2.59, 0, 0.24);
+      }
+      if (
+        abs(d - track.fork) < 102 ||
+        abs(d - track.event) < 124 ||
+        (track.cliff(d) && side > 0)
+      )
+        continue;
+      let town =
+        (village && sin(d * 0.006) > -0.35) || d < 55 || d > track.length - 50;
+      if (town && (d % 28 === 0 || d === -16)) {
         let a = place(d, side * (w + 9 + rand() * 3), -0.61);
-        a.rotation.y = -side * 1.17 - Math.atan(track.slope(d)) * 0.54;
+        a.rotation.y = -side * 1.17;
         house(
           a,
           [0xbb3430, 0x168481, 0xd19351, 0x8f4839, 0x4666ac][
@@ -286,7 +549,23 @@ export function landscape(track: Track) {
           rand() < 0.46,
         );
         solid(a, 4.55, "house");
-      } else if (town ? d % 20 === 8 : d % 8 === 0 && id !== 4) {
+        if (d % 84 === 0 && side === 1) {
+          const chimney = group(root, a.position.x, a.position.y, -d);
+          chimney.rotation.y = a.rotation.y;
+          for (let k = 0; k < 3; k++) {
+            const cloud = ball(chimney, 0x8994ac, 2.55, 0, -1.7, 0.5);
+            chimneySmoke.push({
+              cloud,
+              x: 2.55,
+              y: a.children[3].position.y + 0.22,
+            });
+          }
+        }
+      } else if (
+        town
+          ? d % 28 === 8
+          : d % (id === 2 ? 8 : 16) === 0 && id !== 4 && id !== 1
+      ) {
         let a = place(d, side * (w + 3.3 + rand() * 4), -0.22);
         pine(
           a,
@@ -295,13 +574,13 @@ export function landscape(track: Track) {
         );
         solid(a, 0.83, "pine");
       }
-      if (id !== 4 || town) {
+      if ((id !== 4 || town) && d % 8 === 0) {
         let off = w + 1.65 + rand() * 2.9;
         ball(
           fixed,
           0xe9f8ff,
           track.center(d) + side * off,
-          track.height(d) - 0.13,
+          track.ground(side * off, d) - 0.21,
           -d,
           1.9 + rand(),
           0.73 + rand() * 0.64,
@@ -316,22 +595,16 @@ export function landscape(track: Track) {
           }
         }
       }
-      if (d % 8 === 0) {
-        let a = place(d, side * (w + 12 + rand() * 24));
+      if (d % 16 === 0 && abs(track.bend(d)) < 0.015) {
+        let a = place(d, side * (w + 8 + rand()));
         if (id === 4) a.position.x += side * 11;
-        a.position.y += max(0, abs(a.position.x - track.center(d)) - 20) * 0.25;
+        a.position.y -= 1.4;
         pine(a, 1 + rand() * 2.1);
-      }
-      if (d % 32 === 0) {
-        let x = track.center(d) + side * (65 + rand() * 60),
-          h = 28 + rand() * 83;
-        peak(fixed, 0x667faa, x, track.height(d) + h * 0.18, -d, 48, h);
-        peak(fixed, 0xe6f4ff, x, track.height(d) + h * 0.54, -d, 14, h * 0.287);
       }
       if (town && d % 24 === 0) {
         let a = place(d, side * (w + 1.5));
         cyl(a, dark, 0, 2.14, 0, 0.14, 4.42);
-        box(a, -0xffdf96, 0, 4.53, 0, 0.66, 1, 0.66);
+        box(a, blackout.bulb, 0, 4.53, 0, 0.66, 1, 0.66);
         peak(a, dark, 0, 5.22, 0, 0.68, 0.65);
       }
       if (d % 48 === 0 && town) {
@@ -341,6 +614,7 @@ export function landscape(track: Track) {
     }
     if (
       !bridge &&
+      track.clear(d) &&
       d % 40 === 0 &&
       (village || d < 44 || d > track.length - 46)
     ) {
@@ -382,32 +656,44 @@ export function landscape(track: Track) {
   }
   for (let d = 40; d < track.length; d += 16) {
     let bend = track.slope(d + 12) - track.slope(d - 9);
-    if (abs(bend) < 0.41 || track.deck(d)) continue;
+    if (
+      abs(bend) < 0.265 ||
+      track.deck(d) ||
+      abs(d - track.fork) < 37 ||
+      abs(d - track.merge) < 38
+    )
+      continue;
     let sign = Math.sign(bend),
       a = place(d, -sign * (track.width(d) + 1.4));
-    a.rotation.y = -Math.atan(track.slope(d));
+    a.rotation.y = 0;
     box(a, brown, 0, 0.99, 0, 0.23, 2, 0.18);
     box(a, -gold, 0, 2.11, 0, 2.21, 1.74, 0.16);
     for (let j of [-1, 1])
       box(a, dark, 0, 2.11 + j * 0.32, 0.12, 1.07, 0.3, 0.1).rotation.z =
         -sign * j * 0.72;
   }
-  gate(place(11, 0), track.width(11), false);
+  // Batch the starting arch separately so the banner never blocks the
+  // chase camera between crossing the line and clearing the arch.
+  const startArch = new T.Group();
+  const startParts = new T.Group();
+  gate(group(startParts, 0, track.height(11), -11), track.width(11), false);
+  batch(startParts, startArch);
   gate(place(track.length, 0), track.width(track.length), true);
-  box(
-    fixed,
-    0x185483,
-    track.center(track.bridge),
-    track.height(track.bridge) - 9,
-    -track.bridge,
-    290,
-    0.5,
-    59,
-  );
+  if (track.deck(track.bridge))
+    box(
+      fixed,
+      0x185483,
+      track.center(track.bridge),
+      track.height(track.bridge) - 9,
+      -track.bridge,
+      79,
+      0.5,
+      54,
+    );
   if (id === 4) {
     for (let d = -18; d < track.length + 26; d += 2) {
       if (track.deck(d)) continue;
-      box(fixed, 0x126997, 0, track.height(d) - 0.91, -d, 340, 0.16, 2.1);
+      box(fixed, 0x126997, 0, track.height(d) - 0.91, -d, 70, 0.16, 2.1);
       for (let side of [-1, 1]) {
         let x = track.center(d) + side * 14.75;
         box(
@@ -434,7 +720,7 @@ export function landscape(track: Track) {
       }
     }
   }
-  const mills: Obj[] = [];
+
   if (id <= 1)
     for (let d of id === 0 ? [track.length - 37] : [126, 473, 728]) {
       let base = place(d, track.width(d) + 14);
@@ -443,9 +729,9 @@ export function landscape(track: Track) {
       peak(base, white, 0, 15, 0, 4.5, 4.93);
       box(base, brown, 0, 2.06, 3.72, 2.5, 4.12, 0.33);
       for (let side of [-1, 1])
-        box(base, -0xffc15a, side * 1.72, 5.6, 3.46, 1.3, 1.73, 0.19);
+        box(base, blackout.glass, side * 1.72, 5.6, 3.46, 1.3, 1.73, 0.19);
       let blades = group(root, base.position.x, base.position.y + 10, -d + 4.4);
-      mills.push(blades);
+
       for (let j = 0; j < 4; j++) {
         let arm = group(blades);
         arm.rotation.z = j * PI * 0.5;
@@ -462,106 +748,437 @@ export function landscape(track: Track) {
         swing: 0,
       });
     }
-  for (let d = track.bridge - 23; d <= track.bridge + 23; d++) {
-    let a = place(d, 0, -0.27);
-    box(a, plank, 0, 0, 0, track.limit(d) * 2, 0.41, 1.06);
-  }
-  const rolling: { a: Obj; i: number }[] = [];
-  track.hazards.forEach((o, i) => {
-    if (o.type === "pine" || o.type === "house") return;
-    let a = group(o.swing ? root : fixed, o.x, track.height(o.d), -o.d);
-    if (o.swing) {
-      ball(a, white, 0, 0, 0, 1.54);
-      ball(a, 0xbad7ed, 0.4, 0.7, -1, 0.52);
-      rolling.push({ a, i });
-    } else if (o.type === "log") {
-      cyl(a, brown, 0, 0.71, 0, 0.78, 5.24).rotation.z = PI / 2;
-      for (let j of [-1, 1])
-        cyl(a, 0xd99c61, j * 2.64, 0.71, 0, 0.61, 0.09).rotation.z = PI / 2;
-      box(a, white, 0, 1.45, 0, 4.66, 0.25, 0.83);
-    } else {
-      ball(
-        a,
-        o.type === "bank" ? white : 0x564f65,
-        0,
-        0.54,
-        0,
-        1.75,
-        1.53,
-        1.66,
-      );
-      ball(a, white, 0, 1.68, 0, 1.33, 0.59, 1.24);
+  if (track.deck(track.bridge))
+    for (let d = track.bridge - 23; d <= track.bridge + 23; d++) {
+      let a = place(d, 0, -0.27);
+      box(a, plank, 0, 0, 0, track.limit(d) * 2, 0.41, 1.06);
     }
-  });
-  for (let i = 0; i < 12; i++)
+  const alt = track.shortcut!;
+  terrain(alt, root);
+  for (let j of [-1, 1]) {
+    const post = place(track.fork - 6, j * (track.width(track.fork - 6) + 2.5));
+    const shortcut = j === track.side;
+    cyl(post, brown, 0, 1.9, 0, 0.15, 3.8);
+    box(post, shortcut ? -0xc42f3b : -0x08754c, 0, 3.36, 0, 4.4, 2.4, 0.28);
+    for (let k of [-1, 1])
+      box(post, -white, 0, 3.36 + k * 0.38, 0.17, 1.5, 0.32, 0.11).rotation.z =
+        -j * k * 0.61;
+    for (const k of [-1, 1]) ball(post, -gold, k * 1.83, 4.23, 0.17, 0.13);
+    if (shortcut) {
+      if (alt.ramps.some((r) => r.rocket)) {
+        const jet = group(post, 0, 5.68, 0);
+        jet.rotation.z = -j * 0.45;
+        cyl(jet, -white, 0, 0, 0, 0.32, 1.05);
+        peak(jet, -red, 0, 0.79, 0, 0.34, 0.57);
+        peak(jet, -gold, 0, -0.8, 0, 0.25, 0.6).rotation.x = PI;
+      } else star(group(post, 0, 5.22, 0), 0.55);
+    }
+    // Continuous tyre trails and chevrons let players follow either exit.
+    const lane = shortcut ? alt : track;
+    for (const end of [lane.fork, lane.merge]) {
+      const dir = end === lane.fork ? 1 : -1;
+      for (let u = lane.fast ? 2 : -20; u < lane.junctionLength + 8; u += 2) {
+        const d = end + (dir * u) / lane.scale;
+        for (const x of [-1.12, 1.12]) {
+          const rut = group(fixed, x, lane.ground(x, d) + 0.022, -d);
+          rut.userData.lane = lane;
+          box(
+            rut,
+            lane.road(d) === 0 ? 0x323d4d : 0x7d8c9f,
+            0,
+            0,
+            0,
+            0.27,
+            0.018,
+            1.76,
+          ).rotation.x = Math.atan(lane.grade(d));
+        }
+      }
+      for (const u of [10, 18, 26, 34]) {
+        const d = end + (dir * u) / lane.scale;
+        const x = j * (lane.width(d) + 0.52);
+        const guide = group(fixed, x, lane.ground(x, d), -d);
+        guide.userData.lane = lane;
+        cyl(guide, brown, 0, 0.47, 0, 0.09, 0.94);
+        ball(guide, shortcut ? -0xff4940 : -0x39ff96, 0, 1.02, 0, 0.21);
+      }
+    }
+  }
+  for (const lane of [track, alt])
+    for (const ramp of lane.ramps) {
+      const onRamp = (offset: number, x: number, h = 0) => {
+        const d = ramp.at + offset / lane.metric(ramp.at);
+        const part = group(fixed, x, lane.ground(x, d) + h, -d);
+        part.userData.lane = lane;
+        return part;
+      };
+      // Set the landing face down into the ravine, flush with the road lip.
+      const landing = onRamp(ramp.gap, 0);
+      // Mint corners outline the same 5.3 m wide precision zone scored by Run.
+      for (const side of [-1, 1]) {
+        for (const offset of [1, 4, 7, 10, 13]) {
+          const marker = onRamp(ramp.gap + offset, side * 2.65, 0.048);
+          box(marker, -0x57fcd8, 0, 0, 0, 0.18, 0.045, 1.35);
+          if (offset === 1 || offset === 13)
+            box(marker, -0x57fcd8, -side * 0.64, 0, 0, 1.28, 0.05, 0.19);
+        }
+      }
+      if (!lane.fast && (id === 5 || id === 2)) {
+        const stack = onRamp(ramp.gap * 0.5, 0, -2.9);
+        for (let i = 0; i < (id === 5 ? 4 : 1); i++) {
+          cyl(stack, brown, 0, i * 0.68, 0, 0.45, 13).rotation.z = PI / 2;
+          cyl(stack, white, 0, i * 0.68 + 0.27, 0, 0.28, 13).rotation.z =
+            PI / 2;
+        }
+      }
+      if (!lane.fast && [3, 7, 11, 15].includes(id)) {
+        for (const side of [-1, 1])
+          for (const offset of [-9, -5, -1, ramp.gap + 1, ramp.gap + 5]) {
+            const post = onRamp(
+              offset,
+              side * (lane.width(ramp.at + offset) + 0.22),
+            );
+            box(post, 0x475974, 0, -2, 0, 0.46, 6, 0.45);
+            box(post, -0xffac37, 0, 0.83, 0, 0.52, 0.33, 0.51);
+          }
+      }
+      const rim = lane.width(ramp.at + ramp.gap / lane.metric(ramp.at));
+      box(landing, 0x596e89, 0, -6, -0.38, 2 * rim, 11.86, 0.75);
+      box(landing, 0xbdd8ee, 0, -0.22, -0.38, 2 * rim, 0.42, 0.76);
+      const lip = onRamp(0, 0);
+      box(lip, 0x627891, 0, -6, 0.23, lane.width(ramp.at) * 2, 11.75, 0.46);
+      // Close the terrain cross sections all the way to the water. Keep
+      // rocks on the banks, away from the collision-free landing pad.
+      const river = onRamp(0, 0, -12 - ramp.rise);
+      const reach = lane.fast ? 12 : 38;
+      box(
+        river,
+        id === 8 ? 0x49506a : 0x28769d,
+        0,
+        0,
+        -ramp.gap / 2,
+        reach * 2 + 8,
+        0.4,
+        ramp.gap + 5,
+      );
+      for (let k = 0; k < 32; k++) {
+        const x = sin(k * 64) * reach,
+          z = -(0.12 + (0.76 * ((k * 17) % 32)) / 32) * ramp.gap;
+        box(
+          river,
+          k % 3 ? 0x70c9dd : 0xbbe8f9,
+          x,
+          0.24,
+          z,
+          1.3 + (k % 6),
+          0.04,
+          0.14 + (k % 4) * 0.06,
+        );
+      }
+      for (const bank of [lip, landing]) {
+        const direction = bank === lip ? 1 : -1;
+        const half = bank === lip ? lane.width(ramp.at) : rim;
+        box(bank, 0x405473, 0, -8, direction * 0.48, reach * 2, 15.7, 0.91);
+        for (const side of [-1, 1])
+          for (let x = half + 1.6; x < reach; x += 2.8) {
+            const h = 14 + 0.55 * sin(x * 14);
+            const shard = group(bank, side * x, -7, direction * 0.31);
+            cyl(shard, id === 12 ? 0x7bbadc : 0x536985, 0, 0, 0, 1.84, h);
+            ball(shard, white, 0, h / 2, 0, 1.99, 0.51, 1.94);
+            if (x < half + 6 || id === 12)
+              peak(
+                shard,
+                0x9bdffc,
+                0,
+                h / 2 - 1.6,
+                -direction * 1.68,
+                0.54,
+                3.8,
+              ).rotation.x = PI;
+          }
+      }
+      for (const j of [-1, 1]) {
+        const receiver = onRamp(ramp.gap + 0.7, j * (rim + 0.45));
+        cyl(receiver, dark, 0, 0.8, 0, 0.11, 1.6);
+        ball(receiver, -0x4affb8, 0, 1.62, 0, 0.24);
+        const flag = onRamp(-1, j * (lane.width(ramp.at - 1) + 0.5));
+        cyl(flag, red, 0, 1.5, 0, 0.13, 3);
+        box(flag, -gold, j * 0.69, 2.65, 0, 1.45, 0.82, 0.08);
+      }
+      if (
+        !lane.fast &&
+        ramp.at === track.jump &&
+        (id === 0 || id === 8 || id === 6)
+      ) {
+        const prop = onRamp(ramp.gap / 2, 0, id === 0 ? -1.5 : -1.2);
+        if (id === 0) ball(prop, white, 0, 0.2, 0, 6, 2, 2);
+        if (id === 6)
+          for (let j of [-1, 1]) box(prop, dark, 0, 0.2, j, 26, 0.35, 0.2);
+        if (id === 8) {
+          box(prop, gold, 0, 0.7, 0, 5, 2, 2.3);
+          for (let j of [-1, 1])
+            cyl(prop, dark, j * 1.6, 0.38, 1.1, 0.8, 0.42).rotation.x = PI / 2;
+        }
+      }
+    }
+  // Alternate branch props are projected through its independent route frame.
+  for (let d = alt.fork + 50; d < alt.merge - 48; d += 14) {
+    if (alt.inJunction(d, 6) || alt.gap(d) || alt.forest(d)) continue;
+    for (let side of [-1, 1]) {
+      const peg = group(
+        fixed,
+        side * (alt.width(d) + 0.16),
+        alt.ground(side * alt.width(d), d),
+        -d,
+      );
+      peg.userData.lane = alt;
+      cyl(peg, 0x246158, 0, 0.52, 0, 0.105, 1.04);
+      ball(peg, -gold, 0, 1.1, 0, 0.21);
+    }
+  }
+  if ([1, 5, 10].includes(id)) {
+    const arch = group(fixed, 0, alt.height(alt.bridge), -alt.bridge);
+    arch.userData.lane = alt;
+    const c = id === 1 ? red : id === 5 ? brown : 0x2d5871;
+    for (let j of [-1, 1]) {
+      box(arch, c, j * 5, 2.8, 0, 0.65, 6, 14);
+      box(arch, c, j * 2.7, 6.6, 0, 6, 0.45, 15).rotation.z = -j * 0.38;
+      for (let k = -6; k <= 6; k += 3)
+        ball(arch, blackout.bulb, j * 4.4, 5, k, 0.19);
+    }
+    if (id === 5)
+      for (let i = -5; i <= 5; i++)
+        cyl(arch, brown, 0, 6.3, i, 0.5, 14).rotation.z = PI / 2;
+  }
+  for (const o of alt.hazards)
+    if (o.type === "pine") {
+      const a = group(fixed, o.x, alt.ground(o.x, o.d) - 0.25, -o.d);
+      a.userData.lane = alt;
+      pine(a, o.r / 0.32, id === 14 && rand() < 0.13);
+    }
+  for (let i = 0; i < 12; i++) {
+    const x = (i - 6) * 28;
+    const h = 120 + rand() * 75;
+    if (!track.sceneryFits(x, track.length + 88, 57)) continue;
     peak(
       fixed,
       0xa1b6d2,
-      track.center(track.length) + (i - 6) * 28,
-      4,
+      x,
+      track.height(track.length) + 4,
       -track.length - 88,
       57,
-      120 + rand() * 75,
+      h,
     );
+  }
+  if (id === 1)
+    for (let d of [152, 627, 1060]) {
+      if (!track.clear(d)) continue;
+      let x = d % 2 ? 17 : -17;
+      let barn = place(d, x, -0.5);
+      barn.rotation.y = x < 0 ? 1.2 : -1.2;
+      house(barn, red, true);
+      box(barn, brown, 0, 2.22, 3.8, 5.6, 4.55, 0.22);
+      for (let i of [-1, 1])
+        box(barn, white, 0, 2.22, 3.97, 6.83, 0.24, 0.18).rotation.z = i * 0.65;
+      solid(barn, 4.8, "house");
+      const tower = place(d + 8, x);
+      cyl(tower, 0xabbccc, 0, 6, 0, 2.8, 12);
+      peak(tower, red, 0, 13, 0, 3.1, 2.4);
+      solid(tower, 2.8, "house");
+    }
+  if (id === 3 || id === 13) {
+    for (let i = -1; i <= 1; i += 2) {
+      let cliff = place(track.event, i * 25, -5);
+      box(cliff, 0x415572, 0, 11, 0, 12, 24, 17);
+      box(cliff, white, 0, 23, 0, 13, 0.8, 18);
+      box(cliff, dark, -i * 6.05, 3, 0, 0.24, 10, 9);
+    }
+  }
+  const animate = landmarks(track, root, fixed);
+  track.indexHazards();
+  // Place each authored roadside object in the same frame as the road mesh.
+  function bend(o: Obj) {
+    let pt = (o.userData.lane ?? track).point(o.position.x, -o.position.z);
+    o.position.set(pt.x, o.position.y, pt.z);
+    o.rotateOnWorldAxis(new T.Vector3(0, 1, 0), -pt.a);
+  }
+  for (let o of fixed.children) bend(o);
+  for (let o of root.children) if (!o.userData.unique) bend(o);
   batch(fixed, root);
   const chunks = root.children.filter((o) => o instanceof T.InstancedMesh);
   for (let o of chunks) o.computeBoundingSphere();
-  const pickups = track.prizes.map((p) => {
-    let a = group(root, p.x, track.height(p.d) + 1, -p.d);
-    if (p.type === 1) {
-      gift(a);
-      a.scale.setScalar(1.48);
-    } else if (p.type === 0) {
-      cyl(a, -0xffb016, 0, 0, 0, 0.73, 0.24).rotation.x = PI / 2;
-      cyl(a, -0xffeb73, 0, 0, 0, 0.56, 0.27).rotation.x = PI / 2;
-      box(a, -0xf8a00c, 0, 0, 0, 0.16, 0.68, 0.34);
-    } else {
-      for (let i = 0; i < 5; i++) {
-        let g = group(a);
-        g.rotation.z = i * PI * 0.4;
-        peak(g, -gold, 0, 0.52, 0, 0.42, 1.33);
-      }
-    }
-    return a;
-  });
-  let santa = sled(root);
-  santa.visible = id === 7;
-  santa.scale.setScalar(1.45);
-  const origin = track.center(track.length);
+  root.add(startArch);
+  const lanes = [track, alt];
+  const objects = lanes.flatMap((lane) =>
+    lane.hazards
+      .filter((o) => !["pine", "house", "outcrop"].includes(o.type))
+      .map((o) => {
+        const a = group(root, o.x, lane.ground(o.x, o.d), -o.d);
+        a.userData.lane = lane;
+        bend(a);
+        if (o.type === "snowman") {
+          const man = snowman(a);
+          if (o.d % 3 === 0) box(man, dark, 0, 2.12, 0.66, 1, 0.26, 0.15);
+          if (o.d % 3 === 1) {
+            cyl(man, 0x71879f, 0, 2.87, 0, 0.58, 0.67);
+            box(man, dark, 0.72, 3, 0, 0.7, 0.13, 0.17);
+          }
+          if (o.d % 3 === 2) cyl(man, 0x149e91, 0, 1.33, 0, 0.89, 0.24);
+        } else if (o.type === "hay") {
+          cyl(a, 0xe39c34, 0, 1, 0, 1, 2.4).rotation.z = PI / 2;
+          for (let j of [-1, 1])
+            cyl(a, brown, j * 0.68, 1, 0, 1.02, 0.08).rotation.z = PI / 2;
+        } else if (o.type === "crate") {
+          box(a, 0xb16b32, 0, 0.9, 0, 1.8, 1.8, 1.8);
+          for (let j of [-1, 1])
+            box(a, 0xf2bc72, 0, 0.91, 0.94, 2.3, 0.19, 0.09).rotation.z =
+              j * 0.78;
+        } else if (o.type === "wall") {
+          for (let i = 0; i < 3; i++)
+            box(a, 0xbddaf6, 0, 0.44 + i * 0.8, 0, 2.72, 0.77, 1.3);
+          ball(a, white, 0, 2.45, 0, 1.55, 0.29, 0.8);
+        } else if (o.type === "barrel") {
+          cyl(a, red, 0, 0.9, 0, 0.78, 1.8);
+          for (let j of [0.45, 1.35]) cyl(a, white, 0, j, 0, 0.81, 0.24);
+        } else if (o.type === "fence") {
+          for (let j of [-1, 1]) box(a, brown, j, 1, 0, 0.3, 2, 0.29);
+          for (let j of [0.5, 1.4]) box(a, 0xd78e58, 0, j, 0.16, 3, 0.32, 0.18);
+        } else if (o.type === "log") {
+          if (o.swing) {
+            cyl(a, brown, 0, 0, 0, 0.85, 3.8).rotation.x = PI / 2;
+            cyl(a, 0xd0985f, 0, 0, 1.91, 0.73, 0.08).rotation.x = PI / 2;
+            box(a, white, 0, 0.79, 0, 0.6, 0.18, 3.6);
+          } else {
+            cyl(a, brown, 0, 0.69, 0, 0.74, 3.2).rotation.z = PI / 2;
+            box(a, white, 0, 1.4, 0, 2.9, 0.18, 0.65);
+          }
+        } else {
+          ball(
+            a,
+            o.type === "pudding" ? brown : o.swing ? white : 0x564f65,
+            0,
+            o.swing ? 0 : 0.65,
+            0,
+            1.48,
+          );
+          ball(a, white, 0, o.swing ? 1 : 1.75, 0, 1.28, 0.49, 1.23);
+          if (o.type === "pudding") ball(a, red, 0, 1.55, 0, 0.35);
+        }
+        const parts =
+          o.type === "snowman" ? a.children[0].children : a.children;
+        const initial = parts.map((m) => m.position.clone());
+        return { a, o, lane, parts, initial, hit: -1 };
+      }),
+  );
+  const pickups = lanes.flatMap((lane) =>
+    lane.prizes.map((p) => {
+      const a = group(root, p.x, lane.ground(p.x, p.d) + 1, -p.d);
+      a.userData.lane = lane;
+      bend(a);
+      if (p.type === 3) {
+        peak(a, -gold, 0, 0.2, 0, 1.18, 2);
+        ball(a, -gold, 0, -0.8, 0, 0.38);
+        ball(a, red, 0, 1.12, 0, 0.26);
+      } else if (p.type === 1) {
+        gift(a);
+        a.scale.setScalar(1.48);
+      } else if (!p.type) {
+        cyl(a, -0xffb016, 0, 0, 0, 0.73, 0.24).rotation.x = PI / 2;
+        cyl(a, -0xffeb73, 0, 0, 0, 0.56, 0.27).rotation.x = PI / 2;
+        box(a, -0xf8a00c, 0, 0, 0, 0.16, 0.68, 0.34);
+      } else if (p.type === 4) {
+        box(a, 0x098575, 0, 0, 0, 1.76, 1.65, 1.4);
+        for (const z of [-0.72, 0.72])
+          for (const k of [0, 1])
+            box(a, -white, 0, 0, z, 1.22, 0.39, 0.09).rotation.z = (k * PI) / 2;
+      } else if (p.type === 5) {
+        cyl(a, 0x128de2, 0, 0, 0, 0.55, 1.55);
+        peak(a, red, 0, 1.13, 0, 0.56, 0.7);
+        peak(a, -gold, 0, -1, 0, 0.39, 0.68).rotation.x = PI;
+      } else if (p.type === 6) {
+        for (const k of [-1, 1])
+          peak(a, -gold, 0, k * 0.59, 0, 0.82, 1.22).rotation.x =
+            k > 0 ? 0 : PI;
+      } else star(a, 0.96);
+      return { a, p, lane };
+    }),
+  );
   return {
     root,
-    santa,
-    update(d: number, t: number, finish: number) {
+    update(r: Run, t: number) {
+      let d = r.d,
+        eye = r.track.point(r.x, d);
+      startArch.visible = d < 12;
+      animate(r, t);
       for (let o of chunks) {
         let b = o.boundingSphere!,
-          delta = -b.center.z - d;
-        o.visible = delta < b.radius + 173 && delta > -b.radius - 69;
+          delta = Math.hypot(b.center.x - eye.x, b.center.z - eye.z);
+        o.visible = delta < b.radius + 202;
       }
-      mills.forEach((a) => (a.rotation.z = t * 0.65));
-      rolling.forEach(({ a, i }) => {
-        let o = track.hazards[i];
-        a.position.x = obstacleX(o, t);
-        a.position.y = track.height(o.d) + 1.48;
-        a.rotation.z = -a.position.x * 0.66;
+      chimneySmoke.forEach(({ cloud, x, y }, i) => {
+        const u = (i / 3 + t * 0.29) % 1;
+        cloud.position.y = y + u * 4;
+        cloud.position.x = x + u * u * 2.7;
+        cloud.scale.setScalar(0.54 * sin(u * PI));
       });
-      pickups.forEach((a, i) => {
-        let p = track.prizes[i];
-        a.visible = !p.taken && abs(d - p.d) < 138;
-        if (a.visible) {
-          a.position.y =
-            track.height(p.d) +
-            (p.type === 1 ? 0.36 : 1.26) +
-            sin(t * 3 + i) * 0.16;
-          a.rotation.y = t * 1.9 + i;
+      for (const item of objects) {
+        const { a, o, lane, parts, initial } = item;
+        const x = obstacleX(o, t * r.profile.pace),
+          pt = lane.point(x, o.d);
+        a.visible = Math.hypot(pt.x - eye.x, pt.z - eye.z) < 145;
+        if (!a.visible) continue;
+        if (o.swing) {
+          a.position.set(
+            pt.x,
+            lane.ground(x, o.d) + (o.type === "log" ? 0.85 : 1.48),
+            pt.z,
+          );
+          a.rotation.z = -x / (o.type === "log" ? 0.85 : 1.48);
         }
-      });
-      santa.position.set(
-        origin + 3 - finish * 2.5,
-        track.height(track.length) + finish * finish * 1.7,
-        -track.length - 9 - finish * 4,
-      );
-      santa.rotation.y = finish ? 0.47 : 2.67;
-      santa.rotation.x = finish * 0.14;
+        if (o.broken && (item.hit < 0 || item.hit > t)) item.hit = t;
+        if (item.hit >= 0) {
+          if (!o.broken) item.hit = -1;
+          const dt = o.broken ? t - item.hit : 0;
+          a.visible = dt < 1.24;
+          if (a.visible)
+            parts.forEach((m, k) => {
+              m.position.copy(initial[k]);
+              m.position.x += sin(k * 4 + 1) * dt * 5;
+              m.position.y += dt * (4 + (k % 6)) - 8 * dt * dt;
+              m.position.z -= dt * (3 + (k % 4));
+              m.rotation.y = dt * 7;
+            });
+        }
+      }
+      for (const { a, p, lane } of pickups) {
+        a.visible =
+          !p.taken &&
+          (p.d > d - 1.6 ||
+            (lane !== r.track && p.d > lane.fork && p.d < lane.merge)) &&
+          Math.hypot(a.position.x - eye.x, a.position.z - eye.z) < 125;
+        if (a.visible) {
+          const ramp = lane.ramps.find(
+            (j) =>
+              p.d > j.at && (p.d - j.at) * lane.metric(j.at) <= j.gap + 1.1,
+          );
+          const height = ramp
+            ? ramp.rise *
+                (1 -
+                  ((p.d - ramp.at) * lane.metric(ramp.at)) / (ramp.gap + 2)) +
+              0.7 *
+                sin(
+                  ((p.d - ramp.at) * lane.metric(ramp.at) * PI) /
+                    (ramp.gap + 2),
+                )
+            : 0;
+          a.position.y =
+            lane.ground(p.x, p.d) +
+            height +
+            (p.type === 1 ? 0.36 : 1.26) +
+            sin(t * 3 + p.d) * 0.16;
+          a.rotation.y = t * 1.9 + p.d;
+        }
+      }
     },
     dispose() {
       root.traverse((o) => {

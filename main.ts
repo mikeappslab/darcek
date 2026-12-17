@@ -1,13 +1,51 @@
+import { mapView } from "./map";
+import {
+  challenges,
+  cashPrize,
+  modes,
+  events,
+  tasks,
+  badges,
+  lengths,
+  chapters,
+} from "./journey";
 import "@fontsource/lilita-one";
 import "@fontsource/nunito/900.css";
 import "./style.css";
-import { fleet, upgrades, finishes, stages, card } from "./content";
-import { audio, tone } from "./sound";
+import {
+  fleet,
+  upgrades,
+  finishes,
+  stages,
+  card,
+  attachments,
+  finale,
+} from "./content";
+import { audio, tone, theme } from "./sound";
 import type { Game } from "./game";
 import type { Run } from "./rally";
 type RecordTime = { score: number; time: number; stars: number; gifts: number };
 let s = {
   en: false,
+  version: 4,
+  previousRoutes: undefined as
+    undefined | { boards: RecordTime[][]; laps: number[][] },
+  gear: [] as number[],
+  equipment: [] as number[],
+  fragments: [] as number[],
+  archive: undefined as
+    undefined | { boards: RecordTime[][]; laps: number[][]; bells: number[] },
+  mode: 1,
+  trial: false,
+  seen: false,
+  music: 0.55,
+  effects: 0.8,
+  reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  bells: [] as number[],
+  won: [] as number[],
+  legacy: [] as RecordTime[],
+  boards: [[], [], []] as RecordTime[][],
+  laps: [[], [], []] as number[][],
   low: matchMedia("(pointer:coarse)").matches,
   sound: true,
   hat: true,
@@ -22,8 +60,29 @@ let s = {
 };
 try {
   let current = localStorage.getItem("jurko-rally");
-  if (current) Object.assign(s, JSON.parse(current));
-  else {
+  if (current) {
+    const old = JSON.parse(current);
+    Object.assign(s, old);
+    if (old.version === 3) {
+      s.previousRoutes = { boards: s.boards, laps: s.laps };
+      s.legacy = [...s.legacy, ...s.boards.flat().filter(Boolean)];
+      s.boards = [[], [], []];
+      s.laps = [[], [], []];
+      s.version = 4;
+    } else if (old.version !== 4) {
+      s.archive = { boards: s.boards, laps: s.laps, bells: s.bells };
+      s.legacy =
+        old.version === 2
+          ? [...s.legacy, ...s.boards.flat().filter(Boolean)]
+          : old.records || [];
+      s.version = 4;
+      s.level = Math.min(stages.length, s.level * 2);
+      s.boards = [[], [], []];
+      s.laps = [[], [], []];
+      s.bells = s.bells.map((i) => i * 2);
+      s.seen = false;
+    }
+  } else {
     const old = JSON.parse(localStorage.getItem("jurko1") || "null");
     if (old) {
       for (let key of [
@@ -44,9 +103,19 @@ try {
     }
   }
 } catch {}
+s.trial = false;
+s.records = s.boards[s.mode];
+if (s.level === stages.length) medal(0);
+if (s.garage.length === fleet.length) medal(5);
+function medal(i: number) {
+  if (!s.won.includes(i)) s.won.push(i);
+}
 export function save() {
   try {
-    localStorage.setItem("jurko-rally", JSON.stringify(s));
+    localStorage.setItem(
+      "jurko-rally",
+      JSON.stringify({ ...s, records: undefined }),
+    );
   } catch {
     notify("Ukladanie nie je dostupné|Saving unavailable");
   }
@@ -94,7 +163,7 @@ let game: Game,
   previous = "home",
   last = "home",
   busy = false,
-  selected = Math.min(7, s.level),
+  selected = Math.min(finale, s.level),
   view = s.vehicle,
   tab = 0,
   fromGarage = "home";
@@ -115,11 +184,20 @@ function render(page: string) {
   document.documentElement.lang = s.en ? "en" : "sk";
   document.title = t("Jurko zachraňuje Vianoce|Jurko Saves Christmas");
   inGame =
-    ["drive", "pause", "result", "fail", "card"].includes(page) ||
+    ["drive", "movie", "pause", "result", "fail", "card"].includes(page) ||
     (["gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
   ui.className = page;
-  game?.pause(page !== "drive");
+  game?.pause(page !== "drive" && page !== "movie");
+  if (page === "home") theme("village");
+  if (page === "movie") {
+    ui.innerHTML =
+      '<div class="letter"></div><div id="subtitle"></div><button hidden id="tow" data-key="KeyW">' +
+      t("Drž a ťahaj!|Hold to tow!") +
+      "</button>" +
+      b("skip", "Preskočiť ›|Skip ›");
+    return;
+  }
   if (page === "home") {
     ui.innerHTML =
       '<div class="tools">' +
@@ -170,11 +248,28 @@ function render(page: string) {
             ? "Grafika • Nízka|Graphics • Low"
             : "Grafika • Vysoká|Graphics • High",
         ) +
+        b(
+          "reduced",
+          t("Menej pohybu|Reduced motion") + (s.reduced ? " ✓" : " ×"),
+        ) +
         b("hat", t("Čiapka|Hat") + (s.hat ? " ✓" : " ×")) +
         b("full", "Celá obrazovka|Fullscreen") +
+        '</div><div class="mix">' +
+        ["music", "effects"]
+          .map(
+            (key, i) =>
+              "<label>" +
+              t(i ? "Efekty|Effects" : "Hudba|Music") +
+              ' <input type="range" min="0" max="1" step=".05" data-volume="' +
+              key +
+              '" value="' +
+              (i ? s.effects : s.music) +
+              '"></label>',
+          )
+          .join("") +
         "</div><p>" +
         t(
-          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda<br>L • svetlá　H • klaksón　Esc • pauza<br>R • nová jazda od štartu|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake<br>L • lights　H • horn　Esc • pause<br>R • restart from the start line",
+          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>L • svetlá　H • klaksón　Esc • pauza<br>R • nová jazda　V • záznam skoku<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>L • lights　H • horn　Esc • pause<br>R • restart　V • jump replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
         ) +
         "</p><small>" +
         t(
@@ -188,16 +283,24 @@ function render(page: string) {
   else if (page === "drive") {
     const tr = game.run.track;
     ui.innerHTML =
-      '<div id="damage"></div><div class="ribbon"><div class="stageName">' +
+      '<div id="damage"></div><button id="replayJump" hidden>▶ ' +
+      t("Skok • V|Replay • V") +
+      '</button><div id="burst"></div><div id="feat"></div>' +
+      (s.gear.includes(1)
+        ? '<button id="boost" data-key="ShiftLeft" aria-label="Turbo">🚀 Shift</button>'
+        : "") +
+      '<div class="ribbon"><div class="stageName">' +
       (selected + 1) +
       " · " +
       t(tr.spec.name) +
       '<span id="clock">0 s</span></div><div class="bar"><i id="progress"></i></div><div class="split"><span id="loot">🪙 0　🎁 0　⭐ 0</span><span id="meters">' +
       tr.length +
-      ' m</span></div></div><div class="raceTools">' +
+      " m</span></div>" +
+      (s.trial ? "" : '<div id="challenge"></div>') +
+      '</div><div class="raceTools">' +
       b("lights", "☀") +
       b("pause", icon("pause")) +
-      '</div><div id="hint"></div><div class="meter"><div><strong id="km">0</strong> km/h</div><div id="surface"></div><div id="health">♥ 100%</div><div class="bar"><i id="condition"></i></div></div><div class="points">' +
+      '</div><div id="hint"></div><div class="meter"><div><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div id="health">♥ 100%</div><div class="bar"><i id="condition"></i></div></div><div class="points">' +
       t("Body|Score") +
       ' <span id="total">0</span></div><div class="pad left"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div class="pad right"><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div>';
   } else if (page === "pause")
@@ -236,75 +339,153 @@ const starRow = (n: number) =>
   "★".repeat(3 - n) +
   "</em></span>";
 function routePage(records: boolean) {
-  let spec = stages[selected];
-  let stagesHTML = stages
-    .map(({ name }, i) => {
-      let r = s.records[i];
-      return (
-        '<button data-id="track' +
-        i +
-        '" ' +
-        (i > s.level ? "disabled" : "") +
-        ' class="' +
-        (selected === i && !records ? "chosen" : "") +
-        '"><i>' +
-        (i + 1) +
-        "</i><span>" +
-        t(name) +
-        (records && r
-          ? "<small>" +
-            r.time.toFixed(1) +
-            " s　·　" +
-            r.score +
-            "　·　🎁 " +
-            r.gifts +
-            "</small>"
-          : "") +
-        "</span>" +
-        (i > s.level ? "🔒" : starRow(r?.stars || 0)) +
-        "</button>"
-      );
-    })
-    .join("");
+  const spec = stages[selected];
+  const modesHTML =
+    '<div class="row difficulties">' +
+    modes
+      .map((m, i) => b("mode" + i, m, s.mode === i ? "active" : ""))
+      .join("") +
+    "</div>";
   let summary = s.records[selected];
+  let details =
+    '<div class="brief"><small class="chapter">' +
+    t(chapters[Math.floor(selected / 4)]) +
+    '</small><div class="big">' +
+    (selected + 1) +
+    " · " +
+    t(spec.name) +
+    "</div><small>" +
+    lengths[selected] +
+    " m　·　" +
+    t(
+      [
+        "Slnko|Sunshine",
+        "Súmrak|Sunset",
+        "Mráz|Frost",
+        "Noc|Night",
+        "Víchrica|Blizzard",
+      ][spec.sky],
+    ) +
+    (summary ? "　🏆 " + summary.score : "") +
+    "</small><p>" +
+    t(spec.story) +
+    '</p><small class="detour">↯ ' +
+    t(spec.shortcut) +
+    ([3, 8, 14].includes(selected)
+      ? " • 🚀 " + t("Použi turbo|Use rockets")
+      : "") +
+    '</small><div class="goal">★ ' +
+    t(tasks[selected]) +
+    "</div>" +
+    (s.trial
+      ? ""
+      : '<div class="cashTask">🎯 ' +
+        t(challenges[selected][0]) +
+        " <b>+" +
+        cashPrize(selected) +
+        " 🪙</b></div>") +
+    b("garage", icon("garage") + t(fleet[s.vehicle].name) + "　›") +
+    b(
+      "start",
+      icon("play") + t(s.trial ? "Časovka|Time trial" : "Štart|Start"),
+      "gold",
+    ) +
+    "</div>";
+  const list =
+    '<div class="stages resultsList">' +
+    stages
+      .map(({ name }, i) => {
+        let r = s.records[i],
+          trial = s.laps[s.mode][i];
+        return (
+          '<button data-id="track' +
+          i +
+          '" ' +
+          (i > s.level ? "disabled" : "") +
+          "><i>" +
+          (i + 1) +
+          "</i><span>" +
+          t(name) +
+          (s.fragments.includes(i) ? " ✦" : "") +
+          (s.bells.includes(i) ? " 🔔" : "") +
+          (r
+            ? "<small>" +
+              r.time.toFixed(1) +
+              " s　·　" +
+              r.score +
+              "　·　🎁 " +
+              r.gifts +
+              "</small>"
+            : "") +
+          (trial ? "<small>⏱ " + trial.toFixed(1) + " s</small>" : "") +
+          "</span>" +
+          (i > s.level ? "🔒" : starRow(r?.stars || 0)) +
+          "</button>"
+        );
+      })
+      .join("") +
+    "</div>";
+  const achievements =
+    '<div class="badges">' +
+    badges
+      .map(
+        (a, i) =>
+          "<div>" + (s.won.includes(i) ? "🏅" : "🔒") + " " + t(a) + "</div>",
+      )
+      .join("") +
+    (s.legacy.length
+      ? "<details><summary>" +
+        t("Pôvodné rekordy|Previous tracks") +
+        "</summary>" +
+        s.legacy
+          .map((r, i) =>
+            r
+              ? "#" +
+                (i + 1) +
+                " • " +
+                r.time.toFixed(1) +
+                " s • " +
+                r.score +
+                "<br>"
+              : "",
+          )
+          .join("") +
+        "</details>"
+      : "") +
+    "</div>";
   panel(
     records
-      ? t("Osobné rekordy|Personal records")
-      : t("Cesta za Santom|Road to Santa"),
-    '<div class="planner"><div class="stages">' +
-      stagesHTML +
-      "</div>" +
+      ? "Rekordy a medaily|Records & medals"
+      : "Tajomstvo hviezdy|Mystery of the Star",
+    modesHTML +
+      '<div class="planner">' +
       (records
-        ? ""
-        : '<div class="brief"><div class="big">' +
-          t(spec.name) +
-          "</div><small>" +
-          spec.span * (spec.path.length - 1) +
-          " m　•　" +
-          t(
-            [
-              "Slnko|Sunshine",
-              "Súmrak|Sunset",
-              "Mráz|Frost",
-              "Noc|Night",
-              "Víchrica|Blizzard",
-            ][spec.sky],
-          ) +
-          (summary ? "　•　🏆 " + summary.score : "") +
-          "</small><p>🎅 " +
-          t(spec.story) +
-          "</p>" +
-          b("garage", icon("garage") + t(fleet[s.vehicle].name) + "　›") +
-          b("start", icon("play") + t("Štart|Start"), "gold") +
-          "</div>") +
-      '</div><div class="row">' +
+        ? list + achievements
+        : mapView(
+            s.level,
+            selected,
+            t,
+            s.bells,
+            s.records.map((r) => r?.stars),
+          ) + details) +
+      '</div><div class="row bottom">' +
       b("home", "← Menu") +
-      (records && s.level === 8
-        ? b("card", "💌")
-        : records
-          ? b("garage", "Garáž|Garage")
-          : "") +
-      "<span>🪙 " +
+      (records && s.level === stages.length ? b("card", "💌") : "") +
+      (!records ? b("replay", "▶ " + t("Príbeh|Story")) : "") +
+      (s.level === stages.length && !records
+        ? b("trial", s.trial ? "Dobrodružstvo|Adventure" : "Časovka|Time trial")
+        : "") +
+      "<span>✦ " +
+      s.fragments.length +
+      "　⭐ " +
+      s.level +
+      "/" +
+      stages.length +
+      "　🔔 " +
+      s.bells.length +
+      "/" +
+      stages.length +
+      "　🪙 " +
       s.money +
       "</span></div>",
   );
@@ -314,22 +495,37 @@ function garagePage() {
     own = s.garage.includes(view);
   let stats = [
     ["Rýchlosť|Speed", Math.round(m.speed * 3.6), 105],
-    ["Výkon|Power", m.power, 14],
-    ["Priľnavosť|Grip", Math.round(m.grip * 100), 150],
-    ["Brzdy|Braking", m.brake, 20],
-    ["Odolnosť|Durability", Math.round(m.tough * 100), 155],
+    ["Výkon|Power", m.power, 21],
+    [
+      "Priľnavosť|Grip",
+      Math.round(m.grip * (s.gear.includes(4) ? 118 : 100)),
+      175,
+    ],
+    ["Brzdy|Braking", m.brake, 22],
+    ["Odolnosť|Durability", Math.round(m.tough * 100), 210],
   ] as const;
+  const player = fleet[s.vehicle];
+  let baseline = [
+    Math.round(player.speed * 3.6),
+    player.power,
+    Math.round(player.grip * (s.gear.includes(4) ? 118 : 100)),
+    player.brake,
+    Math.round(player.tough * 100),
+  ];
   let rows =
     tab === 0
       ? stats
           .map(
-            ([n, v, cap]) =>
+            ([n, v, cap], i) =>
               '<div class="stat">' +
               t(n) +
               '<div class="bar"><i style="width:' +
               (v * 100) / cap +
               '%"></i></div>' +
               v +
+              (s.vehicle !== view
+                ? " (" + (v > baseline[i] ? "+" : "") + (v - baseline[i]) + ")"
+                : "") +
               "</div>",
           )
           .join("")
@@ -338,17 +534,27 @@ function garagePage() {
     rows = (
       tab === 1
         ? upgrades
-        : finishes.map((x) => [x, "", 50] as [string, string, number])
+        : tab === 3
+          ? attachments
+          : finishes
+              .slice(
+                0,
+                s.bells.length === stages.length || s.owned.includes(6) ? 7 : 6,
+              )
+              .map((x) => [x, "", 50] as [string, string, number])
     )
       .map(([name, detail, cost], i) => {
-        let active = (tab === 1 ? s.kit : s.mods).includes(i);
+        let active = (tab === 1 ? s.kit : tab === 3 ? s.gear : s.mods).includes(
+          i,
+        );
         let price = active
           ? "✓"
-          : tab === 2 && s.owned.includes(i)
+          : (tab === 2 && s.owned.includes(i)) ||
+              (tab === 3 && s.equipment.includes(i))
             ? "+"
             : "🪙 " + cost;
         return b(
-          (tab === 1 ? "u" : "m") + i,
+          (tab === 1 ? "u" : tab === 3 ? "a" : "m") + i,
           "<span>" +
             t(name) +
             "<small>" +
@@ -381,7 +587,7 @@ function garagePage() {
         view === s.vehicle ? "active" : "gold",
       ) +
       '</div><div><div class="tabs">' +
-      ["Traktor|Tractor", "Diely|Upgrades", "Štýl|Style"]
+      ["Traktor|Tractor", "Diely|Upgrades", "Štýl|Style", "Výbava|Gear"]
         .map((name, i) => b("tab" + i, name, tab === i ? "active" : ""))
         .join("") +
       '</div><div class="stock">' +
@@ -390,9 +596,11 @@ function garagePage() {
       t(
         tab === 1
           ? "Diely platia pre všetky traktory.|Parts work on every tractor."
-          : tab === 0
-            ? "Základné vlastnosti|Base performance"
-            : "",
+          : tab === 3
+            ? "✓ nasadené • + nasadiť|✓ fitted • + fit part"
+            : tab === 0
+              ? "Vlastnosti traktora|Tractor performance"
+              : "",
       ) +
       '</small></div></div><div class="row">' +
       back() +
@@ -407,6 +615,26 @@ function finish(r: Run) {
     render("fail");
     return;
   }
+  if (r.trial) {
+    const times = s.laps[s.mode];
+    best = !times[selected] || r.time < times[selected];
+    if (best) times[selected] = r.time;
+    save();
+    render("result");
+    return;
+  }
+  if (r.bell && !s.bells.includes(selected)) {
+    s.bells.push(selected);
+    if (s.bells.length === stages.length && !s.owned.includes(6)) {
+      medal(2);
+      s.owned.push(6);
+      s.mods.push(6);
+    }
+  }
+  if (r.fragment && !s.fragments.includes(selected)) s.fragments.push(selected);
+  if (!r.recoveries && !r.hits) medal(1);
+  if (r.drift >= 3) medal(3);
+  if (r.bestJump >= 5) medal(4);
   let old = s.records[selected];
   best = !old || old.score < r.score;
   s.records[selected] = {
@@ -416,49 +644,82 @@ function finish(r: Run) {
     gifts: Math.max(old?.gifts || 0, r.gifts),
   };
   s.level = Math.max(s.level, selected + 1);
-  s.money += r.reward;
+  if (s.level === stages.length) medal(0);
+  if (s.mode === 2 && s.records.filter(Boolean).length === stages.length)
+    medal(6);
+  s.money += r.claim();
   save();
   render("result");
 }
 function results(r: Run) {
   const win = r.outcome === "win";
   let reason: Record<string, string> = {
-    fall: "Mimo trate! Drž sa medzi červenými stĺpikmi.|Off the trail! Stay between the red poles.",
+    fall: "Mimo trate! Pred zákrutou pribrzdi a na rampe pridaj.|Off the trail! Brake for corners and accelerate on ramps.",
     crash:
       "Traktor potrebuje opravu. Skús pred prekážkou pribrzdiť.|Time for repairs. Try braking before obstacles.",
-    flip: "Kotúľ! Pred zákrutou spomaľ.|Whoops, a rollover! Slow down before turns.",
     stuck:
       "Zapadol si. Skús nabudúce cúvnuť.|Stuck in the snow. Try reversing next time.",
   };
   panel(
     win
       ? t(
-          selected === 7
+          selected === finale && !r.trial
             ? "Santa je v bezpečí!|Santa is safe!"
             : "V cieli!|Finish!",
         )
       : t("Skús to znova!|Try again!"),
     (win
-      ? '<div class="medals">' +
-        starRow(r.rating) +
-        '</div><div class="big">' +
-        (best ? "🏆 " + t("Nový rekord|New record") + " · " : "") +
-        r.score +
-        "</div><p>🎁 " +
-        r.gifts +
-        "　⭐ " +
-        r.stars +
-        "　🛡 " +
-        Math.round(r.health) +
-        "%　⏱ " +
-        r.time.toFixed(1) +
-        ' s</p><div class="big">+ ' +
-        r.reward +
-        " 🪙</div>"
+      ? r.trial
+        ? "<p>⏱ " +
+          r.time.toFixed(2) +
+          " s　🏆 " +
+          s.laps[s.mode][selected].toFixed(2) +
+          " s</p>"
+        : '<p class="discovery">✦ ' +
+          t(events[selected][1]) +
+          '</p><div class="medals">' +
+          starRow(r.rating) +
+          '</div><div class="big">' +
+          (best ? "🏆 " + t("Nový rekord|New record") + " · " : "") +
+          r.score +
+          "</div><p>🎁 " +
+          r.gifts +
+          "　⭐ " +
+          r.stars +
+          "　🛡 " +
+          Math.round(r.health) +
+          "%　⏱ " +
+          r.time.toFixed(1) +
+          ' s</p><div class="payout"><span>' +
+          t("Trať a zbierka|Stage and pickups") +
+          "</span><b>+" +
+          (r.stageReward - r.ratingReward) +
+          "</b><span>★ " +
+          t("Hodnotenie|Rating") +
+          "</span><b>+" +
+          r.ratingReward +
+          "</b><span>🎯 " +
+          t(challenges[selected][1]) +
+          "</span><b>+" +
+          r.cashBonus +
+          '</b></div><div class="big">' +
+          t("Spolu|Total") +
+          " + " +
+          r.reward +
+          " 🪙</div><small>" +
+          (r.objective ? "✓ " : "○ ") +
+          t(tasks[selected]) +
+          "　·　" +
+          t("Cieľ|Target") +
+          " " +
+          r.target +
+          (r.fragment ? "　✦" : "") +
+          (r.bell ? "　🔔" : "") +
+          "</small>"
       : "<p>" + t(reason[r.outcome]) + "</p>") +
       '<div class="row">' +
-      (win
-        ? selected === 7
+      (win && !r.trial
+        ? selected === finale
           ? b("card", "💌 " + t("Pre Jurka|For Jurko"), "gold")
           : b("next", "Ďalšia trať|Next stage", "gold")
         : "") +
@@ -479,19 +740,50 @@ function money(n: number) {
 }
 async function click(id: string) {
   if (busy) return;
-  audio(s.sound);
+  audio(s.sound, s.music, s.effects);
   tone(660, 0.09, 0.07);
+  if (id === "skip") {
+    game.skip();
+    return;
+  }
+  if (id.startsWith("mode")) {
+    s.mode = +id[4];
+    s.records = s.boards[s.mode];
+    save();
+    render(screen);
+    return;
+  }
+  if (id === "trial") {
+    s.trial = !s.trial;
+    render("play");
+    return;
+  }
+  if (id === "replay") {
+    selected = 0;
+    s.trial = false;
+  }
   if (id === "pause" && game.run.outcome) return;
-  if (id === "garage" || id === "start") {
+  if (id === "garage" || id === "start" || id === "replay") {
     busy = true;
     try {
       if (!game) {
         panel("Jurko", "❄ " + t("Načítavam…|Loading…"));
-        game = (await import("./game")).create(finish, t);
+        game = (await import("./game")).create(
+          finish,
+          t,
+          () => {
+            s.seen = true;
+            save();
+            render("drive");
+          },
+          () => render("movie"),
+        );
       }
-      if (id === "start") {
-        game.start(selected, s);
-        render("drive");
+      if (id !== "garage") {
+        const intro =
+          selected === 0 && !s.trial && (!s.seen || id === "replay");
+        game.start(selected, s, intro);
+        render(intro ? "movie" : "drive");
       } else {
         fromGarage = screen === "home" ? "home" : "play";
         view = s.vehicle;
@@ -533,10 +825,10 @@ async function click(id: string) {
     }
     return;
   }
-  if (["audio", "low", "hat"].includes(id)) {
-    let key = id as "sound" | "low" | "hat";
+  if (["audio", "low", "hat", "reduced"].includes(id)) {
+    let key = id as "sound" | "low" | "hat" | "reduced";
     s[key] = !s[key];
-    audio(s.sound);
+    audio(s.sound, s.music, s.effects);
   } else if (id === "lights") {
     game.lights();
     return;
@@ -555,13 +847,23 @@ async function click(id: string) {
     return;
   } else if (id.startsWith("tab")) tab = +id[3];
   else if (id === "prev" || id === "forward")
-    view = (view + (id === "prev" ? 3 : 1)) % 4;
+    view = (view + (id === "prev" ? fleet.length - 1 : 1)) % fleet.length;
   else if (id === "buy") {
     if (!s.garage.includes(view)) {
       if (!money(fleet[view].cost)) return;
       s.garage.push(view);
     }
     s.vehicle = view;
+    if (s.garage.length === fleet.length) medal(5);
+  } else if (/^a[0-9]/.test(id)) {
+    const i = Number(id.slice(1));
+    if (!s.equipment.includes(i)) {
+      if (!money(attachments[i][2])) return;
+      s.equipment.push(i);
+    }
+    const adding = !s.gear.includes(i);
+    s.gear = s.gear.filter((j) => attachments[j][3] !== attachments[i][3]);
+    if (adding) s.gear.push(i);
   } else if (/^u\d/.test(id)) {
     let i = +id[1];
     if (s.kit.includes(i) || !money(upgrades[i][2])) return;
@@ -574,11 +876,12 @@ async function click(id: string) {
     }
     if (s.mods.includes(i)) s.mods = s.mods.filter((x) => x !== i);
     else {
-      if (i < 2) s.mods = s.mods.filter((x) => x > 1);
+      if (i < 2 || i === 6) s.mods = s.mods.filter((x) => x > 1 && x !== 6);
       s.mods.push(i);
     }
   } else {
-    if (id === "play" && screen === "home") selected = Math.min(s.level, 7);
+    if (id === "play" && screen === "home")
+      selected = s.seen ? Math.min(s.level, finale) : 0;
     previous = screen;
     render(id);
     return;
@@ -589,12 +892,26 @@ async function click(id: string) {
   let stock = ui.querySelector(".stock");
   if (stock) stock.scrollTop = scroll;
 }
+ui.oninput = (e) => {
+  let input = e.target as HTMLInputElement;
+  const key = input.dataset.volume as "music" | "effects";
+  if (key) {
+    s[key] = Number(input.value);
+    audio(s.sound, s.music, s.effects);
+    save();
+  }
+};
 ui.onclick = (e) => {
   let id = (e.target as HTMLElement).closest("button")?.dataset.id;
   if (id) void click(id);
 };
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (screen === "movie" && ["Space", "Escape", "Enter"].includes(e.code)) {
+    e.preventDefault();
+    click("skip");
+    return;
+  }
   if (e.code === "Escape") {
     if (screen === "drive" && !game.run.outcome) click("pause");
     else if (screen === "pause") click("resume");
@@ -619,6 +936,10 @@ let ctx = snow.getContext("2d")!,
 function flakes(ms: number) {
   requestAnimationFrame(flakes);
   if (inGame) return;
+  if (s.reduced) {
+    ctx.clearRect(0, 0, snow.width, snow.height);
+    return;
+  }
   if (snow.width !== innerWidth || snow.height !== innerHeight) {
     snow.width = innerWidth;
     snow.height = innerHeight;

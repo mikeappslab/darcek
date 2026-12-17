@@ -311,6 +311,27 @@ small {
     font-size: 16px;
   }
 }
+html:lang(sk)
+  :is(h1, h2, .big, .gold, .heading, .stageName, #km, #total, #hint) {
+  font-family: Nunito, sans-serif;
+  font-weight: 900;
+}
+html:lang(sk) h1 div {
+  letter-spacing: -0.05em;
+  line-height: 0.94;
+}
+html:lang(sk) h1 div:nth-child(2) {
+  font-size: 4.12em;
+  letter-spacing: -0.015em;
+  margin: 0.29em 0 0.12em;
+}
+html:lang(sk) h1 div:nth-child(3) {
+  font-size: 7.24em;
+}
+html:lang(sk) .menu .gold {
+  padding-inline: 0.77em;
+  letter-spacing: 0;
+}
 html[lang="en"] h1 div:nth-child(3) {
   font-size: 6.4em;
 }
@@ -412,7 +433,9 @@ html[lang="en"] h1 div:nth-child(2) {
   position: static;
   width: 100%;
   height: auto;
-  background: radial-gradient(ellipse at 50% 80%, #091e44, transparent 58%);
+  background:
+    radial-gradient(ellipse 42% 14% at 50% 82%, #041335bf, transparent),
+    radial-gradient(ellipse at 50% 45%, #68aee757, transparent 69%);
 }
 .model,
 .tabs,
@@ -766,6 +789,16 @@ html[lang="en"] h1 div:nth-child(2) {
     top: 24%;
   }
 }
+@media (orientation: landscape) and (any-pointer: coarse),
+  (orientation: landscape) and (max-width: 760px) {
+  .meter {
+    right: 3vw;
+    bottom: calc(
+      max(4vh, env(safe-area-inset-bottom)) + clamp(58px, 16vh, 94px) + 12px
+    );
+    transform: none;
+  }
+}
 @media (max-width: 420px) {
   .pad {
     gap: 4px;
@@ -796,5 +829,476 @@ html[lang="en"] h1 div:nth-child(2) {
   }
   .menu .row button {
     font-size: 2.08em;
+  }
+}
+.play .panel,
+.trophy .panel {
+  width: min(980px, 96vw);
+  padding: clamp(12px, 2.1vw, 25px);
+}
+.play .planner {
+  grid-template-columns: 1.32fr 1fr;
+}
+.play .routeMap {
+  position: relative;
+  display: block;
+  aspect-ratio: 5/4;
+  max-height: none;
+  overflow: hidden;
+  border: 3px solid #6aa1d0;
+  border-radius: 22px;
+  box-shadow: 0 6px 12px #081e4999;
+}
+.atlas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.routeMap button {
+  position: absolute;
+  width: 13%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: #19568c;
+  box-shadow: 0 4px #062d58;
+  padding: 0;
+  gap: 0;
+}
+.routeMap button:hover {
+  transform: translate(-50%, -50%) scale(1.09);
+}
+.routeMap button span {
+  font-size: clamp(17px, 2.48vw, 34px);
+  line-height: 1;
+}
+.routeMap button.current {
+  background: #ffbb27;
+  border-color: #fff9b0;
+  box-shadow:
+    0 0 0 5px #ffcb4599,
+    0 6px #ad5c11;
+}
+.routeMap button:disabled {
+  opacity: 1;
+  background: #506c86;
+  border-color: #c3dfec;
+}
+.routeMap button:disabled span {
+  filter: grayscale(0.74);
+}
+.routeMap b {
+  position: absolute;
+  right: -20%;
+  top: -16%;
+  border-radius: 20px;
+  padding: 2px 6px;
+  color: white;
+  background: #12355a;
+  font-size: 13px;
+}
+.routeMap small {
+  position: absolute;
+  bottom: -36%;
+  color: #ffda33;
+  white-space: nowrap;
+  font-size: 14px;
+  text-shadow:
+    1px 2px 1px #0e3c69,
+    -1px -1px 1px #0e3c69;
+}
+.goal {
+  color: #ffde72;
+  font-size: 15px;
+}
+.bottom,
+.difficulties {
+  font-size: 16px;
+}
+.difficulties button {
+  padding: 7px 17px;
+  border-radius: 30px;
+}
+.difficulties .active {
+  background: #ffcf41;
+  color: #4a2810;
+  border-color: #fff8bb;
+}
+.badges {
+  display: grid;
+  text-align: left;
+  gap: 14px;
+  padding: 14px;
+  max-height: 47vh;
+  overflow: auto;
+}
+.mix {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 15px;
+}
+.mix input {
+  accent-color: gold;
+  vertical-align: middle;
+}
+.movie button {
+  position: absolute;
+  bottom: 5vh;
+  right: 4vw;
+  background: #142947b0;
+  border-color: #fff9;
+}
+.letter {
+  position: absolute;
+  inset: 0;
+  border-block: 5vh solid #051128;
+  pointer-events: none;
+}
+.drive {
+  animation: appear 0.56s ease-out;
+}
+.discovery {
+  color: #ffdc81;
+}
+.stock .stat {
+  grid-template-columns: 1fr 0.86fr auto;
+}
+#hint {
+  top: 3.3vh;
+  max-width: 37vw;
+  white-space: normal;
+  text-align: center;
+  font-size: 1.11em;
+}
+@media (max-width: 750px), (any-pointer: coarse) {
+  #hint {
+    top: 26%;
+    max-width: 66vw;
+    font-size: 14px;
+  }
+  .difficulties button,
+  .bottom button {
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  .play .brief p {
+    font-size: 14px;
+  }
+  .play .brief {
+    gap: 7px;
+    padding: 9px;
+  }
+  .play .brief .big {
+    font-size: 22px;
+  }
+  .bottom,
+  .difficulties {
+    gap: 7px;
+  }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  .play .planner,
+  .trophy .planner {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .play .routeMap {
+    width: min(100%, 36vh);
+    margin: auto;
+  }
+  .panel > * + * {
+    margin-top: 10px;
+  }
+  .bottom {
+    font-size: 13px;
+  }
+  .routeMap b {
+    font-size: 10px;
+  }
+  .routeMap button {
+    border-width: 2px;
+  }
+  .routeMap small {
+    font-size: 11px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .play .routeMap {
+    width: min(100%, 56vh);
+    margin: auto;
+  }
+  .play .planner {
+    grid-template-columns: 0.82fr 1fr;
+  }
+  .play .panel {
+    max-height: 99vh;
+    padding: 8px;
+  }
+  .play h2 {
+    display: none;
+  }
+  .play .brief {
+    padding: 5px;
+    gap: 4px;
+  }
+  .play .brief p {
+    margin: 0;
+  }
+  .play .brief button {
+    padding: 6px 12px;
+  }
+  .routeMap b {
+    font-size: 10px;
+  }
+  .routeMap small {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.routeMap button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.routeMap button span {
+  display: block;
+  width: auto;
+}
+@media (min-width: 681px) {
+  .play .routeMap {
+    width: min(100%, 72vh);
+    margin: auto;
+  }
+  .play .panel {
+    padding-block: 12px;
+  }
+  .play .panel > * + * {
+    margin-top: 11px;
+  }
+}
+@media (max-height: 600px) and (min-width: 681px) {
+  .play .routeMap {
+    width: min(100%, 58vh);
+  }
+  .play .panel {
+    padding-block: 8px;
+  }
+  .play .brief p {
+    font-size: 14px;
+    margin: 2px;
+  }
+  .play .brief {
+    gap: 7px;
+  }
+  .play .panel > * + * {
+    margin-top: 7px;
+  }
+}
+.routeMap button {
+  width: 10.7%;
+}
+.routeMap button span {
+  font-size: clamp(15px, 2vw, 28px);
+}
+.routeMap small {
+  font-size: 12px;
+  bottom: -37%;
+}
+.routeMap b {
+  font-size: 11px;
+  padding: 2px 4px;
+}
+.chapter,
+.detour {
+  display: block;
+  color: #a6e2fc;
+}
+.detour {
+  color: #8bf2cc;
+  margin: 0.32em 0;
+}
+#subtitle,
+#feat {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  padding: 0.55em 1.1em;
+  background: #071e42e8;
+  color: #ffe47c;
+  box-shadow: 0 3px 8px #081c435e;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+#feat {
+  top: 16%;
+  font-size: 1.04em;
+}
+#subtitle {
+  bottom: 15%;
+  font-size: clamp(16px, 1.9vw, 26px);
+  max-width: 70vw;
+}
+#feat:empty,
+#subtitle:empty {
+  display: none;
+}
+#tow {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  background: #ffd13d;
+  color: #391b05;
+  touch-action: none;
+  bottom: 5.5vh;
+}
+#boost,
+#replayJump {
+  position: absolute;
+  left: 2vw;
+  bottom: 16vh;
+  touch-action: none;
+  font-size: 1em;
+}
+#boost {
+  background: linear-gradient(
+    90deg,
+    #bd4621 var(--charge),
+    #142844 var(--charge)
+  );
+  border-color: #ffce5c;
+}
+#replayJump {
+  bottom: 27vh;
+}
+#burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#burst.fire {
+  opacity: 0.6;
+  background: repeating-conic-gradient(
+    from 25deg,
+    #f9efff55 0 0.45deg,
+    transparent 0.52deg 7deg
+  );
+  mask-image: radial-gradient(ellipse, transparent 58%, black 100%);
+  box-shadow: inset 0 0 66px #ef972b;
+}
+@media (any-pointer: coarse), (max-width: 760px) {
+  #boost,
+  #replayJump {
+    bottom: calc(5vh + clamp(58px, 16vh, 94px) + 10px);
+    padding: 9px;
+    left: 3vw;
+  }
+  #replayJump {
+    bottom: calc(5vh + clamp(58px, 16vh, 94px) + 58px);
+  }
+  #feat {
+    top: 4%;
+    font-size: 12px;
+    max-width: 33vw;
+  }
+  #subtitle {
+    bottom: 22%;
+    width: 80vw;
+  }
+  .routeMap button {
+    width: 11.5%;
+  }
+  .routeMap small {
+    font-size: 10px;
+  }
+  .routeMap b {
+    font-size: 9px;
+  }
+}
+@media (max-height: 520px) {
+  .play .brief p {
+    font-size: 13px;
+    margin: 3px;
+  }
+  .brief small,
+  .goal {
+    font-size: 12px;
+  }
+  .tabs button {
+    padding: 5px 3px;
+  }
+  .movie #tow {
+    font-size: 14px;
+    padding: 6px 12px;
+  }
+}
+
+button[hidden] {
+  display: none !important;
+}
+.cashTask,
+#challenge,
+#gearbox {
+  color: #ffe585;
+  font: 900 0.82em Nunito;
+  line-height: 1.28;
+  margin-top: 0.32em;
+}
+.cashTask b {
+  white-space: nowrap;
+  color: #86ffcc;
+}
+#gearbox {
+  font-size: 0.76em;
+  letter-spacing: 0.04em;
+  color: #bae0ff;
+}
+.payout {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.22em 1em;
+  text-align: left;
+  background: #051b4266;
+  border-radius: 1em;
+  padding: 0.6em 1em;
+  font-size: 0.88em;
+  max-width: 23em;
+  margin-inline: auto;
+}
+.payout b {
+  color: #ffe585;
+  text-align: right;
+}
+@media (any-pointer: coarse), (max-width: 760px) {
+  #challenge {
+    font-size: 11px;
+  }
+  #hint {
+    top: max(27%, 115px);
+  }
+  .cashTask {
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .payout {
+    font-size: 12px;
+    padding: 0.3em 0.7em;
+  }
+  .result .panel > * + * {
+    margin-top: 5px;
   }
 }

@@ -1,3 +1,4 @@
+import { axle } from "./content.ts";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 export type Obj = T.Object3D;
@@ -130,12 +131,13 @@ export function boy(p: Obj) {
   for (let j = -2; j <= 2; j++)
     box(a, 0x75192b, 0, 0.91 + j * 0.105, 0, 0.594, 0.04, 0.392);
   box(a, blue, 0, 0.69, 0, 0.62, 0.32, 0.412, round);
+  let eyes: Obj[] = [];
   let legs: Obj[] = [],
     arms: Obj[] = [];
   for (let i of [-1, 1]) {
     ball(head, skin, i * 0.399, 0, 0, 0.08, 0.105, 0.06);
-    ball(head, dark, i * 0.16, 0.01, -0.36, 0.048, 0.067, 0.028);
-    ball(head, -white, i * 0.15, 0.038, -0.385, 0.014);
+    eyes.push(ball(head, dark, i * 0.16, 0.01, -0.36, 0.048, 0.067, 0.028));
+    eyes.push(ball(head, -white, i * 0.15, 0.038, -0.385, 0.014));
     for (let j = 0; j < 3; j++)
       ball(
         head,
@@ -158,7 +160,7 @@ export function boy(p: Obj) {
     cyl(leg, blue, 0, -0.22, 0, 0.141, 0.46);
     box(leg, brown, 0, -0.47, -0.045, 0.287, 0.23, 0.39, round);
   }
-  return { a, cap, arms, legs, head };
+  return { a, cap, arms, legs, head, eyes };
 }
 export const paints = [red, 0x5fa925, 0xff8421, 0x8531df, 0x0083ec, 0xff408a];
 export function tractor(p: Obj) {
@@ -185,7 +187,10 @@ export function tractor(p: Obj) {
   cyl(a, dark, 0.58, 2.22, -0.66, 0.102, 1.65);
   cyl(a, dark, 0.58, 3.03, -0.66, 0.14, 0.12);
   cyl(a, dark, 0, 1.67, 0.11, 0.08, 0.72);
-  cyl(a, dark, 0, 2, 0.11, 0.325, 0.075).rotation.x = 0.5;
+  const steering = group(a, 0, 2, 0.11);
+  steering.rotation.x = 0.5;
+  cyl(steering, dark, 0, 0, 0, 0.325, 0.075);
+  box(steering, 0xbcc4cd, 0, 0.042, 0, 0.57, 0.04, 0.05);
 
   for (let i of [-1, 1]) {
     box(body, red, i * 1.14, 2, 1, 0.85, 0.14, 1.84, round);
@@ -193,8 +198,8 @@ export function tractor(p: Obj) {
     ball(lights, -0xfff6b6, i * 0.77, 1.57, -2.01, 0.22);
     box(tracks, dark, i * 1.16, 0.83, 0, 0.83, 1.62, 4.2, round);
     for (let j of [-1, 1]) {
-      let r = j > 0 ? 0.94 : 0.663,
-        q = group(a, i * 1.14, r, j * 1.175);
+      let r = j > 0 ? axle.rear : axle.front,
+        q = group(a, i * axle.halfWidth, r, j * axle.halfLength);
       wheels.push(q);
       let chain = group(chains, q.position.x, q.position.y, q.position.z);
       for (let k = 0; k < 8; k++) {
@@ -260,13 +265,124 @@ export function tractor(p: Obj) {
   }
   box(cage, dark, 0, 3.8, 1.34, 1.5, 0.15, 0.15);
   box(canopy, 0x70b529, 0, 3.76, 0.79, 2, 0.17, 2.23);
+  const braking = group(a);
+  for (let i of [-1, 1]) {
+    ball(braking, -0xff4851, i * 1.09, 1.96, 2.01, 0.22, 0.12, 0.08);
+    cyl(a, dark, 0, 0.94, i * 1.18, 0.164, 2.52).rotation.z = Math.PI / 2;
+  }
   label(a, "JURKO", 1.14, 1.83, 1.14);
-  let jets = group(a);
+  let jets = group(a),
+    flames = group(jets);
   for (let i of [-1, 1]) {
     cyl(jets, dark, i * 0.73, 1.6, 1.67, 0.22, 1).rotation.x = Math.PI / 2;
-    ball(jets, -gold, i * 0.73, 1.6, 2.35, 0.2, 0.2, 0.54);
+    cyl(jets, 0xe45335, i * 0.73, 1.6, 2.1, 0.26, 0.27).rotation.x = 1.57;
+    const nozzle = group(flames, i * 0.73, 1.6, 2.22);
+    peak(nozzle, -0xff7810, 0, 0, 1.13, 0.25, 2.27).rotation.x = 1.57;
+    peak(nozzle, -0xfff39d, 0, 0, 0.76, 0.22, 1.55).rotation.x = 1.57;
   }
+  const variants = Array.from({ length: 6 }, () => group(a));
+  const plough = group(a),
+    heavy = group(plough),
+    bumper = group(a),
+    roof = group(a),
+    pivot = group(a);
+  const dual: Obj[] = [];
+  const shaft = group(a, 0, 0.74, 0);
+  cyl(shaft, 0x8291a3, 0, 0, 0, 0.2, 2.2).rotation.x = Math.PI / 2;
+  for (let i of [-1, 1]) {
+    box(shaft, gold, i * 0.17, 0, 0.35, 0.15, 0.13, 0.57);
+    // Vintage exposed cylinders, a step and the flywheel.
+    for (let n = 0; n < 4; n++)
+      cyl(variants[0], 0x725542, i * 0.79, 1.34, -1.7 + n * 0.34, 0.13, 0.55);
+    cyl(variants[0], 0xc5803d, i * 0.86, 1.27, -0.48, 0.26, 0.12).rotation.z =
+      1.57;
+    box(variants[1], 0xffcd38, i * 0.783, 1.74, -1.06, 0.04, 0.12, 1.88);
+    box(variants[1], dark, i * 1.04, 0.89, 0.16, 0.71, 0.12, 0.43);
+    for (let j = 0; j < 5; j++)
+      cyl(
+        variants[2],
+        0x757b86,
+        1.56 * i,
+        0.52,
+        j * 0.75 - 1.5,
+        0.31,
+        0.16,
+      ).rotation.z = 1.57;
+    box(variants[2], 0xffae38, 1.18 * i, 1.84, -0.35, 0.8, 0.2, 3.55);
+    box(variants[3], -0xb699ff, 0.42 * i, 2, -1.05, 0.14, 0.035, 1.83);
+    box(variants[3], dark, 0.8 * i, 2.38, 1.86, 0.11, 0.86, 0.14);
+    for (let k of [4, 5]) {
+      const cab = variants[k],
+        paint = k === 4 ? 0x136cc0 : 0xdfa220;
+      for (let z of [-0.22, 1.56])
+        box(cab, dark, i * 0.91, 2.82, z, 0.1, 2.1, 0.12);
+      const glass = box(
+        cab,
+        0x70cef2,
+        i * 0.904,
+        2.89,
+        0.68,
+        0.045,
+        1.69,
+        1.74,
+      );
+      glass.material = new T.MeshStandardMaterial({
+        color: 0x9addff,
+        transparent: true,
+        opacity: 0.23,
+        depthWrite: false,
+      });
+      box(cab, paint, i * 0.88, 2.03, -1.13, 0.39, 0.24, 1.9);
+      box(cab, dark, 1.12 * i, 3.24, -0.28, 0.32, 0.49, 0.21);
+      box(cab, paint, 0, 3.94, 0.69, 2.35, 0.18, 2.27);
+      for (let j = 0; j < 4; j++)
+        box(cab, dark, i * 1.08, 1.94, -1.65 + j * 0.34, 0.05, 0.22, 0.13);
+      cyl(cab, -0xff8a15, 0.78 * i, 4.14, 0.86, 0.15, 0.26);
+    }
+    box(roof, dark, i * 0.72, 4.23, 1, 0.1, 0.79, 0.13);
+    for (let j = 0; j < 3; j++)
+      ball(roof, -0xa5eeff, i * (0.2 + 0.33 * j), 4.56, 1, 0.17);
+    box(bumper, 0xb5c4d2, 0, 0.65 + i * 0.23, -2.36, 3.4, 0.28, 0.36);
+    box(plough, dark, i * 0.58, 0.56, -2.52, 0.18, 0.17, 1.5);
+    const blade = group(plough, i * 0.89, 0, -3);
+    blade.rotation.y = -i * 0.24;
+    box(blade, 0xe46c20, 0, 0.76, 0, 1.84, 1.34, 0.2).rotation.x = -0.14;
+    box(blade, dark, 0, 0.14, -0.12, 1.86, 0.19, 0.29);
+    for (let j = -1; j < 2; j++)
+      box(blade, -gold, j * 0.53, 0.86, -0.13, 0.17, 0.81, 0.065).rotation.z =
+        -0.42;
+    box(heavy, 0xc93228, i * 2, 0.91, -2.67, 0.67, 1.65, 0.27);
+    cyl(heavy, -gold, i * 2.2, 1.49, -2.61, 0.062, 2.57);
+    const twin = group(wheels[i === -1 ? 1 : 3], i * 0.69, 0, 0);
+    dual.push(twin);
+    cyl(twin, 0x18202d, 0, 0, 0, 0.96, 0.59).rotation.z = 1.57;
+    cyl(twin, 0xb7bdca, i * 0.32, 0, 0, 0.52, 0.12).rotation.z = 1.57;
+    for (let j = 0; j < 14; j++) {
+      const lug = group(twin);
+      lug.rotation.x = (j * Math.PI * 2) / 14;
+      box(lug, dark, 0, 0.96, 0, 0.64, 0.12, 0.2);
+    }
+  }
+  box(variants[3], 0x6a2dc1, 0, 2.84, 1.92, 2.63, 0.13, 0.52);
+  box(variants[5], 0xd79822, 0, 1.08, 1.97, 2.16, 0.64, 0.41);
+  // Rear axle and fenders pivot as one on the articulated tractor.
+  for (const index of [1, 3]) {
+    pivot.add(wheels[index]);
+  }
+  const back = group(pivot);
+  for (const m of [...body.children]) if (m.position.z > 0.5) back.add(m);
   return {
+    back,
+    variants,
+    dual,
+    steering,
+    pivot,
+    shaft,
+    roof,
+    plough,
+    heavy,
+    bumper,
+    flames,
     a,
     wheels,
     hubs,
@@ -274,6 +390,7 @@ export function tractor(p: Obj) {
     body,
     lights,
     garland,
+    braking,
     chains,
     cage,
     canopy,

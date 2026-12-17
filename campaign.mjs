@@ -27,32 +27,45 @@ try {
   const press = (id) => page.locator('[data-id="' + id + '"]').click();
   await press("play");
   await press("start");
+  await press("skip");
   await page.waitForFunction(() => window.rally != null);
-  await page.evaluate(() => {
-    let r = window.rally;
-    for (let i = 0; i < 800; i++) r.step({ gas: -1, turn: 0, brake: false });
-  });
-  await page.waitForSelector(".fail");
   assert.equal(
-    await page.evaluate(
-      () => JSON.parse(localStorage.getItem("jurko-rally"))?.level || 0,
-    ),
-    0,
+    await page.evaluate(() => {
+      let r = window.rally;
+      for (let i = 0; i < 800 && !r.recover; i++)
+        r.step({ gas: -1, turn: 0, brake: false });
+      return r.penalty;
+    }),
+    4,
   );
+  await press("pause");
   await press("start");
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     await page.waitForSelector("#km");
     const run = await page.evaluate((src) => {
       const clamp = (v, l, h) => Math.max(l, Math.min(v, h));
       const drive = eval("(" + src + ")");
       const r = window.rally;
-      for (let n = 0; n < 20000 && !r.outcome; n++) r.step(drive(r));
-      return [r.track.id, r.outcome, r.health, r.score, r.time];
+      for (let n = 0; n < 36000 && !r.outcome; n++) r.step(drive(r));
+      return [r.track.id, r.outcome, r.health, r.score, r.time, r.recoveries];
     }, pilot.toString());
     console.log(run);
     assert.equal(run[1], "win");
+    assert.equal(
+      run[5],
+      0,
+      "Unexpected recovery in browser on stage " + (i + 1),
+    );
+    if (i === 15) {
+      await page.locator("#tow").waitFor();
+      await page.screenshot({ path: "/tmp/tractor-tow.jpg" });
+      await page.keyboard.down("w");
+      await page.waitForFunction(() => document.querySelector("#tow")?.hidden);
+      await page.keyboard.up("w");
+      await press("skip");
+    }
     await page.waitForSelector(".result", { timeout: 60000 });
-    if (i < 7) {
+    if (i < 15) {
       await press("next");
       await press("start");
     }
@@ -62,8 +75,8 @@ try {
   const save = await page.evaluate(() =>
     JSON.parse(localStorage["jurko-rally"]),
   );
-  assert.equal(save.level, 8);
-  assert.equal(save.records.length, 8);
+  assert.equal(save.level, 16);
+  assert.equal(save.boards[1].length, 16);
   assert.ok(save.money > 800);
   assert.deepEqual(problems, []);
   console.log("Campaign passed");

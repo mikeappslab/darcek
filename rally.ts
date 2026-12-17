@@ -1,126 +1,589 @@
-import { fleet, stages } from "./content.ts";
+import { routes } from "./routes.ts";
+import { profiles, lengths, cashPrize } from "./journey.ts";
+import {
+  fleet,
+  stages,
+  chassis,
+  axle,
+  replayDistance,
+  jumpGoals,
+} from "./content.ts";
 export const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(v, hi));
 const { sin, cos, abs, min, max, hypot, PI } = Math;
+const gravity = 9.81;
+const smooth = (t: number) => {
+  const a = clamp(t, 0, 1);
+  return a * a * (3 - 2 * a);
+};
+export type Ramp = {
+  at: number;
+  gap: number;
+  rise: number;
+  slope: number;
+  run: number;
+  minSpeed: number;
+  rocket: boolean;
+};
 export type Obstacle = {
   x: number;
   d: number;
   r: number;
-  type: "rock" | "log" | "ball" | "bank" | "pine" | "house";
+  type:
+    | "snowman"
+    | "hay"
+    | "crate"
+    | "wall"
+    | "fence"
+    | "barrel"
+    | "pudding"
+    | "rock"
+    | "outcrop"
+    | "log"
+    | "ball"
+    | "bank"
+    | "pine"
+    | "house";
   swing: number;
+  broken?: boolean;
 };
 export type Prize = { x: number; d: number; type: number; taken: boolean };
-export type Controls = { turn: number; gas: number; brake: boolean };
-export function spline(path: number[], u: number) {
-  const i = clamp(Math.floor(u), 0, path.length - 2),
-    t = clamp(u - i, 0, 1);
-  const a = path[i],
-    b = path[i + 1],
-    m = (b - (path[i - 1] ?? a)) / 2,
-    n = ((path[i + 2] ?? b) - a) / 2;
-  return (
-    a + t * (m + t * (3 * (b - a) - 2 * m - n + t * (2 * (a - b) + m + n)))
-  );
-}
+export type Controls = {
+  turn: number;
+  gas: number;
+  brake: boolean;
+  boost?: boolean;
+};
+// d is distance along the route, x is lateral displacement. Integrate the
+// heading at metre intervals so bends can turn through 180 degrees.
 export class Track {
   spec;
   length;
   bridge;
   jump;
+  event;
+  fork;
   hazards: Obstacle[] = [];
-  prizes: Prize[] = [];
-  id: number;
-  constructor(id: number) {
-    this.id = id;
-    const s = (this.spec = stages[id]);
-    this.length = (s.path.length - 1) * s.span;
-    this.bridge = s.bridge * s.span;
-    this.jump = s.jump * s.span;
-    for (let i = 1; i < s.path.length - 1; i++) {
-      let d = i * s.span;
-      if (i !== s.bridge && i !== s.jump && (id > 0 || i % 2 === 0)) {
-        const type: Obstacle["type"] =
-          id >= 2 && i % 4 === 3
-            ? "ball"
-            : (["bank", "log", "rock"] as const)[(i + id) % 3];
-        this.hazards.push({
-          x: this.center(d) + (i % 2 ? 1 : -1) * this.width(d) * 0.69,
-          d,
-          r: type === "log" ? 2.35 : 1.52,
-          type,
-          swing: type === "ball" ? this.width(d) * 0.6 : 0,
-        });
-      }
-      let kind = i % 3 === 0 ? 2 : i % 3 === 1 ? 1 : 0;
-      for (let n = 0; n < 3; n++) {
-        let at = d - 36 + n * 9,
-          offset = (i % 2 ? 1 : -1) * (kind === 2 ? 0.86 : 0.33);
-        if (i === s.bridge || i === s.jump) offset = 0;
-        this.prizes.push({
-          x: this.center(at) + this.width(at) * offset,
-          d: at,
-          type: n === 1 ? kind : 0,
-          taken: false,
-        });
+  private nearby = new Map<number, Obstacle[]>();
+  // Each 40 m bucket also contains the neighbours needed by the camera.
+  indexHazards() {
+    this.nearby.clear();
+    for (const o of this.hazards) {
+      for (
+        let k = Math.floor((o.d - 22) / 40);
+        k <= Math.floor((o.d + 22) / 40);
+        k++
+      ) {
+        if (!this.nearby.has(k)) this.nearby.set(k, []);
+        this.nearby.get(k)!.push(o);
       }
     }
   }
+  obstaclesAt(d: number) {
+    return this.nearby.get(Math.floor(d / 40)) ?? [];
+  }
+  prizes: Prize[] = [];
+  id: number;
+  main: Track;
+  shortcut?: Track;
+  merge: number;
+  side: number;
+  fast: boolean;
+  ramps: Ramp[] = [];
+  junctionLength = 0;
+  // Metres measured from the nearest branch endpoint, including on the shorter path.
+  branchDistance(d: number) {
+    return min(d - this.fork, this.merge - d) * this.scale;
+  }
+  inJunction(d: number, padding = 0) {
+    const u = this.branchDistance(d);
+    return u >= -padding && u <= this.junctionLength + padding;
+  }
+  // Recover lane coordinates from a world point without changing the world pose.
+  project(point: { x: number; z: number }, seed: number) {
+    let d = seed;
+    for (let i = 0; i < 6; i++) {
+      const c = this.point(0, d),
+        dx = point.x - c.x,
+        dz = point.z - c.z;
+      const along = dx * sin(c.a) - dz * cos(c.a);
+      if (abs(along) < 0.00001) break;
+      const x = dx * cos(c.a) + dz * sin(c.a);
+      d = clamp(
+        d + along / (this.metric(d) * max(0.45, 1 - x * this.bend(d))),
+        this.fork,
+        this.merge,
+      );
+    }
+    const c = this.point(0, d);
+    return {
+      d,
+      x: (point.x - c.x) * cos(c.a) + (point.z - c.z) * sin(c.a),
+      a: c.a,
+    };
+  }
+  private connect() {
+    const alt = this.shortcut!;
+    // Match the ends in physical metres. Keep both roads level until
+    // their carriageways are separated, then blend into the climb.
+    let length = 18;
+    for (; length < 46; length++) {
+      const p = this.point(0, this.fork + length),
+        q = alt.point(0, this.fork + length / alt.scale);
+      if (hypot(p.x - q.x, p.z - q.z) > this.spec.width + 5.9) break;
+    }
+    this.junctionLength = alt.junctionLength = length;
+    // Approach both junctions on level ground. Rocket lanes span a
+    // ravine between equal-height rims, other lanes follow the net climb.
+    const start = this.elevation[this.fork],
+      end = this.elevation[this.merge];
+    const distance = alt.scale * (this.merge - this.fork);
+    for (let d = this.fork; d <= this.merge; d++) {
+      const m = (d - this.fork) * alt.scale;
+      const u = smooth((m - length) / (distance - 2 * length));
+      alt.elevation[d] = start + (end - start) * u;
+      if (!alt.ramps.length && this.id !== 4)
+        alt.elevation[d] +=
+          Math.sin(Math.PI * u) * Math.min(7, this.spec.peak * 0.14);
+    }
+  }
+  checkpoints: number[] = [];
+  scale = 1;
+  turns: number[][] = [];
+  elevation: Float64Array;
+  woods: Uint8Array;
+  frames: { x: number; z: number; a: number }[] = [];
+  constructor(id: number, main?: Track) {
+    this.id = id;
+    this.main = main ?? this;
+    this.fast = !!main;
+    const s = (this.spec = stages[id]);
+    this.length = lengths[id];
+    this.side = id % 2 ? -1 : 1;
+    const route = routes[id];
+    const [fork, q, arm, cross, degrees, offset] = route.fork;
+    this.fork = fork;
+    this.event = route.event;
+    this.jump = route.jumps.at(-1)![0];
+    this.merge = fork + 4 * q + arm * 2 + cross;
+    this.bridge = (fork + this.merge) / 2;
+    const sweep = degrees * this.side;
+    this.turns = [
+      ...route.bends,
+      [fork, q, -sweep],
+      [fork + q + arm, q, sweep],
+      [this.merge - 2 * q - arm, q, sweep],
+      [this.merge - q, q, -sweep],
+    ];
+    this.elevation = new Float64Array(this.length + 1);
+    this.woods = new Uint8Array(this.length + 1);
+    if ([2, 3, 5, 6, 9, 11, 12, 13, 14, 15].includes(id)) {
+      this.woods.fill(1, 28, this.event - 54);
+      this.woods.fill(1, this.fork - 36, this.merge + 12);
+      if (id === 2 || id === 5 || id === 9 || id >= 14)
+        this.woods.fill(1, this.merge, this.length - 45);
+    }
+    const grades = [
+      [0, 0],
+      [24, 0],
+      ...route.grade,
+      [this.length - 8, 0],
+      [this.length, 0],
+    ];
+    let x = 0,
+      z = 0;
+    for (let d = 0; d <= this.length; d++) {
+      let i = grades.findIndex((k) => k[0] >= d);
+      if (d > 0) {
+        const [from, g] = grades[i - 1],
+          [to, h] = grades[i];
+        const u = (d - from - 0.5) / (to - from);
+        this.elevation[d] =
+          this.elevation[d - 1] + (g + (h - g) * u * u * (3 - 2 * u)) / 100;
+      }
+      const angle = (at: number) =>
+        (this.turns.reduce(
+          (sum, [start, len, deg]) =>
+            sum + deg * clamp((at - start) / len, 0, 1),
+          0,
+        ) *
+          PI) /
+        180;
+      this.frames.push({ x, z, a: angle(d) });
+      const mid = angle(d + 0.5);
+      x += sin(mid);
+      z -= cos(mid);
+    }
+    if (main) {
+      // A separate physical centreline joins the same endpoints. Station
+      // numbers are shared for progress, travel uses the real local distance.
+      const start = main.frames[this.fork],
+        end = main.frames[this.merge];
+      const dist = hypot(end.x - start.x, end.z - start.z),
+        span = this.merge - this.fork;
+      this.scale = dist / span;
+      const jumping = !!route.bypass;
+      for (let d = this.fork; d <= this.merge; d++) {
+        const u = (d - this.fork) / span,
+          edge = jumping ? 0.23 : 0.5;
+        const t = clamp(min(u, 1 - u) / edge, 0, 1),
+          profile = 0.5 - 0.5 * cos(PI * t);
+        const dx = this.side * offset * profile;
+        this.frames[d] = {
+          x: start.x + u * (end.x - start.x) + cos(start.a) * dx,
+          z: start.z + u * (end.z - start.z) + sin(start.a) * dx,
+          a:
+            start.a +
+            Math.atan(
+              (this.side * offset * PI * sin(PI * t) * (u > 0.5 ? -1 : 1)) /
+                (2 * edge * dist),
+            ),
+        };
+      }
+    }
+    const ramp = (at: number, gap: number, rocket = false) => {
+      const run = gap < 10 ? 12 : 16;
+      const range = gap + 1.6;
+      // Choose a tangent from the ballistic range, including the easing
+      // section's height. The last three metres support both axles.
+      const speed = rocket ? 24.5 : Math.min(17.6, 10.6 + gap * 0.29);
+      const slope =
+        (gravity * range ** 2) / (2 * speed ** 2 * (range + (run + 3) * 0.5));
+      const rise = slope * (run + 3) * 0.5;
+      const minSpeed = Math.ceil(speed);
+      this.ramps.push({ at, gap, rocket, run, rise, slope, minSpeed });
+    };
+    if (!main) {
+      for (const [at, gap] of route.jumps) ramp(at, gap);
+    } else if (route.bypass)
+      ramp(this.bridge, route.bypass, route.bypass >= 30);
+    this.checkpoints = [
+      this.event - 28,
+      this.fork - 42,
+      this.merge + 4,
+      ...route.jumps.map(([d]) => d - 59),
+    ].filter(
+      (d) => !this.ramps.some((r) => d > r.at - 30 && d < r.at + r.gap + 9),
+    );
+    const add = (
+      d: number,
+      x: number,
+      type: Obstacle["type"],
+      r = 1,
+      swing = 0,
+    ) => this.hazards.push({ d, x, type, r, swing });
+    const prize = (d: number, x: number, type: number) =>
+      this.prizes.push({ d, x, type, taken: false });
+    if (!main) {
+      for (let i = 0, d = 39; d < this.length - 35; d += 68, i++) {
+        let side = i % 2 ? -1 : 1;
+        if (!this.clear(d)) continue;
+        let type: Obstacle["type"] =
+          id === 9
+            ? "snowman"
+            : id === 1
+              ? "hay"
+              : (
+                  [
+                    "snowman",
+                    "crate",
+                    "barrel",
+                    "fence",
+                    "wall",
+                    "snowman",
+                  ] as const
+                )[(i + id) % 6];
+        add(d, side * min(3, this.width(d) * 0.48), type);
+        if (id === 9) for (let k of [-1, 1]) add(d + 14, k * 1.65, "snowman");
+        if (i % 3 === 1 && id > 1)
+          add(
+            d + 17,
+            -side * (this.width(d) - 1),
+            id === 5 ? "log" : "rock",
+            1.24,
+          );
+      }
+      if (id === 1)
+        for (const d of [49, 209, 291, 343, 827, 921, 1010]) add(d, 0, "hay");
+      if (id === 9) for (let d = 52; d < 300; d += 48) add(d, 0, "snowman");
+      if ([3, 9, 11, 13, 15].includes(id))
+        add(this.event + 22, 3, id === 9 ? "pudding" : "ball", 1.5, 2);
+      if (id === 10)
+        for (let k = -3; k <= 3; k++) if (k) prize(this.event + k * 9, 0, 1);
+      if (id === 5)
+        for (const d of [309, 475, 940, 1117]) add(d, 4, "log", 1.14, 1.1);
+      if (id === 2) for (const d of [124, 723, 933]) add(d, -3.9, "log", 1.2);
+      prize(this.event, 0, 6);
+      prize(this.merge + 22, 0, 4);
+      for (const j of this.ramps) prize(j.at - 45, 0, 5);
+    } else {
+      prize(this.bridge - 65, 0, 3);
+      add(this.fork + 98, -2.5, id === 9 ? "wall" : id === 1 ? "hay" : "crate");
+      add(this.merge - 76, 2.4, id === 5 ? "log" : "snowman");
+    }
+    for (let i = 0, d = 28; d < this.length - 18; d += 51, i++) {
+      if (this.fast && (d < this.fork + 45 || d > this.merge - 44)) continue;
+      if (id === 10 && abs(d - this.event) < 45) continue;
+      if (
+        abs(d - this.fork) < 34 ||
+        abs(d - this.merge) < 32 ||
+        this.ramps.some((r) => abs(d - r.at) < 59)
+      )
+        continue;
+      const off = clamp(this.bend(d) * 60, -1.7, 1.7);
+      for (let j = 0; j < 3; j++)
+        prize(d + j * 6, off, j === 1 ? (i % 2 ? 1 : 2) : 0);
+    }
+    for (const r of this.ramps)
+      for (let j = 1; j <= 4; j++)
+        prize(
+          r.at + (j * (r.gap + 1)) / 4 / this.metric(r.at),
+          0,
+          j === 3 ? 2 : 0,
+        );
+    let seed = 134 + id;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const sign of [-1, 1])
+      for (let d = 48; d < this.length; d += 4 + random() * 4) {
+        if (
+          !this.forest(d) ||
+          (this.branchDistance(d) >= 0 && this.branchDistance(d) < 50) ||
+          this.ramps.some(
+            (r) => abs(d - r.at) * this.metric(r.at) < r.gap + 18,
+          ) ||
+          abs(d - this.event) < 55 ||
+          abs(d - this.fork) < 55 ||
+          abs(d - this.merge) < 55 ||
+          (this.fast && (d < this.fork || d > this.merge))
+        )
+          continue;
+        const size = 0.87 + random() * 0.97;
+        add(
+          d,
+          sign * (this.width(d) + size * 2.15 + random() * 2),
+          "pine",
+          0.32 * size,
+        );
+      }
+    this.hazards = this.hazards.filter(
+      (o) =>
+        !this.ramps.some((j) => {
+          const offset = (o.d - j.at) * this.metric(j.at);
+          return offset > -j.run - 6 && offset < j.gap + 15;
+        }),
+    );
+    this.indexHazards();
+    if (!main) {
+      this.shortcut = new Track(id, this);
+      this.connect();
+    }
+  }
+  // A peak far to the side of one curve may sit right across a later
+  // switchback. Check the footprint in world space before placing it.
+  sceneryFits(x: number, d: number, radius: number) {
+    const p = this.point(x, d);
+    for (const lane of [this.main, this.main.shortcut!]) {
+      const to = lane.fast ? lane.merge : lane.length;
+      for (let i = lane.fast ? lane.fork : 0; i <= to; i += 4) {
+        const f = lane.frames[i];
+        if (
+          (p.x - f.x) ** 2 + (p.z - f.z) ** 2 <
+          (radius + lane.spec.width + 8) ** 2
+        )
+          return false;
+      }
+    }
+    return true;
+  }
+  clear(d: number) {
+    return (
+      abs(d - this.fork) > 44 &&
+      abs(d - this.merge) > 32 &&
+      abs(d - this.event) > 32 &&
+      abs(d - this.bridge) > 36 &&
+      !this.ramps.some((r) => abs(d - r.at) < 64)
+    );
+  }
+  heading(d: number) {
+    const i = clamp(Math.floor(d), 0, this.length - 1);
+    return (
+      this.frames[i].a +
+      (this.frames[i + 1].a - this.frames[i].a) * clamp(d - i, 0, 1)
+    );
+  }
+  metric(d: number) {
+    if (!this.fast || d < this.fork || d > this.merge) return 1;
+    return this.scale / cos(this.heading(d) - this.frames[this.fork].a);
+  }
+  point(x: number, d: number) {
+    const i = clamp(Math.floor(d), 0, this.length - 1),
+      f = this.frames[i],
+      g = this.frames[i + 1],
+      a = this.heading(d);
+    return {
+      x: f.x + (g.x - f.x) * (d - i) + cos(a) * x,
+      z: f.z + (g.z - f.z) * (d - i) + sin(a) * x,
+      a,
+    };
+  }
   center(d: number) {
-    return spline(this.spec.path, d / this.spec.span);
+    return 0;
   }
   slope(d: number) {
-    return (this.center(d + 1) - this.center(d - 1)) * 0.5;
+    return this.heading(d);
+  }
+  bend(d: number) {
+    return (this.heading(d + 1) - this.heading(d - 1)) / (2 * this.metric(d));
   }
   width(d: number) {
+    const u = this.branchDistance(d);
+    for (const j of this.ramps) {
+      const offset = (d - j.at) * this.metric(j.at) - j.gap;
+      if (j.gap >= 18 && offset >= 0 && offset < 32)
+        return (
+          4.15 +
+          smooth((offset - 10) / 22) *
+            ((this.fast ? 4.65 : this.spec.width) - 4.15)
+        );
+    }
+    const regular = this.fast ? 4.65 : this.spec.width + 0.52 * sin(0.035 * d);
     return (
-      (this.spec.width + 0.82 * sin(d * 0.04)) * Math.hypot(1, this.slope(d))
+      regular +
+      (max(8.7, this.spec.width + 1.7) - regular) *
+        smooth(1 - abs(u) / (u < 0 ? 22 : 24))
     );
   }
   deck(d: number) {
-    return abs(d - this.bridge) <= 23;
+    return (
+      !this.fast &&
+      [2, 3, 5, 6, 8, 11, 12, 13, 14, 15].includes(this.id) &&
+      abs(d - this.bridge) < 27
+    );
+  }
+  cliff(d: number) {
+    return (
+      [3, 8, 11, 12, 13, 15].includes(this.id) &&
+      (this.fast
+        ? abs(d - this.bridge) < 105
+        : d > this.merge + 12 && d < this.jump - 55)
+    );
   }
   limit(d: number) {
     return this.deck(d)
-      ? this.width(d) * (this.id >= 3 && abs(d - this.bridge) < 8 ? 0.62 : 0.81)
-      : this.id === 4
-        ? 15
-        : 32;
+      ? this.width(d) * 0.8
+      : this.fast
+        ? this.width(d) + 2.6
+        : this.width(d) + 8;
+  }
+  forest(d: number) {
+    return !!this.woods[Math.floor(d)] && !this.deck(d) && !this.cliff(d);
+  }
+  elevationAt(d: number) {
+    d = clamp(d, 0, this.length);
+    const i = min(Math.floor(d), this.length - 1);
+    return (
+      this.elevation[i] + (this.elevation[i + 1] - this.elevation[i]) * (d - i)
+    );
+  }
+  grade(d: number) {
+    return (
+      (this.elevationAt(d + 3) - this.elevationAt(d - 3)) / (6 * this.metric(d))
+    );
+  }
+  gap(d: number) {
+    return this.ramps.find(
+      (r) => d > r.at && (d - r.at) * this.metric(r.at) < r.gap,
+    );
   }
   height(d: number) {
-    let r = d - this.jump;
+    for (const r of this.ramps) {
+      const offset = (d - r.at) * this.metric(r.at);
+      if (offset >= -r.run && offset <= 0) {
+        const t = clamp((offset + r.run) / (r.run - 3), 0, 1);
+        return (
+          this.elevationAt(d) +
+          r.slope * ((r.run - 3) * (t ** 3 - 0.5 * t ** 4) + max(0, offset + 3))
+        );
+      }
+    }
+    return this.elevationAt(d);
+  }
+  weather(d: number) {
+    const u = d / this.length;
     return (
-      spline(this.spec.hills, d / this.spec.span) +
-      (abs(r) < 10 ? (1 + cos((PI * r) / 10)) * (0.81 + this.id * 0.068) : 0)
+      this.spec.storm *
+      max(0, sin(u * PI)) ** 0.55 *
+      (0.45 + 0.55 * sin(u * PI * 2 + this.id * 0.8) ** 2)
     );
   }
   ground(x: number, d: number) {
-    let excess = max(0, abs(x - this.center(d)) - this.width(d));
-    return (
-      this.height(d) +
-      (this.deck(d) || this.id === 4
-        ? 0
-        : min(excess * 0.18, 1) *
-            (0.36 + 0.34 * sin(x * 0.53) + 0.27 * cos(d * 0.61)) +
-          max(0, excess - 10) * 0.13)
-    );
+    let w = this.width(d),
+      over = max(0, abs(x) - w),
+      road = this.road(d);
+    let bank =
+      clamp(
+        ((this.heading(d + 4) - this.heading(d - 4)) * -0.75) / this.metric(d),
+        -0.14,
+        0.14,
+      ) *
+      (1 - 1.5 * smooth((-0.74 - sin(d * 0.012)) / 0.12));
+    let rut =
+      road === 1 || road === 4
+        ? -0.16 * max(0, 1 - abs(abs(x) - 1.2) * 1.8)
+        : 0;
+    let hole =
+      max(0, 1 - abs((d % 137) - 68) / 2.3) *
+      max(0, 1 - abs(x - 2.6 * sin(d * 0.006)) / 1.8);
+    const base = this.height(d);
+    const junction = this.branchDistance(d);
+    let detail =
+      junction < 0
+        ? smooth(-junction / 12)
+        : smooth((junction - this.junctionLength) / 12);
+    for (const r of this.ramps) {
+      const m = (d - r.at) * this.metric(r.at);
+      detail *= smooth(max(-m - r.run, m - r.gap - 12) / 9);
+    }
+    let y =
+      base +
+      bank * x +
+      rut +
+      (road === 6
+        ? 0.055 * sin(d * 3)
+        : road === 2
+          ? 0.091 * sin(d * 1.6 + x)
+          : 0);
+    if (this.id !== 4 && !this.deck(d)) {
+      y +=
+        min(1, over * 0.4) * (0.57 + 0.3 * sin(d * 0.57 + x)) +
+        max(0, abs(x) - 19) * 0.55 -
+        0.42 * hole;
+      if (this.cliff(d) && x > w + 1.8) y -= 15;
+    }
+    return base + (y - base) * detail;
   }
   road(d: number) {
     if (this.deck(d)) return 6;
-    if (this.id === 4) return 3;
-    const section = Math.floor((d + 12) / this.spec.span);
-    if (section < 1) return this.spec.base;
-    if (section % 5 === 2 && this.id >= 1) return 4;
-    if (section % 4 === 3 && this.id >= 2) return 3;
-    if (section % 4 === 0) return this.id === 4 ? 3 : 1;
-    if (this.id === 7 && section % 3 === 0) return 2;
+    if (this.inJunction(d)) return this.spec.base;
+    if (this.ramps.some((r) => abs(d - r.at) * this.metric(r.at) < 54))
+      return this.id === 7 ? 0 : 1;
+    if (this.fast)
+      return [2, 4, 1, 2, 3, 4, 6, 2, 2, 5, 0, 2, 3, 1, 1, 2][this.id];
+    for (const [start, end, surface] of routes[this.id].surfaces)
+      if (d >= start && d < end) return surface;
     return this.spec.base;
   }
   surface(x: number, d: number) {
-    return abs(x - this.center(d)) > this.width(d) && !this.deck(d)
-      ? this.id === 4
-        ? 3
-        : 5
-      : this.road(d);
+    if (abs(x) > this.width(d)) return this.id === 4 ? 3 : 5;
+    return this.road(d);
+  }
+  danger(x: number, d: number) {
+    return (
+      d < -24 ||
+      d > this.length + 24 ||
+      abs(x) > this.limit(d) ||
+      (this.cliff(d) && x > this.width(d) + 1.8)
+    );
   }
 }
 export function obstacleX(o: Obstacle, time: number) {
@@ -146,24 +609,204 @@ export class Run {
   hits = 0;
   air = false;
   land = 0;
+  landVelocity = 0;
+  impact = 0;
+  private launch?: Ramp;
+  private launchPitch = 0;
+  // Change only the coordinates used to describe the tractor. Neither the
+  // world velocity nor the heading is steered towards the new lane.
+  private changeFrame(lane: Track, d: number, x: number) {
+    const delta = lane.heading(d) - this.track.heading(this.d);
+    const lateral = this.vx;
+    this.vx = lateral * cos(delta) - this.vd * sin(delta);
+    this.vd = this.vd * cos(delta) + lateral * sin(delta);
+    this.yaw -= delta;
+    this.track = lane;
+    this.d = d;
+    this.x = x;
+  }
+  private junction() {
+    const t = this.track,
+      main = t.main,
+      alt = main.shortcut!;
+    const start = this.d < t.bridge,
+      end = start ? t.fork : t.merge;
+    const metres = t.branchDistance(this.d);
+    if (metres < 0) {
+      if (t.fast)
+        this.changeFrame(main, end + (this.d - end) * t.scale, this.x);
+      return;
+    }
+    if (metres < t.junctionLength + 2) {
+      const other = t.fast ? main : alt;
+      const point = t.point(this.x, this.d);
+      const next = other.project(
+        point,
+        end + ((start ? 1 : -1) * metres) / other.scale,
+      );
+      if (abs(next.x) + 0.05 < abs(this.x)) {
+        const q = other.point(next.x, next.d);
+        if (hypot(q.x - point.x, q.z - point.z) < 0.002)
+          this.changeFrame(other, next.d, next.x);
+      }
+    }
+    if (
+      !this.shortcut &&
+      this.track.fast &&
+      start &&
+      this.vd > 0 &&
+      this.track.branchDistance(this.d) >= t.junctionLength &&
+      abs(this.x) < alt.width(this.d)
+    ) {
+      this.award("Skratka!|Shortcut!", 100);
+      this.shortcut = true;
+    }
+  }
   coins = 0;
   gifts = 0;
   stars = 0;
   outcome = "";
-  tipped = 0;
+  load = 0;
+  rpm = 800;
+  throttle = 0;
+  driveGear = 1; // -1 reverse, 0 low, 1..4 road gears
+  shift = 0;
+  engineBrake = 0;
+  transfer = 0;
+  private hold = 0;
+  private shiftLock = 0;
+  private drivetrain(
+    pedal: number,
+    braking: boolean,
+    hill: number,
+    dt: number,
+  ) {
+    const speed = this.speed / this.spec.speed;
+    this.throttle +=
+      (Math.abs(pedal) - this.throttle) *
+      (1 - Math.exp(-dt * (braking ? 24 : pedal ? 8 : 6)));
+    this.shift = Math.max(0, this.shift - dt);
+    this.shiftLock = Math.max(0, this.shiftLock - dt);
+    const ratios = [0.27, 0.39, 0.61, 0.82, 1.08];
+    const pull = clamp(hill * 1.6, 0, 0.4) * this.throttle;
+    let next = this.driveGear;
+    if (pedal < 0 && this.vd < 0.4) next = -1;
+    else if (next < 0 && pedal > 0) next = 1;
+    else if (next >= 0) {
+      if (hill > 0.23 && speed < 0.32) next = 0;
+      else if (next === 0 && (hill < 0.14 || speed > 0.39)) next = 1;
+      else if (next > 0 && next < 4 && speed > ratios[next] + pull * 0.26)
+        next++;
+      else if (next > 1 && speed < ratios[next - 1] - 0.11 + pull * 0.36)
+        next--;
+    }
+    if (
+      !this.air &&
+      next !== this.driveGear &&
+      (!this.shiftLock || next < 0 || this.driveGear < 0)
+    ) {
+      this.driveGear = next;
+      this.shift = 0.14;
+      this.shiftLock = 0.53;
+    }
+    const ratio = ratios[Math.max(0, this.driveGear)];
+    this.engineBrake =
+      !braking && !pedal && this.vd > 0 ? clamp(-hill * 2.7, 0, 1) : 0;
+    const engine = clamp(
+      speed / ratio +
+        0.12 * this.throttle +
+        this.slip * 0.023 +
+        (this.boost ? 0.14 : 0),
+      0,
+      1.23,
+    );
+    const target =
+      750 + engine * (this.vehicle === 3 ? 2400 : 1570) - this.shift * 970;
+    this.rpm += (Math.max(740, target) - this.rpm) * (1 - Math.exp(-9 * dt));
+  }
   spec;
   road = 0;
   track: Track;
   vehicle: number;
   mods: number[];
-  constructor(track: Track, vehicle: number, mods: number[]) {
+  difficulty: number;
+  profile;
+  trial: boolean;
+  gear: number[];
+  boost = 0;
+  recharge = 0;
+  pressed = false;
+  checkpoint = 0;
+  recover = 0;
+  recoveries = 0;
+  penalty = 0;
+  message = "";
+  messageTime = 0;
+  shortcut = false;
+  fragment = false;
+  smashes = 0;
+  snowmen = 0;
+  hay = 0;
+  bonus = 0;
+  lastBreak?: Obstacle;
+  landing = 0;
+  landed = new Set<number>();
+  precise = new Set<number>();
+  award(message: string, score = 0) {
+    this.message = message;
+    this.messageTime = 1.6;
+    this.bonus += score;
+  }
+  fail(reason: string) {
+    if (this.difficulty === 2) {
+      this.outcome = reason;
+      return;
+    }
+    const delay = (this.difficulty ? 2 : 1) * (reason === "fall" ? 2 : 3);
+    this.sprint = 0;
+    this.safeStop = 0;
+    if (
+      this.track.id === 3 &&
+      this.d > this.track.merge &&
+      this.d < this.track.jump
+    )
+      this.stoppedOnClimb = true;
+    this.penalty = delay;
+    this.time += delay;
+    this.recoveries++;
+    this.recover = 1.5;
+    if (this.boost) this.recharge = 20;
+    this.boost = 0;
+    this.launch = undefined;
+    this.landVelocity = this.impact = 0;
+    this.flight = 0;
+    this.air = false;
+    this.vd = this.vx = this.vy = 0;
+    this.award("Späť na trať|Back on track");
+  }
+  constructor(
+    track: Track,
+    vehicle: number,
+    mods: number[],
+    difficulty = 1,
+    trial = false,
+    gear: number[] = [],
+  ) {
+    this.difficulty = difficulty;
+    this.gear = gear;
+    this.profile = profiles[difficulty];
+    this.trial = trial;
     this.track = track;
     this.vehicle = vehicle;
     this.mods = mods;
     this.spec = fleet[vehicle];
     this.y = track.height(0);
     this.road = track.road(0);
-    for (let p of track.prizes) p.taken = false;
+    this.track = track.main;
+    for (const lane of [track.main, track.main.shortcut!]) {
+      for (let p of lane.prizes) p.taken = false;
+      for (let o of lane.hazards) o.broken = false;
+    }
   }
   get speed() {
     return hypot(this.vx, this.vd);
@@ -171,6 +814,8 @@ export class Run {
   get score() {
     return Math.round(
       this.furthest +
+        this.bonus +
+        Math.floor(min(12, this.drift) * 55) +
         this.coins * 25 +
         this.gifts * 180 +
         this.stars * 250 +
@@ -181,160 +826,764 @@ export class Run {
           : 0),
     );
   }
+  get objective() {
+    return [
+      this.gifts >= 3,
+      this.hay >= 2,
+      this.helped,
+      this.bestJump >= jumpGoals[0],
+      this.drift >= 2,
+      this.shortcut,
+      !this.hits && !this.recoveries,
+      this.stars >= 3,
+      this.bestJump >= jumpGoals[1],
+      this.snowmen >= 5,
+      this.bell,
+      this.health >= 80,
+      this.drift >= 3,
+      !this.recoveries,
+      this.gifts >= 5,
+      !this.recoveries,
+    ][this.track.id];
+  }
+  get target() {
+    return Math.round(
+      (this.track.length * 5.25 + 1330) * [0.85, 1, 1.08][this.difficulty],
+    );
+  }
   get rating() {
     return this.outcome === "win"
-      ? 1 +
-          Number(this.health >= 60 || this.gifts >= 2) +
-          Number(
-            this.score >= this.track.length * 2.35 + 1300 && this.health > 40,
-          )
+      ? 1 + Number(this.objective) + Number(this.score >= this.target)
       : 0;
   }
+  collisions = new Set<Obstacle["type"]>();
+  rollingLogHit = false;
+  lostHealth = false;
+  stoppedOnClimb = false;
+  stoppedAtRail = false;
+  hitBarrier = false;
+  private safeStop = 0;
+  private sprint = 0;
+  bestSprint = 0;
+  factoryGifts = 0;
+  poweredClimb = false;
+  private starBranch?: Track;
+  private paid = false;
+  private get routeStars() {
+    const t = this.track.main;
+    const branch = this.starBranch ?? t;
+    return [
+      ...t.prizes.filter(
+        (p) => p.type === 2 && (p.d < t.fork || p.d > t.merge),
+      ),
+      ...branch.prizes.filter(
+        (p) => p.type === 2 && p.d >= t.fork && p.d <= t.merge,
+      ),
+    ];
+  }
+  get challenge() {
+    const t = this.track;
+    const check = (ok: boolean, failed = false, progress = "") => ({
+      ok,
+      failed,
+      progress,
+    });
+    const count = (n: number, goal: number, unit = "") =>
+      check(
+        n >= goal,
+        false,
+        Math.min(goal, Math.floor(n)) + "/" + goal + unit,
+      );
+    const avoid = (hit: boolean) => check(!hit, hit);
+    switch (t.id) {
+      case 0:
+        return avoid(this.lostHealth);
+      case 1:
+        return count(this.hay, 5);
+      case 2:
+        return avoid(
+          this.collisions.has("pine") ||
+            this.collisions.has("rock") ||
+            this.collisions.has("outcrop") ||
+            this.collisions.has("log"),
+        );
+      case 3:
+        return avoid(this.stoppedOnClimb);
+      case 4:
+        return count(this.drift, 5, " s");
+      case 5:
+        return avoid(this.rollingLogHit);
+      case 6:
+        return check(
+          this.stoppedAtRail && !this.hitBarrier,
+          this.hitBarrier || (!this.stoppedAtRail && this.furthest >= t.event),
+        );
+      case 7:
+        return count(this.bestSprint, 8, " s");
+      case 8:
+        return check(this.precise.has(t.jump));
+      case 9:
+        return count(this.snowmen, 10);
+      case 10:
+        return count(this.factoryGifts, 6);
+      case 11:
+        return avoid(this.poweredClimb);
+      case 12:
+        return count(this.landed.size, 2);
+      case 13:
+        return avoid(this.recoveries > 0);
+      case 14: {
+        const stars = this.routeStars;
+        return count(stars.filter((p) => p.taken).length, stars.length);
+      }
+      default:
+        return avoid(this.collisions.size > 0);
+    }
+  }
+  get cashBonus() {
+    return !this.trial && this.outcome === "win" && this.challenge.ok
+      ? cashPrize(this.track.id)
+      : 0;
+  }
+  get ratingReward() {
+    return this.trial
+      ? 0
+      : Math.round(this.rating * 12 * [0.95, 1.08, 1.21][this.difficulty]);
+  }
   get reward() {
-    return this.outcome === "win"
-      ? 60 +
-          this.coins * 3 +
-          this.gifts * 15 +
-          this.stars * 20 +
-          this.rating * 16
+    return this.stageReward + this.cashBonus;
+  }
+  claim() {
+    if (this.trial || this.paid || this.outcome !== "win") return 0;
+    this.paid = true;
+    return this.reward;
+  }
+  get stageReward() {
+    return this.outcome === "win" && !this.trial
+      ? Math.round(
+          (68 +
+            min(54, this.coins * 0.6 + this.gifts * 2 + this.stars * 2) +
+            this.rating * 12 +
+            (this.fragment ? 5 : 0)) *
+            [0.95, 1.08, 1.21][this.difficulty],
+        )
       : 0;
   }
   damage(amount: number) {
+    if (amount > 0) this.lostHealth = true;
     this.health = max(
       0,
       this.health -
-        amount / (this.spec.tough * (this.mods.includes(6) ? 1.65 : 1)),
+        (amount * this.profile.damage * (this.gear.includes(2) ? 0.6 : 1)) /
+          (this.spec.tough * (this.mods.includes(6) ? 1.65 : 1)),
     );
     this.cooldown = 0.74;
     this.hits++;
-    if (!this.health) this.outcome = "crash";
+    if (!this.health) this.fail("crash");
   }
-  step({ turn, gas, brake }: Controls, dt = 1 / 60) {
+  wheels = Array.from({ length: 4 }, () => ({
+    height: 0,
+    compression: 0,
+    spin: 0,
+    contact: true,
+    surface: 0,
+    traction: 1,
+    velocity: 0,
+  }));
+  bell = false;
+  helped = false;
+  drift = 0;
+  bestJump = 0;
+  flight = 0;
+  eventTime = -1;
+  shake = 0;
+  offset = 0;
+  // The snow front sweeps across the right lane on Blizzard Pass.
+  // Its leading edge is also used to position the visible powder.
+  get avalancheEdge() {
+    return 32 - 31 * smooth((this.eventTime - 7) / 7);
+  }
+  snowCaught = false;
+  get train() {
+    return this.track.id === 6 && this.eventTime >= 0 && this.eventTime < 7;
+  }
+  step({ turn, gas, brake, boost = false }: Controls, dt = 1 / 60) {
     if (this.outcome) return;
-    if (this.time || gas) this.time += dt;
-    const previousD = this.d;
-    const car = this.spec,
-      tr = this.track,
+    this.messageTime -= dt;
+    if (this.recover > 0) {
+      this.recover = max(0, this.recover - dt);
+      if (!this.recover) {
+        this.track = this.track.main;
+        this.d = this.checkpoint;
+        this.x =
+          this.yaw =
+          this.turn =
+          this.roll =
+          this.pitch =
+          this.stuck =
+          this.land =
+            0;
+        this.vd = this.vx = this.vy = 0;
+        this.y = this.track.height(this.d);
+        this.health = max(65, this.health);
+        this.driveGear = 1;
+        this.transfer = this.throttle = this.shift = this.shiftLock = 0;
+        this.hold = 0.66;
+        this.cooldown = 1;
+        this.wheels.forEach((w) => {
+          w.compression = 0;
+          w.contact = true;
+        });
+      }
+      return;
+    }
+    if (this.time || gas || boost) this.time += dt;
+    if (this.boost > 0) {
+      this.boost = brake || gas < 0 ? 0 : max(0, this.boost - dt);
+      if (!this.boost) this.recharge = 20;
+    } else this.recharge = max(0, this.recharge - dt);
+    if (
+      boost &&
+      !this.pressed &&
+      this.gear.includes(1) &&
+      !this.boost &&
+      !this.recharge &&
+      !brake &&
+      gas >= 0 &&
+      !this.air &&
+      this.vd >= 0
+    ) {
+      this.boost = 5;
+      this.award("Raketový štart!|Blast off!");
+    }
+    this.pressed = boost;
+    if (this.boost) gas = 1;
+    let metric = this.track.metric(this.d),
+      tr = this.track;
+    const spec = chassis[this.vehicle],
+      half = spec.scale * axle.halfLength,
+      width = spec.scale * axle.halfWidth;
+    const previousD = this.d,
+      car = this.spec,
       has = (i: number) => this.mods.includes(i),
-      v = this.speed;
+      v = this.speed,
+      p = this.profile;
     this.cooldown = max(0, this.cooldown - dt);
-    this.land *= 0.88;
-    const r = (this.road = tr.surface(this.x, this.d)),
-      rough = r === 4 || r === 5;
-    const grip = min(
-      1.6,
-      [1, 0.72, 0.84, 0.32, 0.56, 0.47, 0.86][r] *
-        car.grip *
+
+    this.shake *= 0.89;
+    if (this.d > tr.event - (tr.id === 6 ? 72 : 100))
+      this.eventTime = max(0, this.eventTime) + dt * p.pace;
+    if (tr.id === 2 && abs(this.d - tr.event) < 11 && v < 10)
+      this.helped = true;
+    if (
+      tr.id === 3 &&
+      this.d > tr.merge + 8 &&
+      this.d < tr.jump - 37 &&
+      v < 0.35
+    )
+      this.stoppedOnClimb = true;
+    if (tr.id === 6) {
+      this.safeStop =
+        this.d >= tr.event - 30 && this.d < tr.event - 6.1 && v < 0.5
+          ? this.safeStop + dt
+          : 0;
+      if (this.safeStop >= 0.28 && this.furthest < tr.event)
+        this.stoppedAtRail = true;
+    }
+    if (
+      tr.id === 13 &&
+      !this.snowCaught &&
+      this.d > tr.event + 17 &&
+      this.d < tr.event + 63 &&
+      this.x > this.avalancheEdge
+    ) {
+      this.snowCaught = true;
+      this.vd *= 0.52;
+      this.shake = 0.13;
+      this.award("Lavína! Drž sa vľavo.|Avalanche! Keep left.");
+    }
+    if (tr.id === 7) {
+      this.sprint = v >= 60 / 3.6 && this.vd > 0 ? this.sprint + dt : 0;
+      this.bestSprint = max(this.bestSprint, this.sprint);
+    }
+    if (tr.id === 11 && this.boost && tr.grade(this.d) > 0.035)
+      this.poweredClimb = true;
+    if (tr.id === 14 && tr.branchDistance(this.d) > tr.junctionLength)
+      this.starBranch = tr;
+    let grip = 0,
+      rough = 0;
+    const angle = this.yaw,
+      cs = cos(angle),
+      sn = sin(angle);
+    let floor = 0;
+    for (let i = 0; i < 4; i++) {
+      let wheel = this.wheels[i],
+        a = (i < 2 ? -1 : 1) * width,
+        b = (i % 2 ? -1 : 1) * half;
+      let x = this.x + cs * a + sn * b,
+        d = this.d + (-sn * a + cs * b) / metric;
+      let r = (wheel.surface = tr.surface(x, d));
+      wheel.height = tr.ground(x, d);
+      floor += wheel.height * 0.25;
+      rough += r === 4 || r === 5 ? 0.25 : 0;
+      wheel.traction =
+        [1, 0.72, 0.84, 0.32, 0.56, 0.47, 0.86][r] *
         (has(1) ? 1.26 : 1) *
         (has(0) && [1, 3, 5].includes(r) ? 1.65 : 1) *
-        (rough && has(5) ? 1.45 : 1),
+        ([4, 5].includes(r) && has(5) ? 1.45 : 1) *
+        (wheel.contact ? 1 : 0.12);
+      const normal =
+        1 +
+        (i % 2 ? 1 : -1) * this.transfer +
+        (i < 2 ? 1 : -1) * this.roll * 0.74;
+      grip += wheel.traction * normal * 0.25;
+    }
+    grip = min(
+      1.85,
+      grip * p.grip * car.grip * (this.gear.includes(4) ? 1.18 : 1),
     );
-    const grade = (tr.height(this.d + 1) - tr.height(this.d - 1)) * 0.5;
-    let forward = this.vx * sin(this.yaw) + this.vd * cos(this.yaw);
-    this.turn += (turn - this.turn) * min(1, dt * (turn ? 8 : 13));
+    const [fl, rl, fr, rr] = this.wheels;
+
+    const camber =
+      (fr.height + rr.height - fl.height - rl.height) / (4 * width);
+    this.road = tr.surface(this.x, this.d);
+    let forward = this.vx * sn + this.vd * cs,
+      side = this.vx * cs - this.vd * sn;
+    this.drivetrain(gas, brake, tr.grade(this.d) * cs, dt);
+    const response =
+      (this.vehicle === 5 ? 7.3 : this.vehicle === 2 ? 10 : 9) /
+      Math.sqrt(spec.mass);
+    this.turn +=
+      (turn - this.turn) *
+      (1 - Math.exp((-dt * (response + (!turn ? 1.4 : 0))) / (1 + v * 0.012)));
     const steering =
       this.turn *
       min(1, v / 2.5) *
       (forward < 0 ? -1 : 1) *
       (0.72 + 0.28 * min(1.4, grip)) *
-      (this.vehicle === 0 ? 1.13 : 1) *
-      (this.air ? 0.12 : 1);
-    this.yaw += steering * dt * (1.97 - min(1.05, v * 0.046));
-    let side = this.vx * cos(this.yaw) - this.vd * sin(this.yaw);
+      [1.13, 1, 0.97, 1.06, 0.92, 0.82][this.vehicle] *
+      (this.air ? 0.12 : 1) *
+      p.turn;
+    // Above the tyre force limit the nose can turn faster than the momentum.
+    const tractionLimit =
+      ((12.8 * grip + 1.4) * (brake ? 0.74 : 1)) / Math.pow(spec.mass, 0.19);
+    const yawRate =
+      min(1.84, tractionLimit / max(3, v) + 0.29) *
+      (1 - clamp((v - 12) / 9, 0, 1) * (0.46 + (gas > 0 ? 0.09 : 0)));
+    const assist =
+      this.difficulty === 0 && !tr.inJunction(this.d, 22)
+        ? clamp(tr.bend(this.d + 5) * v * 0.24 - this.yaw * 0.45, -0.32, 0.32)
+        : 0;
+    const turnStep =
+      dt * (steering * yawRate + (v > 3 && !this.air ? assist : 0));
+    this.yaw += turnStep;
+    let old = forward;
     forward = this.vx * sin(this.yaw) + this.vd * cos(this.yaw);
+    side = this.vx * cos(this.yaw) - this.vd * sin(this.yaw);
     if (!this.air) {
       const stop = brake || gas * forward < -0.4;
+      const drive = has(5);
       const power =
-        car.power * (has(2) ? 1.35 : 1) * (rough && !has(5) ? 0.65 : 1);
+        (car.power / Math.sqrt(spec.mass)) *
+        (this.boost ? 1.8 : 1) *
+        (has(2) ? 1.35 : 1) *
+        (1 - rough * (drive ? 0.04 : 0.36));
+      const hill = tr.grade(this.d) * cs;
+      const climbing = hill * (gas || Math.sign(forward));
+      const traction = min(1, 0.62 + grip * 0.38 + (drive ? 0.23 : 0));
+      const strain = clamp(
+        (climbing * 9) / (power * traction * (drive ? 1.18 : 1)),
+        0,
+        1,
+      );
+      const demand = stop
+        ? 0
+        : this.throttle *
+          (0.21 +
+            strain * 0.81 +
+            rough * 0.25 +
+            max(0, 1 - v / car.speed) * 0.43 +
+            (this.boost ? 0.4 : 0));
+      this.load += (min(1, demand) - this.load) * (1 - Math.exp(-dt * 5));
       const cap =
         car.speed *
+        (this.boost ? 1.55 : 1) *
         (gas < 0 ? 0.45 : 1) *
-        (rough ? (has(5) ? 0.83 : r === 5 ? 0.42 : 0.58) : 1);
+        (1 - rough * (drive ? 0.17 : this.road === 5 ? 0.58 : 0.42)) *
+        (1 - strain * 0.67 + max(0, -climbing) * 0.39);
+      // Gravity acts along the slope. Low gear supplies extra torque from
+      // rest, with a hill hold when neither pedal is pressed.
+      const gravity = (10 * hill) / Math.sqrt(1 + hill * hill);
+      if (stop || (v < 0.2 && !gas)) this.hold = 0.66;
+      else this.hold = max(0, this.hold - dt);
+      if (v > 0.25 || gas) forward -= gravity * dt;
       if (stop || !gas) {
+        const braking =
+          ((car.brake * 0.56) / spec.mass) *
+          (has(3) ? 1.35 : 1) *
+          p.brake *
+          (0.28 + 0.72 * grip) *
+          (1 - abs(this.turn) * 0.16);
+        const resistance =
+          0.72 + 0.0033 * v * v + this.engineBrake * 1.8 + rough * 2;
         forward =
           Math.sign(forward) *
           max(
             0,
             abs(forward) -
-              dt *
-                (stop
-                  ? car.brake * (has(3) ? 1.5 : 1) * (0.45 + 0.55 * grip)
-                  : 2.9),
+              dt * (stop ? braking : resistance * (1 - 0.63 * this.throttle)),
           );
       } else {
-        forward += dt * (gas * power - grade * cos(this.yaw) * 12);
+        const torque =
+          this.driveGear === 0 ? 1.24 : 1.04 - 0.022 * this.driveGear;
+        const clutch = this.shift > 0 && !this.boost ? 0.44 : 1;
+        const lowGear = max(0, 1 - abs(forward) / 7) * max(0, climbing) * 8;
+        const pull = power * torque * (1 - strain * (1 - traction)) * clutch;
+        forward +=
+          dt * gas * this.throttle * (pull + lowGear + (this.boost ? 5 : 0));
         if (abs(forward) > cap)
           forward =
-            Math.sign(forward) * max(cap, abs(forward) - dt * (power + 10));
+            Math.sign(forward) * max(cap, abs(forward) - dt * (power + 6));
       }
-      side *= Math.exp(-dt * grip * (brake ? 3.5 : 8.9));
+      if (this.hold && hill > 0 && gas >= 0 && old >= 0)
+        forward = max(0, forward);
+      if (v < 0.35 && abs(hill) > 0.1 && gas * forward < 0 && abs(old) < 0.2)
+        forward = 0;
+      if (v > 0.4 && !tr.gap(this.d + half / metric)) side -= camber * dt * 9;
+      if (v > 4) side += tr.weather(this.d) * dt * sin(this.d * 0.043) * 1.3;
+      const lateral = side * (1 - Math.exp(-dt * grip * (brake ? 4.1 : 12)));
+      side -= clamp(lateral, -dt * tractionLimit, dt * tractionLimit);
       this.vx = sin(this.yaw) * forward + cos(this.yaw) * side;
       this.vd = cos(this.yaw) * forward - sin(this.yaw) * side;
     }
-    this.slip = abs(side) + (gas && grip < 0.68 ? 1.5 : 0);
+    const weight = this.air
+      ? 0
+      : clamp(((forward - old) / dt) * 0.024, -0.31, 0.27);
+    this.transfer += (weight - this.transfer) * (1 - Math.exp(-dt * 8));
+    this.slip =
+      this.load * max(0, 1 - grip) * 6 +
+      abs(side) +
+      (gas && grip < 0.68 ? 1.5 : 0);
+    if (
+      !this.air &&
+      abs(side) > 1.85 &&
+      forward > 5 &&
+      abs(this.x) < tr.width(this.d)
+    ) {
+      this.drift += dt;
+      if (Math.floor(this.drift) > Math.floor(this.drift - dt))
+        this.award("Kráľ driftu!|Drift king!");
+    }
+    // Rotate the reference frame under the vehicle, preserving its actual world heading.
     this.x += this.vx * dt;
-    this.d += this.vd * dt;
-    const floor = tr.ground(this.x, this.d),
-      prior = this.y;
-    this.vy -= 22 * dt;
-    this.y += this.vy * dt;
-    if (this.y <= floor + 0.012) {
-      if (this.air) {
-        this.land = min(0.55, abs(this.vy) * 0.034);
-        if (this.vy < -12) this.damage((-this.vy - 12) * (has(4) ? 1 : 3));
+    this.d +=
+      (this.vd * dt) / metric / clamp(1 - this.x * tr.bend(this.d), 0.5, 1.5);
+    const delta = tr.heading(this.d) - tr.heading(previousD);
+    this.yaw -= delta;
+    const dx = this.vx;
+    this.vx = dx * cos(delta) - this.vd * sin(delta);
+    this.vd = this.vd * cos(delta) + dx * sin(delta);
+    if (tr.inJunction(this.d, 4)) {
+      this.junction();
+      tr = this.track;
+      metric = tr.metric(this.d);
+    }
+    // A wheel over a void has no support. Until the last wheel leaves,
+    // extrapolate the lip tangent for the chassis only, never the gap floor.
+    const oldFloor = floor;
+    floor = 0;
+    const near = tr.ramps.find((r) => {
+      const s = (this.d - r.at) * tr.metric(r.at);
+      return s >= -r.run - 4 && s < r.gap + 55;
+    });
+    let supported = 0;
+    const c = cos(this.yaw),
+      s = sin(this.yaw);
+    for (let i = 0; i < 4; i++) {
+      const wheel = this.wheels[i];
+      const a = i < 2 ? -width : width,
+        b = i % 2 ? -half : half;
+      const d = this.d + (c * b - s * a) / metric,
+        x = this.x + c * a + s * b;
+      const gap = tr.gap(d);
+      wheel.contact = !gap;
+      if (!gap) supported++;
+      wheel.height =
+        gap && !this.air
+          ? tr.ground(x, gap.at) + (d - gap.at) * tr.metric(gap.at) * gap.slope
+          : tr.ground(x, d);
+      floor += wheel.height * 0.25;
+    }
+    const grade = (fl.height + fr.height - rl.height - rr.height) / (4 * half);
+    const bank = (fr.height + rr.height - fl.height - rl.height) / (4 * width);
+    if (!this.air && near && supported === 0) {
+      this.launch = near;
+      this.air = true;
+      this.flight = 0;
+      this.launchPitch = this.pitch;
+      this.vy = min(this.vd * near.slope, 11.4);
+    }
+    const balance = car.stability * (has(4) ? 1.47 : 1) * p.balance;
+    const tilt = (steering * v * (1 + rough * 0.42)) / balance;
+    const lean = this.air ? 0 : Math.atan(bank) + tilt * 0.008;
+    this.roll +=
+      (1 - Math.exp(-dt * 9)) * (clamp(lean, -0.26, 0.26) - this.roll);
+    const floorSpeed = this.air
+      ? tr.grade(this.d) * this.vd
+      : (floor - oldFloor) / dt;
+    if (this.air) {
+      // Quadratic air resistance limits overshoot on fast rocket runs.
+      const drag =
+        1 / (1 + ((0.0022 + 0.0019 * max(0, v - 21)) * v * dt) / spec.mass);
+      this.vx *= drag;
+      this.vd *= drag;
+      this.y += this.vy * dt - gravity * dt * dt * 0.5;
+      this.vy -= gravity * dt;
+      this.flight += v * dt;
+      const nose = clamp(
+        Math.atan2(this.vy, max(5, v)) * 0.62,
+        -0.25,
+        this.launchPitch,
+      );
+      this.pitch += (nose - this.pitch) * (1 - Math.exp(-dt * 4.8));
+      const lip = this.launch!;
+      const beyond = (this.d - lip.at) * tr.metric(lip.at);
+      const surface = tr.elevationAt(this.d);
+      if (this.y < surface - 0.08 && beyond < lip.gap) {
+        this.fail("fall");
+        return;
       }
-      this.vy = clamp((floor - prior) / dt, -10, 11);
-      this.y = floor;
-      this.air = false;
-    } else this.air = true;
-    let balance = car.stability * (has(4) ? 1.47 : 1);
-    let tilt = (steering * v * (rough ? 1.42 : 1)) / balance;
-    this.roll += dt * 6 * (tilt * 0.012 - this.roll);
-    this.pitch +=
+      let contact = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        const w = this.wheels[i];
+        const dy =
+          (i % 2 ? -half : half) * Math.tan(this.pitch) +
+          (i < 2 ? -width : width) * this.roll;
+        const level = w.height - dy;
+        w.contact =
+          w.contact && level >= this.y - 0.005 && this.vy <= floorSpeed;
+        if (w.contact) contact = max(contact, level);
+      }
+      if (contact > -Infinity) {
+        if (abs(this.x) > tr.width(this.d) - width * 0.55) {
+          this.fail("fall");
+          return;
+        }
+        if (!tr.fast) this.landed.add(lip.at);
+        const bullseye =
+          abs(this.x) <= 2.65 && beyond >= lip.gap && beyond <= lip.gap + 13;
+        if (bullseye) {
+          if (!tr.fast) this.precise.add(lip.at);
+          this.bonus += 125;
+        }
+        this.air = false;
+        this.launch = undefined;
+        this.impact =
+          max(0, floorSpeed - this.vy) / hypot(1, tr.grade(this.d), bank);
+        this.bestJump = max(this.bestJump, this.flight);
+        this.landing = this.flight;
+        this.landVelocity =
+          min(7, this.impact * 0.63) *
+          Math.sqrt(spec.mass) *
+          (has(4) ? 0.7 : 1);
+        this.shake = min(0.1, this.impact * 0.009);
+        if (this.impact > 17)
+          this.damage((this.impact - 17) * (has(4) ? 1 : 2));
+        if (abs(this.x) < tr.width(this.d) * 0.65 && this.impact < 15)
+          this.award(
+            bullseye
+              ? "Presný dopad +125!|On target +125!"
+              : this.flight >= replayDistance
+                ? "Vzdušné kombo!|Airborne combo!"
+                : "Skvelý dopad!|Smooth landing!",
+            this.flight >= replayDistance ? 180 : 90,
+          );
+        this.flight = 0;
+        this.y = contact;
+        this.vy = floorSpeed;
+      }
+    } else {
+      const pitch = Math.atan(grade) + this.transfer * (near ? 0.025 : 0.135);
+      this.pitch +=
+        (clamp(pitch, -0.68, 0.68) - this.pitch) *
+        (1 - Math.exp(-dt * (near ? 30 : 15)));
+      // As the trailing axle settles, rotate about the first tyre to touch.
+      this.y =
+        floor +
+        (this.landVelocity || this.land
+          ? max(0, abs(Math.tan(this.pitch) - grade) * half - 0.03)
+          : 0);
+      this.vy = floorSpeed;
+    }
+    if (this.recover || this.outcome) return;
+    const freq = spec.spring / Math.sqrt(spec.mass);
+    this.landVelocity -=
       dt *
-      7 *
-      (Math.atan(grade * cos(this.yaw)) * (this.air ? 0.42 : 1) - this.pitch);
-    this.tipped = abs(tilt) > 22 ? this.tipped + dt : 0;
-    if (this.tipped > 0.34) this.outcome = "flip";
-    let edge = abs(this.x - tr.center(this.d));
-    if (this.d < -19 || this.d > tr.length + 18 || edge > tr.limit(this.d))
-      this.outcome = "fall";
+      (freq * freq * this.land + 2 * spec.damping * freq * this.landVelocity);
+    this.land = clamp(this.land + this.landVelocity * dt, -0.06, 0.25);
+    if (abs(this.land) + abs(this.landVelocity) < 0.0001)
+      this.land = this.landVelocity = 0;
+    for (let i = 0; i < 4; i++) {
+      const wheel = this.wheels[i],
+        radius = i % 2 ? axle.rear : axle.front;
+      const h =
+        wheel.height -
+        this.y -
+        (i < 2 ? -width : width) * Math.tan(this.roll) -
+        (i % 2 ? -half : half) * Math.tan(this.pitch);
+      wheel.contact = wheel.contact && !this.air && h > -0.24;
+      const travel = wheel.contact
+        ? clamp((h + this.land) / spec.scale, -0.25, 0.27)
+        : -0.085;
+      wheel.compression +=
+        (travel - wheel.compression) *
+        (wheel.contact && near ? 1 : 1 - Math.exp(-dt * 22));
+      const driven =
+        i % 2 || has(5) || this.vehicle === 2 || this.vehicle === 5;
+      const skid = driven
+        ? max(0, 1 - wheel.traction * car.grip) * this.load * 8
+        : 0;
+      const rolling = forward + ((i < 2 ? 1 : -1) * turnStep * width) / dt;
+      const contactSpeed = brake
+        ? rolling * min(1, wheel.traction * 1.48)
+        : rolling + Math.sign(forward) * skid;
+      wheel.velocity +=
+        ((wheel.contact
+          ? contactSpeed
+          : driven
+            ? forward + this.throttle * 3
+            : forward) -
+          wheel.velocity) *
+        (1 - Math.exp(-dt * (wheel.contact ? 32 : 4)));
+      wheel.spin += (wheel.velocity * dt) / (radius * spec.scale);
+    }
+    if (tr.danger(this.x, this.d)) {
+      this.fail("fall");
+      return;
+    }
+    if (!tr.fast)
+      for (const d of tr.checkpoints)
+        if (d <= this.d && d > this.checkpoint && !this.air)
+          this.checkpoint = d;
+    if (
+      this.furthest < tr.bridge &&
+      previousD < tr.bridge &&
+      this.d >= tr.bridge &&
+      tr.spec.peak >= 40 &&
+      !tr.fast
+    )
+      this.award("Kráľ hôr!|Mountain conqueror!", 100);
+    if (this.d >= tr.length && abs(this.x) >= tr.width(tr.length)) {
+      this.fail("fall");
+      return;
+    }
     if (this.outcome) return;
-    for (let o of tr.hazards) {
-      if (abs(this.d - o.d) > o.r + 2) continue;
-      let dx = this.x - obstacleX(o, this.time),
-        dd = this.d - o.d,
-        len = hypot(dx, dd) || 0.001;
-      if (len > o.r + 1.23 || this.y > floor + 2) continue;
+    if (this.train && this.d > tr.event - 6 && previousD <= tr.event - 6) {
+      this.hitBarrier = true;
+      if (v > 8 && !this.cooldown) this.damage((v - 8) * 2);
+      if (this.outcome || this.recover) return;
+      this.d = tr.event - 6;
+      this.vd = -0.3;
+      this.stuck = 0;
+    }
+    for (let o of tr.obstaclesAt(this.d)) {
+      if (o.broken || abs(this.d - o.d) * metric > o.r + 3) continue;
+      let dx = this.x - obstacleX(o, this.time * p.pace),
+        dd = (this.d - o.d) * metric;
+      // Two swept axle discs. Per-step travel is below half the smallest collision radius.
+      let alongAxle = clamp(dx * sn + dd * cs, -0.91, 0.91);
+      dx -= alongAxle * sn;
+      dd -= alongAxle * cs;
+      let len = hypot(dx, dd) || 0.001;
+      if (len > o.r + 1.17 || this.y > floor + 2) continue;
+      this.collisions.add(o.type);
+      if (o.type === "log" && o.swing) this.rollingLogHit = true;
+      if (
+        ["hay", "snowman", "crate", "fence", "wall", "barrel"].includes(o.type)
+      ) {
+        o.broken = true;
+        this.lastBreak = o;
+        this.smashes++;
+        if (o.type === "snowman") this.snowmen++;
+        if (o.type === "hay") this.hay++;
+        const snow = o.type === "snowman" || o.type === "wall";
+        const resistance = snow ? (o.type === "wall" ? 0.69 : 0.44) : 0.27;
+        const plough = snow
+          ? this.gear.includes(3)
+            ? 0.07
+            : this.gear.includes(0)
+              ? 0.25
+              : 1
+          : 1;
+        const keep =
+          1 -
+          resistance *
+            plough *
+            min(1.12, (13 + v * 0.17) / (car.power + car.tough * 8));
+        this.vd *= keep;
+        this.vx *= keep;
+        this.award(
+          snow ? "Klobúky lietajú!|Hats off!" : "Bum!|Smash!",
+          snow ? 55 : 30,
+        );
+        continue;
+      }
       dx /= len;
       dd /= len;
       let impact = max(0, -this.vx * dx - this.vd * dd);
-      this.x += dx * (o.r + 1.24 - len);
-      this.d += dd * (o.r + 1.24 - len);
+      this.x += dx * (o.r + 1.18 - len);
+      this.d += (dd * (o.r + 1.18 - len)) / metric;
       this.vx += dx * impact * 1.33;
       this.vd += dd * impact * 1.33;
-      if (this.cooldown <= 0 && impact > 3)
+      if (this.cooldown <= 0 && impact > 3) {
+        this.shake = 0.23;
         this.damage(
           (impact - 3) *
             (o.type === "bank" ? 2.3 : o.type === "ball" ? 3.2 : 5.7),
         );
+      }
     }
-    this.stuck = gas && !brake && v < 0.48 ? this.stuck + dt : 0;
-    if (this.stuck > 4) this.outcome = "stuck";
-    if (this.outcome) return;
+    if (this.recover || this.outcome) return;
+    this.stuck = gas && !brake && v < 0.48 && !this.train ? this.stuck + dt : 0;
+    if (this.stuck > 4) {
+      this.fail("stuck");
+      return;
+    }
+    if (this.outcome || this.recover) return;
     for (let p of tr.prizes)
-      if (!p.taken && hypot(this.x - p.x, this.d - p.d) < 2.33) {
+      if (
+        !p.taken &&
+        abs(this.d - p.d) < 2.33 &&
+        hypot(this.x - p.x, this.d - p.d) < 2.33
+      ) {
         p.taken = true;
         if (p.type === 0) this.coins++;
-        else if (p.type === 1) this.gifts++;
-        else this.stars++;
+        else if (p.type === 1) {
+          this.gifts++;
+          if (tr.id === 10 && abs(p.d - tr.event) <= 27) this.factoryGifts++;
+        } else if (p.type === 2) this.stars++;
+        else if (p.type === 3) this.bell = true;
+        else if (p.type === 4) {
+          this.health = min(100, this.health + 25);
+          this.award("Oprava +25 %|Repair +25%");
+        } else if (p.type === 5) {
+          this.recharge = max(0, this.recharge - 5);
+          if (!this.gear.includes(1)) this.coins += 3;
+          else this.award("Palivo +5 s|Rocket fuel +5 s");
+        } else {
+          this.fragment = true;
+          this.award("Úlomok hviezdy!|Star fragment!", 150);
+        }
       }
     this.furthest = clamp(max(this.d, this.furthest), 0, tr.length);
     if (
       this.d >= tr.length &&
       previousD < tr.length &&
-      edge < tr.width(tr.length)
-    )
+      abs(this.x) < tr.width(tr.length)
+    ) {
       this.outcome = "win";
+      if (!this.recoveries && !this.hits)
+        this.award("Čistá jazda!|Clean run!", 150);
+    }
   }
 }

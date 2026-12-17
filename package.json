@@ -15,10 +15,17 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node rally.test.mjs",
+    "test": "node rally.test.mjs && node motion.test.mjs && node bonus.test.mjs",
+    "audio": "node audio.test.mjs",
     "offline": "node offline.mjs",
     "browser": "node check.mjs",
-    "campaign": "node campaign.mjs"
+    "campaign": "node campaign.mjs",
+    "matrix": "node matrix.mjs",
+    "cinema": "node cinema.mjs",
+    "mountain": "node mountain.mjs",
+    "tour": "node tour.mjs",
+    "terrain": "node terrain.test.mjs",
+    "ride": "node ride.mjs"
   },
   "type": "module"
 }

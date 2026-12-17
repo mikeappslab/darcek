@@ -4,3 +4,6 @@ dist/
 *.HEIC
 *.heic
 Jurko.html
+
+.env*
+*.part
