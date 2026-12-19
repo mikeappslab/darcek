@@ -84,7 +84,7 @@ if (import.meta.main) {
     assert.ok(
       r.stageReward >= 100 &&
         r.stageReward <= 180 &&
-        r.reward === r.stageReward + r.cashBonus,
+        r.reward === r.stageReward + r.cashBonus + r.snowReward,
     );
     duration += r.time;
     const tr = r.track;

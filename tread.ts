@@ -1,0 +1,89 @@
+import * as T from "three";
+import { group, box, cyl, ball, dark, type Obj } from "./models";
+import { axle } from "./content";
+import { tracks, type AxleChoice, sizes } from "./runningGear";
+
+// Separate bogies keep mixed half-tracks clear of the steering wheels.
+export function tread(parent: Obj, wheel: Obj, id: number) {
+  const side = id < 2 ? -1 : 1,
+    r = id % 2 ? axle.rear : axle.front;
+  const pod = group(parent, wheel.position.x, 0.5, wheel.position.z);
+  const rollers: Obj[] = [];
+  const joint = box(pod, 0x263346, 0, 0.47, 0, 0.31, 0.89, 0.39);
+  joint.rotation.x = 0.28;
+  cyl(pod, 0x47586d, 0, 0.56, 0, 0.13, 0.73).rotation.z = Math.PI / 2;
+  box(pod, dark, 0, 0, 0, 0.72, 0.78, 1.08);
+  for (const z of [-0.5, 0, 0.5]) {
+    if (z) cyl(pod, dark, 0, 0, z, 0.39, 0.72).rotation.z = Math.PI / 2;
+    const roller = group(pod, 0, 0, z);
+    rollers.push(roller);
+    cyl(roller, 0x67788b, side * 0.37, 0, 0, 0.24, 0.085).rotation.z =
+      Math.PI / 2;
+    cyl(roller, 0x243b52, side * 0.43, 0, 0, 0.156, 0.063).rotation.z =
+      Math.PI / 2;
+    box(roller, 0xffab2c, side * 0.47, 0, 0, 0.04, 0.073, 0.26);
+  }
+  const shoes = Array.from({ length: 24 }, () =>
+    box(pod, 0x344055, 0, 0, 0, 0.87, 0.12, 0.153),
+  );
+  const tread = wheel.children.slice(3, 19);
+  const studs = group(wheel),
+    balloon = group(wheel);
+  ball(balloon, 0x18202d, 0, 0, 0, 0.44, r * 1.03, r * 1.03);
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    for (const j of [-1, 1])
+      cyl(
+        studs,
+        0xceebff,
+        j * 0.24,
+        (r + 0.094) * Math.sin(a),
+        (r + 0.094) * Math.cos(a),
+        0.041,
+        0.07,
+      ).rotation.x = Math.PI / 2 - a;
+  }
+  let previous = -1;
+  function fit(a: AxleChoice) {
+    const t = a.tyre;
+    pod.visible = t === tracks;
+    pod.scale.set(1, sizes[a.size], Math.min(1.08, sizes[a.size]));
+    wheel.visible = !pod.visible;
+    if (previous === t) return;
+    previous = t;
+    balloon.visible = t === 4;
+    studs.visible = t === 3;
+    tread.forEach((lug, j) => {
+      lug.rotation.order = "XYZ";
+      lug.rotation.y = t === 2 || t === 5 ? (j % 2 ? 0.52 : -0.52) : 0;
+      lug.scale.set(
+        t === 5 ? 0.82 : 0.72,
+        t === 1 ? 0.043 : t === 5 ? 0.21 : 0.16,
+        t === 2 ? 0.156 : 0.098,
+      );
+      lug.visible = t !== 4 || j % 2 === 0;
+    });
+  }
+  function pose(radius: number, compression: number) {
+    if (!pod.visible) return;
+    pod.position.y = 0.46 * pod.scale.y + compression;
+    pod.rotation.y = wheel.rotation.y;
+    const travel = (wheel.rotation.x * radius) / pod.scale.z;
+    for (const roller of rollers) roller.rotation.x = travel / 0.24;
+    const arc = Math.PI * 0.41,
+      length = 2 + 2 * arc;
+    shoes.forEach((shoe, i) => {
+      const s = ((((i * length) / 24 + travel) % length) + length) % length;
+      const sign = s < 1 + arc ? 1 : -1;
+      const u = sign > 0 ? s : s - 1 - arc;
+      const a = Math.max(0, u - 1) / 0.41;
+      shoe.position.set(
+        0,
+        sign * 0.41 * Math.cos(a),
+        sign * (Math.min(1, u) - 0.5 + 0.41 * Math.sin(a)),
+      );
+      shoe.rotation.x = a;
+    });
+  }
+  return { fit, pose, pod };
+}

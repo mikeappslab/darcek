@@ -136,6 +136,7 @@ export const finishes = [
   "Ľadové svetlá|Ice headlights",
   "Kačací klaksón|Duck horn",
   "Hviezdny lak|Starlight paint",
+  "Zlatý lak|Golden paint",
 ];
 export const surfaces = [
   "Asfalt|Asphalt",
@@ -199,7 +200,7 @@ function stage(
 export const stages = [
   stage(
     "Vianočná dedinka|Christmas Village",
-    "Choď za iskrami cez trh. Pred ostrou zákrutou pribrzdi!|Chase the sparks through the market. Brake before the tight turn!",
+    "Čarovné iskry prebudili snežných zombíkov! Rozbi ich alebo obíď.|Magic sparks woke the snow zombies! Smash them or drive around.",
     3,
     0,
     7,
@@ -239,7 +240,7 @@ export const stages = [
   ),
   stage(
     "Zamrznuté jazero|Frozen Lake",
-    "Na ľade uber plyn a zatoč skôr.|Ease off and steer early on the ice.",
+    "Zombíci sa šmýkajú po jazere! Zatoč včas.|Zombies are skating on the lake! Steer early on the ice.",
     2,
     3,
     9,
@@ -288,8 +289,8 @@ export const stages = [
     "Horná rampa|High ramp",
   ),
   stage(
-    "Údolie snehuliakov|Snowman Valley",
-    "Nasaď pluh a pošli klobúky do vzduchu!|Fit a plough and send hats flying!",
+    "Údolie snežných zombíkov|Snow Zombie Valley",
+    "Zelené oči prezradia zombíkov. Za obra máš dvojnásobnú odmenu!|Look for green eyes. Giants are worth double!",
     0,
     1,
     7,
@@ -299,7 +300,7 @@ export const stages = [
   ),
   stage(
     "Spiaca továreň|Sleeping Toy Factory",
-    "Dostaň sa pomedzi pásy a obrovské darčeky.|Weave through conveyors and giant gifts.",
+    "Nájdi darčeky, ktoré zombíci ukryli medzi pásmi.|Find the gifts the zombies hid between the conveyors.",
     3,
     0,
     6.3,
@@ -349,7 +350,7 @@ export const stages = [
   ),
   stage(
     "Stratená vianočná hviezda|The Lost Christmas Star",
-    "Posledný signál prichádza spoza hôr. Zistíš, čo sa stalo?|The last signal comes from beyond the peaks. What happened?",
+    "Zachráň Santu a vráť snehuliakom úsmev!|Rescue Santa and make the snowmen smile again!",
     3,
     1,
     6.4,

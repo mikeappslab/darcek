@@ -1302,3 +1302,634 @@ button[hidden] {
     margin-top: 5px;
   }
 }
+.routeMap button[data-id^="track"],
+.routeMap button.missionPin {
+  width: 18%;
+  min-width: 44px;
+}
+.routeMap .missionPin {
+  border-radius: 29%;
+  background: linear-gradient(#1b968f, #075767);
+  border-color: #95ffeb;
+}
+.routeMap button.current {
+  background: linear-gradient(#ffdf58, #f7931f);
+  animation: pinIn 0.32s ease-out;
+}
+@keyframes pinIn {
+  from {
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+}
+.routeMap nav {
+  position: absolute;
+  inset: 50% auto auto 37%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 4px;
+}
+.routeMap nav button {
+  position: static;
+  transform: none !important;
+  padding: 0;
+  min-width: 42px;
+  width: 3vw;
+  height: 42px;
+  font-size: 15px;
+  border-radius: 12px;
+}
+.play .routeMap {
+  min-width: 268px;
+  min-height: 224px;
+}
+.journalBtn {
+  font-size: 0.82em;
+  margin-top: 12px;
+}
+.diary section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.diary button,
+.diary span {
+  font-size: 15px;
+  padding: 8px;
+  min-height: 44px;
+}
+.diary summary {
+  cursor: pointer;
+  color: #ffe36a;
+}
+.diary progress {
+  accent-color: #5bfbd0;
+  width: 85%;
+}
+.classroom {
+  background: radial-gradient(
+    ellipse at 18% 44%,
+    #3e94ad,
+    #193668 65%,
+    #0a1a39
+  );
+  overflow: auto;
+  padding: 2vw;
+  display: flex;
+}
+.lesson2,
+.lesson6 {
+  background: radial-gradient(
+    ellipse at 18% 45%,
+    #85cfe7,
+    #385599 60%,
+    #0d1d46
+  );
+}
+.lesson4,
+.lesson0 {
+  background: radial-gradient(
+    ellipse at 18% 45%,
+    #8963a0,
+    #333c80 60%,
+    #10173a
+  );
+}
+.classroom main {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  align-items: center;
+  margin: auto;
+  width: min(1080px, 100%);
+  gap: 2%;
+  text-align: center;
+}
+.classroom aside {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.classroom aside button {
+  justify-self: start;
+}
+.classroom h2 {
+  font-size: clamp(20px, 3vw, 34px);
+  text-shadow: 0 3px #152b58;
+}
+.classroom aside p {
+  max-width: 90%;
+  font-size: clamp(15px, 2vw, 21px);
+}
+.diorama {
+  width: 100%;
+  font-size: 75px;
+}
+.diorama canvas {
+  position: static;
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.classroom article {
+  border: 3px solid #99d9ff;
+  border-radius: 26px;
+  background: linear-gradient(#164777, #0d234d);
+  box-shadow: 0 8px #07193477;
+  padding: clamp(12px, 2vw, 30px);
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.classroom header,
+.answer,
+.bravo {
+  font-size: clamp(20px, 3vw, 32px);
+  color: #ffdc56;
+}
+.classroom h3 {
+  line-height: 1.28;
+  font-size: clamp(17px, 2vw, 24px);
+}
+.classroom button {
+  min-width: 46px;
+  min-height: 46px;
+  padding: 7px 14px;
+  touch-action: manipulation;
+}
+.classroom .cards,
+.slots,
+.keys {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cards button {
+  font-size: clamp(19px, 2vw, 28px);
+  touch-action: none;
+  position: relative;
+  background: linear-gradient(#fff, #cceaff);
+  color: #132961;
+  border: 2px solid #fff;
+}
+.classroom .guide,
+.classroom .picked {
+  outline: 4px solid #ffdb42;
+  background: #ffed93;
+  color: #06234c;
+}
+.classroom .matched {
+  opacity: 0.42;
+}
+.slots button {
+  border: 2px dashed #90e9e9;
+  background: #0b686f;
+}
+.formula {
+  padding: 9px 16px;
+  background: #08204388;
+  border-radius: 14px;
+  font-size: 1.29em;
+}
+.classroom footer {
+  color: #8bf9df;
+  font-size: 0.95em;
+}
+.classroom footer:empty {
+  display: none;
+}
+.classroom .assist {
+  font-size: 0.84em;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-decoration: underline;
+}
+.classroom .keys {
+  max-width: 392px;
+}
+.keys button {
+  width: 14%;
+}
+.keys button:nth-child(1):nth-last-child(-n + 6),
+.keys button:nth-child(1):nth-last-child(-n + 6) ~ button {
+  width: auto;
+}
+.dial {
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#2c5085 0 2deg, #fffcdf 2deg 30deg);
+  border: 6px solid #ffd458;
+  position: relative;
+}
+.dial:before {
+  content: "";
+  position: absolute;
+  background: #fffbdc;
+  inset: 9px;
+  border-radius: 50%;
+}
+.dial i,
+.dial b {
+  position: absolute;
+  bottom: 50%;
+  left: 49%;
+  width: 5px;
+  height: 28%;
+  background: #102551;
+  transform-origin: bottom;
+  border-radius: 6px;
+}
+.dial b {
+  height: 42%;
+  background: #ef3543;
+}
+.pipes {
+  display: grid;
+  grid-template-columns: 80px 80px;
+  gap: 4px;
+}
+.pipes div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pipes button {
+  font: 36px monospace;
+  line-height: 1;
+  padding: 2px;
+}
+.pieces {
+  width: 130px;
+  height: 130px;
+}
+@media (max-height: 600px) {
+  .classroom article {
+    gap: 7px;
+    padding: 10px;
+  }
+  .classroom main {
+    font-size: 15px;
+  }
+  .classroom aside {
+    gap: 4px;
+  }
+  .diorama {
+    max-width: 36vh;
+  }
+  .classroom .formula {
+    padding: 5px;
+  }
+  .play .bottom {
+    gap: 5px;
+  }
+  .play .bottom button {
+    padding: 4px 9px;
+  }
+}
+@media (max-width: 670px) and (orientation: portrait) {
+  .classroom main {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .diorama {
+    max-width: 150px;
+  }
+  .classroom aside {
+    gap: 4px;
+  }
+  .classroom aside p {
+    font-size: 14px;
+  }
+  .classroom article {
+    font-size: 15px;
+  }
+}
+.classroom .coins button[data-act^="n"] {
+  border-radius: 50%;
+  width: 58px;
+  height: 58px;
+  background: radial-gradient(#ebf4ff 49%, #e0ab40 52%, #ffe590 68%, #9a681b);
+  border: 2px solid #d99d39;
+  color: #573205;
+  padding: 0;
+}
+.classroom .cards button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.classroom article {
+  min-width: 0;
+}
+.classroom .pipes {
+  grid-template-columns: 52px 52px;
+}
+.classroom .pipes div {
+  position: relative;
+}
+.pipes div:first-child:before,
+.pipes div:last-child:after {
+  position: absolute;
+  background: #164477;
+  color: #ffdd56;
+}
+.pipes div:first-child:before {
+  content: "→";
+  left: -22px;
+}
+.pipes div:last-child:after {
+  content: "→";
+  right: -22px;
+}
+@media (max-height: 500px) {
+  .classroom .pieces {
+    width: 78px;
+    height: 78px;
+  }
+  .classroom .dial {
+    width: 90px;
+    height: 90px;
+  }
+  .classroom article {
+    gap: 5px;
+  }
+  .classroom h3,
+  .classroom .formula {
+    font-size: 16px;
+  }
+  .classroom button {
+    padding: 4px 9px;
+  }
+  .classroom .cards button {
+    font-size: 18px;
+  }
+  .classroom .diorama {
+    max-width: 53vh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .routeMap button.current {
+    animation: none;
+  }
+}
+.extra {
+  display: grid;
+  gap: 4px;
+  color: #ffda4b;
+  font-size: 1.13em;
+}
+.extra small {
+  color: white;
+  font-size: 0.81em;
+}
+.brief .continueRace {
+  min-width: 75%;
+  background: #11645f;
+  border-color: #76edcf;
+}
+.coinPop {
+  display: inline-block;
+  color: #ffdc48;
+  animation: coinZoom 0.4s ease-out;
+}
+@keyframes coinZoom {
+  from {
+    transform: translateY(12px) scale(0.8);
+    opacity: 0;
+  }
+}
+.garage .panel {
+  border: 0;
+  border-radius: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100vw;
+  padding: 2vh 2vw;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 2vh;
+  animation: none;
+  background: radial-gradient(ellipse at 30% 0%, #28558b, #071937);
+}
+.garage .panel > * {
+  margin: 0;
+  min-height: 0;
+}
+.garage .panel h2 {
+  font-size: clamp(20px, 4.6vh, 42px);
+}
+.garage .workshop {
+  grid-template-columns: minmax(0, 1.58fr) minmax(325px, 1fr);
+  align-items: stretch;
+  gap: 1.4vw;
+}
+.garage .showroom,
+.garage .shelf {
+  min-width: 0;
+  min-height: 0;
+  padding: 1vh 1vw;
+  display: grid;
+  gap: 1.3vh;
+  background: #133664;
+  border: 1px solid #6c93ba;
+  border-radius: 18px;
+}
+.garage .showroom {
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+}
+.displayBay {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #2c3447;
+}
+.garage #preview {
+  cursor: grab;
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  pointer-events: auto;
+}
+.garage #preview:active {
+  cursor: grabbing;
+}
+.garage .views {
+  position: absolute;
+  bottom: 2%;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+.garage .views button {
+  padding: 5px 9px;
+  border-radius: 12px;
+  background: #081b35da;
+  border: 1px solid #ffffff73;
+  font-size: clamp(12px, 1.08vw, 17px);
+}
+.garage .shelf {
+  display: flex;
+  flex-direction: column;
+  background: #0b2447;
+}
+.garage .tabs,
+.fitControls {
+  gap: 5px;
+  display: flex;
+  justify-content: center;
+}
+.garage .tabs button,
+.garage .fitControls button {
+  font-size: clamp(12px, 1.2vw, 18px);
+  padding: 8px 4px;
+  line-height: 1.2;
+  border-radius: 12px;
+  flex: 1;
+}
+.garage .fitControls {
+  width: 100%;
+}
+.garage .stock {
+  max-height: none;
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  align-content: start;
+}
+.garage .stock button {
+  font-size: clamp(14px, 1.3vw, 19px);
+}
+.garage .stock button small {
+  display: block;
+  color: #d9ecfd;
+  font-size: 0.79em;
+}
+.garage .stock .active small {
+  color: inherit;
+}
+.garage .stock .stat {
+  grid-template-columns: 1.5fr 1fr 76px;
+}
+.garage .stock .stat .bar {
+  margin: 0;
+}
+.garage .stock .partRow {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px;
+}
+.garage .stock .partRow button:first-child {
+  padding: 5px;
+  min-width: 42px;
+  justify-content: center;
+  color: #90f4de;
+  font-size: 13px;
+}
+.garage .compare {
+  font-size: clamp(12px, 1.13vw, 18px);
+  color: #bfedff;
+}
+.garage .active {
+  color: #ffdc62;
+  background: linear-gradient(#177573, #0c5258);
+  border-color: #7efada;
+}
+.garage .shelf > small:empty {
+  display: none;
+}
+.fitted {
+  animation: mount 0.27s ease-out;
+}
+@keyframes mount {
+  from {
+    opacity: 0.66;
+    transform: scale(1.025);
+  }
+}
+@media (max-height: 560px) {
+  .garage .panel {
+    padding: 1.2vh 1vw;
+    gap: 1.25vh;
+  }
+  .garage .shelf,
+  .garage .showroom {
+    gap: 1.45vh;
+    padding: 1.2vh 0.85vw;
+  }
+  .garage .model .big {
+    font-size: 18px;
+  }
+  .garage .panel .row button,
+  .garage .tabs button,
+  .garage .fitControls button {
+    padding: 4px;
+    font-size: 13px;
+  }
+  .garage .stock button {
+    padding: 5px;
+    font-size: 14px;
+  }
+  .garage .shelf > small {
+    font-size: 11px;
+  }
+  .garage .views button {
+    padding: 4px 6px;
+  }
+  .garage .stock .stat {
+    padding: 3px;
+  }
+  .garage .workshop {
+    grid-template-columns: minmax(0, 1.31fr) minmax(305px, 1fr);
+  }
+}
+@media (orientation: portrait) {
+  .garage .workshop {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1.2fr 1fr;
+  }
+  .garage .panel {
+    gap: 1vh;
+    padding: 1vh 2vw;
+  }
+  .garage .showroom,
+  .garage .shelf {
+    gap: 6px;
+    padding: 7px;
+  }
+  .garage .shelf > small {
+    font-size: 12px;
+  }
+  .garage .views button {
+    padding: 4px 6px;
+  }
+}
+.reduced .coinPop,
+.reduced .panel,
+.reduced .routeMap .current {
+  animation: none;
+}
+.episode {
+  border: 2px solid #ffffff73;
+  background: linear-gradient(110deg, #133559, #235c66);
+  color: #ccff82;
+  border-radius: 20px;
+  box-shadow: 0 3px #16254a;
+  padding: 0.15em 0.85em;
+  font-size: 1.55em;
+  transform: rotate(-4deg);
+  margin-top: -1.4em;
+}
+.episode::before {
+  content: "✦ ";
+  color: #ffe473;
+}
+.episode::after {
+  content: " ✦";
+  color: #ffe473;
+}

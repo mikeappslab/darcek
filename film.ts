@@ -14,6 +14,7 @@ import {
   gift,
   boy,
   sled,
+  snowman,
 } from "./models";
 import { deer, star } from "./landmarks";
 import { machine } from "./vehicle";
@@ -177,6 +178,14 @@ export function director(
     circuit.push({ part, delay });
   }
   const clearing = group(stage);
+  const visitors = [-1, 1].map((side) => {
+    const base = group(clearing);
+    const normal = snowman(base),
+      enchanted = snowman(base, side === 1 ? "naughty" : "sleepy");
+    const present = group(base, 0.82, 0.14, 0.54);
+    gift(present, red);
+    return { base, side, normal, enchanted, present };
+  });
   box(clearing, 0xc3def6, 0, -0.52, 0, 150, 1, 160);
   for (let i = 0; i < 38; i++) {
     let a = group(
@@ -321,6 +330,18 @@ export function director(
     };
     room.room.visible = indoor;
     clearing.visible = final || t < 15;
+    for (const { base: friend, side, normal, enchanted, present } of visitors) {
+      const changed = final ? t < 13.4 + side * 0.25 : t > 10.9 + side * 0.3;
+      normal.visible = !changed;
+      enchanted.visible = changed;
+      friend.visible = final || side === 1;
+      present.visible = changed;
+      friend.position.set(final ? side * 3.1 : 2.45, 0, final ? -0.64 : 6.48);
+      friend.rotation.y = final ? -0.81 : 3.85;
+      friend.rotation.z = reduce ? 0 : 0.11 * sin(t * (changed ? 6 : 2));
+      if (!reduce)
+        friend.position.y = changed ? Math.abs(sin(t * 4.6)) * 0.16 : 0;
+    }
     town.visible = final ? t >= 24.95 : t < 15;
     for (const { part, delay } of circuit)
       part.visible = powerAt(final ? "rescue" : "intro", t, delay);
@@ -388,7 +409,7 @@ export function director(
         const u = ease((t - 25) / 8);
         shot(reduce ? 0 : -11 + u * 12, 7 + u * 3, -11 - u * 3, 0, 4.5, 16, 53);
       } else if (t < 11) shot(-10, 4.6, 5 + t * 0.5, 0, 1.63, z + 5);
-      else if (t < 16) shot(-5, 4, 3, 0, 3.8, -3);
+      else if (t < 16) shot(-6.5, 3.6, 5, -0.5, 2.45, -1.6, 58);
       else if (t < 21) shot(3.1, 3.2, 12.7, 0, 2.45, 7);
       else shot(-7, 6 + 6 * fly, 16, 0, 4 + 19 * fly, z - 60 * fly, 57);
       cue(3, () => motor(12, 1, 0, 1, r.vehicle));

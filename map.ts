@@ -1,23 +1,14 @@
+import { missions, remaining, type Book } from "./learning";
 import { landmarks } from "./journey";
 import { stages } from "./content";
 // Coordinates in the painted map are shared by the road and accessible HTML stage buttons.
 const nodes = [
-  [55, 404],
-  [211, 378],
-  [356, 415],
-  [520, 381],
-  [537, 264],
-  [387, 292],
-  [223, 254],
-  [71, 282],
-  [61, 160],
-  [199, 129],
-  [337, 173],
-  [508, 147],
-  [541, 48],
-  [392, 63],
-  [248, 42],
-  [104, 55],
+  [90, 390],
+  [292, 375],
+  [502, 350],
+  [488, 126],
+  [290, 102],
+  [90, 90],
 ];
 export function mapView(
   level: number,
@@ -25,6 +16,11 @@ export function mapView(
   t: (s: string) => string,
   bells: number[],
   stars: number[],
+  chapter: number,
+  stop: number,
+  done: number[],
+  trial: boolean,
+  book: Book,
 ) {
   const road = nodes
     .map(([x, y], i) =>
@@ -105,37 +101,72 @@ export function mapView(
       '" d="' +
       road +
       '"/>';
+  if (!trial)
+    art +=
+      '<g transform="translate(477 235) rotate(9)"><ellipse rx="39" ry="9" cy="27" fill="#6997bf"/><circle r="30" fill="#fff"/><path fill="#423164" d="M-36 -16H36V-24H21V-49H-21V-24H-36Z"/><path stroke="#acf777" stroke-width="6" d="M-21 -31H21"/><g stroke="#203556" stroke-width="5" fill="#acff5c"><circle cx="-11" cy="-2" r="8"/><circle cx="11" cy="-2" r="8"/></g><path fill="#ff8527" d="M-4 3L-24 13L4 10Z"/><path d="M-10 15Q0 24 11 14" stroke="#1b3257" fill="none" stroke-width="4"/></g>';
   return (
     '<div class="stages routeMap">' +
     art +
     "</svg>" +
     nodes
-      .map(
-        ([x, y], i) =>
-          '<button data-id="track' +
-          i +
-          '" title="' +
-          t(stages[i].name) +
+      .map(([x, y], j) => {
+        const race = chapter * 4 + [0, 0, 1, 2, 2, 3][j];
+        const isMission = j === 1 || j === 4;
+        if (isMission && trial) return "";
+        const m = race / 2;
+        const locked = isMission ? level <= race : race > level;
+        const name = t(isMission ? missions[m][1] : stages[race].name);
+        const active = isMission ? stop === m : stop < 0 && index === race;
+        return (
+          '<button data-id="' +
+          (isMission ? "stop" + m : "track" + race) +
           '" aria-label="' +
-          t(stages[i].name) +
+          name +
+          '" title="' +
+          name +
           '" style="left:' +
           x / 6 +
           "%;top:" +
           y / 4.8 +
           '%" class="' +
-          (index === i ? "current" : "") +
+          (active ? "current " : "") +
+          (isMission ? "missionPin" : "") +
           '" ' +
-          (i > level ? "disabled" : "") +
+          (locked ? "disabled" : "") +
           "><span>" +
-          landmarks[i] +
+          (isMission ? missions[m][0] : landmarks[race]) +
           "</span><b>" +
-          (i > level ? "🔒" : i + 1) +
+          (locked
+            ? "🔒"
+            : isMission
+              ? done.includes(m)
+                ? "✓"
+                : "+" + remaining(book, m)
+              : race + 1) +
           "</b><small>" +
-          (bells.includes(i) ? "🔔" : "") +
-          "★".repeat(stars[i] || 0) +
-          "</small></button>",
+          (isMission
+            ? ""
+            : (bells.includes(race) ? "🔔" : "") +
+              "★".repeat(stars[race] || 0)) +
+          "</small></button>"
+        );
+      })
+      .join("") +
+    "<nav>" +
+    [0, 1, 2, 3]
+      .map(
+        (i) =>
+          '<button data-id="chapter' +
+          i +
+          '" class="' +
+          (chapter === i ? "gold" : "") +
+          '" ' +
+          (level < i * 4 ? "disabled" : "") +
+          ">" +
+          ["I", "II", "III", "IV"][i] +
+          "</button>",
       )
       .join("") +
-    "</div>"
+    "</nav></div>"
   );
 }

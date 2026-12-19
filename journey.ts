@@ -32,10 +32,10 @@ export const profiles = [
   },
 ];
 export const chapters = [
-  "Niečo sa deje|Something Is Wrong",
-  "Skrytá stopa|The Hidden Trail",
-  "Do divočiny|Into the Wilderness",
-  "Vianočné tajomstvo|The Christmas Mystery",
+  "Čudný Štedrý večer|A Strange Christmas Eve",
+  "Čaro sa šíri|The Magic Spreads",
+  "Údolie snežných zombíkov|Snow Zombie Valley",
+  "Zlom čaro|Break the Spell",
 ];
 export const landmarks = [
   "🎡",
@@ -57,8 +57,8 @@ export const landmarks = [
 ];
 export const events = [
   [
-    "Svetlá zhasli! Sleduj zlaté iskry.|Lights out! Follow the golden sparks.",
-    "V snehu žiari prvý úlomok. Ďalšia stopa vedie na farmu.|A glowing shard! The trail leads to the farm.",
+    "Stopy v snehu! Kam zmizli darčeky?|Tracks in the snow! Where did the presents go?",
+    "Zombíkovi vypadol z vrecka úlomok hviezdy. Stopy vedú na farmu!|A snow zombie dropped a star shard. Its tracks lead to the farm!",
   ],
   [
     "Tá sliepka má čiapku!|That chicken has a hat!",
@@ -74,7 +74,7 @@ export const events = [
   ],
   [
     "Ľad praská. Brzdi včas!|Cracking ice! Brake early.",
-    "Pod ľadom sú zamrznuté mašle.|Gift bows are frozen under the ice.",
+    "Pod ľadom sú mašle. Zombíci vliekli darčeky cez jazero!|Bows under the ice! The zombies dragged the gifts across the lake!",
   ],
   [
     "Pozor na klady!|Watch the logs!",
@@ -86,19 +86,19 @@ export const events = [
   ],
   [
     "Výjazd je za zákrutou!|Exit just around the bend!",
-    "Na smerovke je odtlačok malej čižmy.|A tiny boot print on the sign points to the quarry.",
+    "Na značke visí zelený šál. Zombíci ušli do lomu!|A green scarf on the sign! The zombies escaped into the quarry.",
   ],
   [
     "Bager vykopal ďalšiu stopu!|The digger found another clue!",
-    "Z lomu vedú malé stopy do údolia.|Tiny tracks lead out of the quarry.",
+    "Za lomom žiaria stovky zelených očí. To musí byť ich údolie!|Green eyes twinkle beyond the quarry. That must be their valley!",
   ],
   [
-    "Kto im dal všetky tie hrnce?|Who gave them all those pots?",
-    "Pod hrncom je kľúč od továrne.|A factory key was hidden under a cooking pot.",
+    "Obor má vo vrecku kľúč od továrne!|The giant has the factory key in his pocket!",
+    "Zombíci schovali darčeky v továrni. Najskôr musíme spustiť pás!|The zombies hid the gifts in the factory. Start the conveyor!",
   ],
   [
     "Stroje sa zastavili!|The machines have stopped!",
-    "Úlomky do seba zapadajú. Je to hviezda!|The pieces fit together. It’s a star!",
+    "Darčeky sú v bezpečí. Keď spojíme úlomky, čaro pominie!|The gifts are safe. Put the star back together to lift the spell!",
   ],
   [
     "Počúvaš? Tri krátke tóny!|Listen! Three short notes!",
@@ -117,8 +117,8 @@ export const events = [
     "Chýba jediný úlomok. Je za hrebeňom.|One piece is missing. It’s beyond the ridge.",
   ],
   [
-    "Ešte kúsok, Jurko. Sleduj hviezdu!|Almost there, Jurko. Follow the star!",
-    "Santa je v bezpečí. Vianoce sú zachránené!|Santa is safe. Christmas is saved!",
+    "Už vidím sane! Zachráň Santu a zlom čaro!|I see the sleigh! Save Santa and break the spell!",
+    "Čaro pominulo, snehuliaci sa usmievajú a Santa je v bezpečí!|The spell is broken, the snowmen are smiling and Santa is safe!",
   ],
 ];
 export const tasks = [
@@ -131,7 +131,7 @@ export const tasks = [
   "Dôjdi bez zrážky|Finish without a crash",
   "Získaj 3 hviezdy|Collect 3 stars",
   "Skoč 14 m|Jump 14 m",
-  "Zbúraj 5 snehuliakov|Smash 5 snowmen",
+  "Rozbi 5 snežných zombíkov|Smash 5 snow zombies",
   "Nájdi zlatý zvonček|Find the golden bell",
   "Zachovaj 80 % odolnosti|Keep 80% condition",
   "Driftuj 3 sekundy|Drift for 3 seconds",
@@ -185,10 +185,10 @@ export const challenges = [
     "60 km/h|60 km/h",
   ],
   [
-    "Traf vyznačenú zónu v lome|Land in the marked quarry zone",
-    "Presný dopad|Hit the target",
+    "Doskoč v lome bez poškodenia|Clear the quarry jump without landing damage",
+    "Bezpečný dopad|Safe landing",
   ],
-  ["Rozbi 10 snehuliakov|Smash 10 snowmen", "Snehuliaci|Snowmen"],
+  ["Rozbi 10 snežných zombíkov|Smash 10 snow zombies", "Zombíci|Snow zombies"],
   [
     "Zober 6 darčekov v továrni|Collect 6 gifts inside the factory",
     "Darčeky v hale|Factory gifts",

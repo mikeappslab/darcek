@@ -196,7 +196,7 @@ export function tractor(p: Obj) {
     box(body, red, i * 1.14, 2, 1, 0.85, 0.14, 1.84, round);
     ball(a, dark, i * 0.77, 1.57, -1.92, 0.25);
     ball(lights, -0xfff6b6, i * 0.77, 1.57, -2.01, 0.22);
-    box(tracks, dark, i * 1.16, 0.83, 0, 0.83, 1.62, 4.2, round);
+
     for (let j of [-1, 1]) {
       let r = j > 0 ? axle.rear : axle.front,
         q = group(a, i * axle.halfWidth, r, j * axle.halfLength);
@@ -259,8 +259,6 @@ export function tractor(p: Obj) {
     box(canopy, 0x337829, i * 0.72, 2.44, 1.46, 0.12, 2.6, 0.12);
     box(lamps, dark, i * 0.97, 2.25, 1.14, 0.42, 0.4, 0.39);
     ball(lamps, -0xfffbc8, i * 0.97, 2.25, 0.95, 0.19);
-    for (let j = 0; j < 4; j++)
-      box(tracks, 0x536377, i * 1.52, 0.83, j * 1.05 - 1.6, 0.054, 1.5, 0.19);
     ball(a, -red, i * 1.09, 1.96, 1.94, 0.18, 0.1, 0.068);
   }
   box(cage, dark, 0, 3.8, 1.34, 1.5, 0.15, 0.15);
@@ -298,16 +296,6 @@ export function tractor(p: Obj) {
       1.57;
     box(variants[1], 0xffcd38, i * 0.783, 1.74, -1.06, 0.04, 0.12, 1.88);
     box(variants[1], dark, i * 1.04, 0.89, 0.16, 0.71, 0.12, 0.43);
-    for (let j = 0; j < 5; j++)
-      cyl(
-        variants[2],
-        0x757b86,
-        1.56 * i,
-        0.52,
-        j * 0.75 - 1.5,
-        0.31,
-        0.16,
-      ).rotation.z = 1.57;
     box(variants[2], 0xffae38, 1.18 * i, 1.84, -0.35, 0.8, 0.2, 3.55);
     box(variants[3], -0xb699ff, 0.42 * i, 2, -1.05, 0.14, 0.035, 1.83);
     box(variants[3], dark, 0.8 * i, 2.38, 1.86, 0.11, 0.86, 0.14);
@@ -398,14 +386,64 @@ export function tractor(p: Obj) {
     jets,
   };
 }
-export function snowman(p: Obj) {
-  let a = group(p);
+export function snowman(p: Obj, kind = "friend") {
+  const a = group(p),
+    zombie = kind !== "friend",
+    scarf = zombie ? (kind === "giant" ? 0x783cba : 0x058c86) : red;
   ball(a, white, 0, 0.8, 0, 1);
-  ball(a, white, 0, 1.99, 0, 0.68);
-  cyl(a, red, 0, 1.52, 0, 0.75, 0.22);
-  for (let i of [-1, 1]) ball(a, dark, i * 0.22, 2.13, 0.63, 0.085);
-  peak(a, 0xff7221, 0, 1.97, 0.94, 0.122, 0.78).rotation.x = 1.57;
-  hat(group(a, 0, 2.6, 0));
+  ball(a, zombie ? 0xd4f6ff : white, 0, 1.99, 0, 0.68);
+  cyl(a, scarf, 0, 1.52, 0, 0.75, 0.22);
+  box(a, scarf, 0.47, 1.22, 0.72, 0.22, 0.66, 0.14, round).rotation.z = 0.28;
+  for (let i = 0; i < 3; i++)
+    ball(a, dark, 0, 0.55 + i * 0.31, 0.995 - i * 0.029, 0.09);
+  for (const i of [-1, 1]) {
+    let eye = group(a, i * 0.247, 2.14, 0.63);
+    ball(
+      eye,
+      dark,
+      0,
+      0,
+      0,
+      zombie ? 0.198 : 0.087,
+      zombie ? 0.21 : 0.097,
+      0.1,
+    );
+    if (zombie) {
+      ball(
+        eye,
+        -0x96ff55,
+        0,
+        0,
+        0.07,
+        0.143,
+        kind === "sleepy" ? 0.077 : 0.142,
+        0.07,
+      );
+      ball(eye, dark, 0.029 * i, 0, 0.14, 0.038, 0.06, 0.02);
+      box(eye, 0x20324b, 0, 0.205, 0.01, 0.38, 0.075, 0.1, round).rotation.z =
+        i * 0.34;
+    }
+    const arm = group(a, i * 0.77, 1.19, 0.12);
+    arm.name = "mitten";
+    cyl(arm, brown, 0, 0.33, 0, 0.063, 0.87);
+    ball(arm, scarf, 0, 0.84, 0, 0.167, 0.214, 0.17);
+    ball(arm, scarf, i * 0.14, 0.79, 0, 0.095);
+    arm.rotation.z = -i * (zombie ? 0.62 : 0.9);
+    arm.rotation.x = zombie ? 1.14 : 0.14;
+  }
+  for (let i = -2; i <= 2; i++)
+    ball(a, dark, i * 0.115, 1.745 + i * i * 0.022, 0.608, 0.046);
+  peak(a, 0xff8221, 0, 1.97, 1.03, 0.123, zombie ? 1.06 : 0.78).rotation.x =
+    1.57;
+  const cap = group(a, 0, 2.55, 0);
+  cap.name = "hat";
+  if (zombie) {
+    cap.rotation.z = kind === "naughty" ? 0.41 : -0.23;
+    cyl(cap, 0x302652, 0, 0.07, 0, 0.75, 0.12);
+    cyl(cap, 0x413269, 0, 0.39, 0, 0.51, 0.62);
+    cyl(cap, -0x92fa51, 0, 0.22, 0, 0.526, 0.104);
+    box(cap, gold, 0, 0.22, 0.52, 0.21, 0.19, 0.07);
+  } else hat(cap);
   return a;
 }
 export function sled(p: Obj) {

@@ -125,7 +125,7 @@ try {
   );
   assert.equal(save.money, 3000 - 160 - 260 - 180 - 360 - 300 - 220);
   assert.deepEqual(save.gear, [1, 4, 5, 0]);
-  assert.equal(save.version, 3);
+  assert.equal(save.version, 6);
   assert.equal(save.level, 16);
   await press("back");
   await press("gear");
@@ -143,6 +143,7 @@ try {
     [13, [492, 554, 1114]],
     [14, [900, 1186]],
   ]) {
+    await press("chapter" + Math.floor(i / 4));
     await press("track" + i);
     await press("start");
     await page.waitForSelector("#km");

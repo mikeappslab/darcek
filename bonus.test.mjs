@@ -37,7 +37,7 @@ for (let i = 0; i < 16; i++) {
   assert.equal(r.outcome, "win", label);
   assert.equal(r.recoveries, 0, label);
   assert.equal(r.cashBonus, 30 + 15 * Math.floor(i / 4), label);
-  assert.equal(r.claim(), r.stageReward + r.cashBonus, label);
+  assert.equal(r.claim(), r.stageReward + r.cashBonus + r.snowReward, label);
   assert.equal(r.claim(), 0, label);
 }
 const idle = { gas: 0, turn: 0, brake: false };

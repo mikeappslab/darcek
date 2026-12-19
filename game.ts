@@ -1,3 +1,5 @@
+import { garage } from "./garage";
+import { powder } from "./powder";
 import { director } from "./film";
 import { challenges, cashPrize, events } from "./journey";
 type Options = Equipment & {
@@ -39,6 +41,12 @@ export function create(
     camera = new T.PerspectiveCamera(61, 1, 0.1, 410),
     rig = machine(scene);
   const film = director(scene, rig, camera);
+  const powderFX = powder(scene, rig);
+  let bay: ReturnType<typeof garage> | undefined;
+  let azimuth = 0.17,
+    zoom = 1,
+    spin = true,
+    resizeBay: (() => void) | undefined;
   let movie = "",
     filmTime = 0,
     garageCanvas: HTMLCanvasElement | undefined,
@@ -177,7 +185,8 @@ export function create(
     pivot: number;
     fov: number;
     jets: boolean;
-    trackOffset: number;
+
+    coating: number;
   };
   let approach: Pose[] = [],
     postRoll = 0;
@@ -208,7 +217,8 @@ export function create(
       .querySelectorAll(".held")
       .forEach((e) => e.classList.remove("held"));
   }
-  function refresh(s: Equipment & { low: boolean }) {
+  function refresh(s: Options) {
+    settings = s;
     low = s.low;
     rig.configure(s);
     resize();
@@ -274,7 +284,10 @@ export function create(
           ?.classList.remove("held");
     });
   const resize = () => {
-    if (preview) return;
+    if (preview) {
+      if (garageCanvas?.isConnected) resizeBay?.();
+      return;
+    }
     renderer.setPixelRatio(min(devicePixelRatio, low ? 1 : 1.55));
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
@@ -283,6 +296,8 @@ export function create(
   window.addEventListener("resize", resize);
   const { car, lamp, driver } = rig;
   function paintPreview(canvas: HTMLCanvasElement) {
+    car.a.rotation.y = azimuth;
+    bay!.shadow.rotation.z = azimuth;
     renderer.render(scene, camera);
     const ctx = canvas.getContext("2d")!;
     // Transparent pixels must replace the last pose as well.
@@ -293,8 +308,16 @@ export function create(
     s: Equipment & { reduced: boolean; low: boolean },
     canvas: HTMLCanvasElement,
   ) {
+    if (!preview) {
+      azimuth = 0.17;
+      zoom = 1;
+      spin = !s.reduced;
+    }
     spinStart = performance.now();
-    rotatePreview = !s.reduced;
+    rotatePreview = !s.reduced && spin;
+    bay ??= garage(scene);
+    bay.room.visible = true;
+    powderFX.reset();
     preview = true;
     garageCanvas = canvas;
     film.hide();
@@ -303,15 +326,8 @@ export function create(
     car.a.position.set(0, 0, 0);
     car.a.rotation.set(0, 0.17, 0);
     driver.head.rotation.y = 0;
-    car.tracks.position.y = 0;
+
     car.braking.visible = false;
-    car.wheels.forEach((wheel, i) => {
-      wheel.position.y = i % 2 ? 0.94 : 0.663;
-      wheel.rotation.set(0, 0, 0);
-      const chain = car.chains.children[i];
-      chain.position.copy(wheel.position);
-      chain.rotation.copy(wheel.rotation);
-    });
     car.lights.visible = true;
     lamp.visible = false;
     driver.arms.forEach((a) => (a.rotation.x = 1.36));
@@ -323,25 +339,88 @@ export function create(
     scene.fog = null;
     renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1);
-    const scale = s.low ? 1 : 1.5;
-    canvas.width = 520 * scale;
-    canvas.height = 312 * scale;
-    renderer.setSize(canvas.width, canvas.height, false);
-    camera.aspect = 520 / 312;
-    camera.fov = s.vehicle >= 4 ? 42 : car.plough.visible ? 39 : 35;
-    camera.updateProjectionMatrix();
-    camera.position.set(-5.65, 4.36, -6.47);
-    camera.lookAt(0, s.vehicle >= 4 ? 2 : 1.58, 0);
+    const scale = s.low ? 1 : min(1.65, devicePixelRatio);
+    let fov = 40;
+    resizeBay = () => {
+      const bounds = canvas.getBoundingClientRect();
+      canvas.width = Math.max(360, Math.round(bounds.width * scale));
+      canvas.height = Math.max(180, Math.round(bounds.height * scale));
+      renderer.setSize(canvas.width, canvas.height, false);
+      camera.aspect = canvas.width / canvas.height;
+      fov =
+        (s.vehicle >= 4 ? 46 : car.plough.visible ? 43 : 40) *
+        Math.max(1, 1.36 / camera.aspect);
+      if (s.setups?.[s.vehicle]?.some((a) => a.size === 2 || a.tyre === 5))
+        fov += 3;
+      camera.position.set(-5.65, 4.36, -6.47);
+      camera.lookAt(0, s.vehicle >= 4 ? 1.99 : 1.62, 0);
+      repaint();
+    };
+    function repaint() {
+      camera.fov = Math.min(80, fov / zoom);
+      camera.updateProjectionMatrix();
+      paintPreview(canvas);
+    }
+    let drag: number | undefined;
+    canvas.onpointerdown = (e) => {
+      drag = e.clientX;
+      canvas.setPointerCapture(e.pointerId);
+      rotatePreview = spin = false;
+    };
+    canvas.onpointermove = (e) => {
+      if (drag === undefined) return;
+      azimuth += (e.clientX - drag) * 0.014;
+      drag = e.clientX;
+      repaint();
+    };
+    canvas.onpointerup = canvas.onlostpointercapture = () => {
+      drag = undefined;
+    };
+    function angle(cmd: string) {
+      if (cmd === "in" || cmd === "out")
+        zoom = max(0.78, min(1.8, zoom + (cmd === "in" ? 0.17 : -0.17)));
+      else if (cmd === "spin") {
+        rotatePreview = spin = !spin && !s.reduced;
+        spinStart = performance.now();
+      } else {
+        rotatePreview = spin = false;
+        azimuth =
+          (
+            { front: 0.72, side: -0.85, rear: 3.86, close: -0.42 } as Record<
+              string,
+              number
+            >
+          )[cmd] ?? 0.17;
+        zoom = cmd === "close" ? 1.5 : 1;
+      }
+      repaint();
+    }
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      angle(e.deltaY < 0 ? "in" : "out");
+    };
+    canvas
+      .parentElement!.querySelectorAll<HTMLButtonElement>("[data-view]")
+      .forEach((b) => (b.onclick = () => angle(b.dataset.view!)));
+    canvas.onkeydown = (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        rotatePreview = spin = false;
+        azimuth += e.key === "ArrowLeft" ? -0.22 : 0.22;
+        repaint();
+      }
+    };
     if (level) level.root.visible = false;
     dome.visible = dust.visible = lines.visible = snow.visible = false;
-    paintPreview(canvas);
+    resizeBay();
   }
   let eye = new V(),
     target = new V(),
     focus = new V(),
     instant = true,
     sky = 0;
-  function start(id: number, s: Options, intro = false) {
+  function start(id: number, s: Options, intro = false, practice = false) {
+    if (bay) bay.room.visible = false;
+    powderFX.reset();
     movie = intro ? "intro" : "";
     filmTime = 0;
     film.hide();
@@ -356,19 +435,29 @@ export function create(
             ? "peak"
             : "road",
     );
+    resizeBay = undefined;
+    garageCanvas = undefined;
     preview = false;
     renderer.domElement.hidden = false;
     settings = s;
     low = s.low;
     rig.configure(s);
     let tr: Track;
-    if (!level || run.track.id !== id) {
+    if (!level || run.track.id !== id || run.track.practice !== practice) {
       level?.dispose();
-      tr = new Track(id);
+      tr = new Track(id, undefined, practice);
       level = landscape(tr);
       scene.add(level.root);
     } else tr = run.track.main;
-    run = new Run(tr, s.vehicle, s.kit, s.mode, s.trial, s.gear);
+    run = new Run(
+      tr,
+      s.vehicle,
+      s.kit,
+      practice ? 0 : s.mode,
+      practice || s.trial,
+      s.gear,
+      s.setups?.[s.vehicle],
+    );
     replay = -1;
     poses = [];
     approach = [];
@@ -443,9 +532,13 @@ export function create(
               Math.floor(((filmTime - 3) / 7) * 100) +
               "%"
             : filmTime >= 25
-              ? t("Svetlá sa vracajú!|The lights are coming back!")
+              ? t(
+                  "Svetlá svietia a snehuliaci sa opäť usmievajú!|The lights are back and the snowmen are smiling again!",
+                )
               : filmTime < 17
-                ? t("Hviezda znova žiari!|The star shines again!")
+                ? t(
+                    "Hviezda žiari! Čaro je zlomené!|The star shines again! The spell is broken!",
+                  )
                 : t(
                     "Ďakujem, Jurko! Veselé Vianoce!|Thank you, Jurko! Merry Christmas!",
                   )
@@ -454,13 +547,17 @@ export function create(
               "Štedrý večer. Prečo zhasli všetky svetlá?|Christmas Eve. Why did the lights go out?",
             )
           : filmTime < 15
-            ? t("Čo to spadlo pod okno?|What landed by the window?")
+            ? t(
+                "Hviezda sa rozbila! Čo sa to hýbe pri okne?|The star shattered! What’s moving by the window?",
+              )
             : filmTime < 25
               ? t(
-                  "Jurko, niečo sa stalo. Choď po zlatej stope. Vianoce závisia od teba!|Jurko, something has happened. Follow the golden trail. Christmas depends on you!",
+                  "Jurko, iskry prebudili snežných zombíkov! Ukradli darčeky. Sleduj zlatú stopu!|Jurko, the sparks woke the snow zombies! They took the gifts. Follow the golden trail!",
                 )
               : filmTime < 34
-                ? t("Idem na to!|I’m on my way!")
+                ? t(
+                    "Nájdem úlomky a zlomím čaro!|I’ll find the pieces and break the spell!",
+                  )
                 : "";
     if (filmTime >= (final ? 34 : 42)) {
       skip();
@@ -480,8 +577,10 @@ export function create(
   }
   function advance(dt: number) {
     if (run.outcome) {
+      run.impacts.length = 0;
       if (run.outcome === "win" && run.track.id === finalStage && !run.trial) {
         movie = "end";
+        powderFX.reset();
         filmTime = 0;
         car.flames.visible = false;
         dust.visible = false;
@@ -508,7 +607,6 @@ export function create(
     let hits = run.hits,
       before = run.coins + run.gifts + run.stars + Number(run.bell);
     const boosting = run.boost,
-      broken = run.smashes,
       air = run.air,
       recover = run.recover;
     let event = run.eventTime;
@@ -525,12 +623,18 @@ export function create(
     if (gear !== run.driveGear) effect("shift", 0.25);
     if (!boosting && run.boost) effect("ignition");
     if (boosting && !run.boost) effect("cutoff");
-    if (broken !== run.smashes) {
-      effect(
-        ["snowman", "wall"].includes(run.lastBreak!.type) ? "snowman" : "wood",
-      );
-      for (let j = 0; j < 20; j++)
-        spray(car.a.position.clone().add(new V(0, 1.4, 0)));
+    for (const hit of run.impacts) {
+      if (hit.o.kind || hit.o.type === "wall")
+        powderFX.emit(run, hit, low, settings.reduced);
+      else {
+        effect(
+          hit.o.type === "barrel" ? "crash" : "wood",
+          hit.o.type === "hay" ? 0.24 : 0.49,
+        );
+        const point = run.track.point(hit.x, hit.o.d);
+        for (let j = 0; j < 12; j++)
+          spray(new V(point.x, run.y + 0.79, point.z));
+      }
     }
     if (recover && !run.recover) {
       instant = true;
@@ -624,20 +728,16 @@ export function create(
     }
     if (r.outcome === "crash") body.rotation.x += 0.26 * sin(ending * 12);
 
-    car.tracks.position.y = r.land / chassis[r.vehicle].scale;
     car.wheels.forEach((q, i) => {
       q.rotation.order = "YXZ";
       q.rotation.y =
-        i % 2 || r.vehicle === 2
+        i % 2 || r.running.pair[0].tyre === 6
           ? 0
           : -r.turn *
             (r.vehicle === 5 ? 0.15 : 0.41) *
             (1 + (i < 2 ? -1 : 1) * r.turn * 0.12);
       q.rotation.x = -r.wheels[i].spin;
-      q.position.y = (i % 2 ? axle.rear : axle.front) + r.wheels[i].compression;
-      let a = car.chains.children[i];
-      a.position.copy(q.position);
-      a.rotation.copy(q.rotation);
+      q.position.y = r.running.radii[i % 2] + r.wheels[i].compression;
     });
     driver.head.rotation.y = win ? 0.53 * sin(ending * 5) : -r.turn * 0.43;
     driver.head.rotation.x = motion * (r.transfer * 0.17 + r.land * 0.37);
@@ -652,6 +752,16 @@ export function create(
     car.steering.rotation.y = -r.turn * 1.9;
     car.shaft.rotation.z = -r.wheels[1].spin * 2;
     car.pivot.rotation.y = r.vehicle === 5 ? r.turn * 0.26 : 0;
+    rig.wheels();
+    rig.damage(r.dent, motion * r.kick, motion * r.recoil);
+    powderFX.update(
+      r,
+      dt,
+      low,
+      settings.reduced,
+      renderer.domElement.height,
+      hemi.intensity,
+    );
     car.flames.visible = r.boost > 0;
     car.flames.children.forEach(
       (o, i) => (o.scale.z = 0.98 + sin(34 * r.time + i) * 0.22),
@@ -839,7 +949,7 @@ export function create(
         fov: camera.fov,
         pivot: car.pivot.rotation.y,
         jets: car.flames.visible,
-        trackOffset: car.tracks.position.y,
+        coating: powderFX.coverage,
         wheels: car.wheels.map((w) => ({
           y: w.position.y,
           rotation: w.rotation.clone(),
@@ -970,34 +1080,9 @@ export function create(
         " ↗";
     }
     const ramp = tr.ramps.find(
-      (j) => j.at > r.d && (j.at - r.d) * tr.metric(r.d) < 71,
+      (j) => j.at > r.d && (j.at - r.d) * tr.metric(j.at) < max(12, r.vd * 3),
     );
-    hint.style.color = "";
-    if (ramp) {
-      const danger = r.vd < ramp.minSpeed - 2;
-      const align = abs(r.x + (r.vx * ramp.gap) / max(1, r.vd)) > 2.65;
-      const fast = r.vd > ramp.minSpeed + 3.5;
-      hint.style.color = danger
-        ? "#ff938c"
-        : align || fast || r.vd < ramp.minSpeed
-          ? "#ffd766"
-          : "#7fffc1";
-      warning =
-        (ramp.rocket ? "🚀 " : "↗ ") +
-        ramp.gap +
-        " m · " +
-        Math.ceil(ramp.minSpeed * 3.6) +
-        " km/h · " +
-        t(
-          align
-            ? "Zarovnaj sa|Line up"
-            : fast
-              ? "Pribrzdi|Ease off"
-              : r.vd < ramp.minSpeed
-                ? "Pridaj|Speed up"
-                : "Drž rýchlosť|Hold speed",
-        );
-    }
+    if (ramp && !r.air) warning = t("⚠ Pozor, priepasť!|⚠ Gap ahead!");
     if (!ramp && !r.train && split > 78 && abs(turn) > 0.6 && r.speed > 11)
       warning = (turn > 0 ? "↱ " : "↰ ") + t("Brzdi!|Brake!");
     if (!ramp && r.d > tr.merge && abs(turn) > 0.55 && r.speed > 11)
@@ -1011,6 +1096,17 @@ export function create(
       warning = "❄ " + t(surfaces[3]);
     if (r.track.id === 0 && r.time > 4 && r.time < 9)
       warning = t("Spomaľ pred zákrutou • ↓|Brake before the turn • ↓");
+    if (r.track.practice) {
+      if (r.d < 5)
+        warning = t("Skús jazdu • Bez odmien|Test drive • No rewards");
+      el("meters").textContent = Math.max(0, Math.ceil(226 - r.d)) + " m";
+      el("progress").style.width = min(100, max(0, r.d / 2.26)) + "%";
+    } else if (!r.time && tr.id === 0)
+      warning = t(
+        "Zelené oči? Rozbi čaro alebo ich obíď!|Green eyes? Smash the spell or steer around!",
+      );
+    if (!r.trial && r.zombieCoins)
+      el("loot").textContent += " ⛄ +" + r.zombieCoins + " 🪙";
     if (r.bell) el("loot").textContent += " 🔔";
     hint.textContent =
       r.outcome === "win"
@@ -1035,8 +1131,14 @@ export function create(
       dt = min(0.099, dtReal);
     time = ms;
     if (preview) {
-      if (rotatePreview && garageCanvas?.isConnected && !document.hidden) {
-        car.a.rotation.y = 0.17 + (ms - spinStart) * ((2 * PI) / 15000);
+      if (
+        rotatePreview &&
+        garageCanvas?.isConnected &&
+        !document.hidden &&
+        ms - spinStart > 1000 / 40
+      ) {
+        azimuth += min(100, ms - spinStart) * ((2 * PI) / 25000);
+        spinStart = ms;
         paintPreview(garageCanvas);
       }
       return;
@@ -1052,15 +1154,15 @@ export function create(
       car.a.rotation.copy(pose.rotation);
       car.pivot.rotation.y = pose.pivot;
       car.flames.visible = pose.jets;
-      car.tracks.position.y = pose.trackOffset;
+
       camera.fov = pose.fov;
       camera.updateProjectionMatrix();
       car.wheels.forEach((w, i) => {
         w.position.y = pose.wheels[i].y;
         w.rotation.copy(pose.wheels[i].rotation);
-        car.chains.children[i].position.copy(w.position);
-        car.chains.children[i].rotation.copy(w.rotation);
       });
+      rig.wheels();
+      powderFX.replay(pose.coating);
       camera.position.copy(pose.eye);
       camera.lookAt(pose.target);
       renderer.render(scene, camera);

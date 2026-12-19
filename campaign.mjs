@@ -1,3 +1,4 @@
+import { solve } from "./school.test.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { pilot } from "./rally.test.mjs";
@@ -23,7 +24,7 @@ try {
       body: js.replace(/(run = new Run\([^;]+;)/, "$1 window.rally = run;"),
     });
   });
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(process.env.URL || "http://127.0.0.1:5173/");
   const press = (id) => page.locator('[data-id="' + id + '"]').click();
   await press("play");
   await press("start");
@@ -67,6 +68,11 @@ try {
     await page.waitForSelector(".result", { timeout: 60000 });
     if (i < 15) {
       await press("next");
+      if (i % 2 === 0) {
+        if (process.env.SKIP_LESSONS) await press("leave");
+        else await solve(page, i / 2);
+        console.log("Mission", i / 2 + 1);
+      }
       await press("start");
     }
   }
@@ -76,6 +82,7 @@ try {
     JSON.parse(localStorage["jurko-rally"]),
   );
   assert.equal(save.level, 16);
+  assert.equal(save.learning.done.length, process.env.SKIP_LESSONS ? 0 : 8);
   assert.equal(save.boards[1].length, 16);
   assert.ok(save.money > 800);
   assert.deepEqual(problems, []);

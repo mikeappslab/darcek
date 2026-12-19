@@ -37,7 +37,7 @@ try {
       .replace("filmTime += dt;", "filmTime = window.sample ?? filmTime+dt;");
     await route.fulfill({ response, body: js });
   });
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(process.env.URL || "http://127.0.0.1:5173/");
   const click = (id) => page.locator('[data-id="' + id + '"]').click();
   await click("play");
   // The map is read-only until the player selects a difficulty.
@@ -59,7 +59,7 @@ try {
     "seen",
   ])
     assert.deepEqual(save[k], original[k], k);
-  assert.equal(save.version, 4);
+  assert.equal(save.version, 6);
   assert.equal(save.reduced, true);
   assert.deepEqual(save.previousRoutes, {
     boards: original.boards,

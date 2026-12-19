@@ -36,7 +36,7 @@ try {
       .replace("let smooth = instant", "let smooth = true");
     await route.fulfill({ response: res, body: js });
   });
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(process.env.URL || "http://127.0.0.1:5173/");
   let click = (id) => page.locator('[data-id="' + id + '"]').click();
   let shot = async (n) => {
     await page.evaluate((i) => (window.sample = i), n);
@@ -52,6 +52,7 @@ try {
   await click("play");
   await shot(0);
   for (let i = 0; i < 16; i++) {
+    await click("chapter" + Math.floor(i / 4));
     await click("track" + i);
     await click("start");
     if (!i) await click("skip");

@@ -68,6 +68,7 @@ try {
   const click = (id) => page.locator('[data-id="' + id + '"]').click();
   await click("play");
   async function stage(id) {
+    await click("chapter" + Math.floor(id / 4));
     await click("track" + id);
     await click("start");
     await page.waitForFunction((id) => window.r?.track.id === id, id);

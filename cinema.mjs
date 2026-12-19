@@ -19,7 +19,7 @@ try {
       .replace(/(run = new Run\([^;]+;)/, "$1 window.rally=run;");
     await route.fulfill({ response: res, body: js });
   });
-  await page.goto("http://127.0.0.1:5173/");
+  await page.goto(process.env.URL || "http://127.0.0.1:5173/");
   let click = (id) => page.locator('[data-id="' + id + '"]').click();
   let shot = async (n) => {
     await page.evaluate((i) => (window.sample = i), n);

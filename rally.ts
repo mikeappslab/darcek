@@ -1,3 +1,4 @@
+import { runningGear, traction, type Setup } from "./runningGear.ts";
 import { routes } from "./routes.ts";
 import { profiles, lengths, cashPrize } from "./journey.ts";
 import {
@@ -46,6 +47,20 @@ export type Obstacle = {
     | "house";
   swing: number;
   broken?: boolean;
+  kind?: "friend" | "sleepy" | "naughty" | "giant";
+  contact?: Impact;
+  dodge?: number;
+};
+export type Impact = {
+  o: Obstacle;
+  time: number;
+  x: number;
+  speed: number;
+  side: number;
+  vx: number;
+  vd: number;
+  plough: boolean;
+  rocket: boolean;
 };
 export type Prize = { x: number; d: number; type: number; taken: boolean };
 export type Controls = {
@@ -153,7 +168,9 @@ export class Track {
   elevation: Float64Array;
   woods: Uint8Array;
   frames: { x: number; z: number; a: number }[] = [];
-  constructor(id: number, main?: Track) {
+  practice = false;
+  constructor(id: number, main?: Track, practice = false) {
+    this.practice = practice;
     this.id = id;
     this.main = main ?? this;
     this.fast = !!main;
@@ -372,9 +389,44 @@ export class Track {
           return offset > -j.run - 6 && offset < j.gap + 15;
         }),
     );
+    if (practice && !main) {
+      this.hazards = this.hazards.filter((o) => o.type === "pine");
+      this.prizes = [];
+      for (const d of [22, 46, 74, 96, 185, 208])
+        add(d, d === 74 ? -2 : 0, "snowman");
+    }
+    let n = 0;
+    for (const o of this.hazards) {
+      if (o.type !== "snowman") continue;
+      const i = n++;
+      if (practice) o.kind = i === 2 ? "naughty" : i === 4 ? "giant" : "sleepy";
+      else if (id === 9) {
+        // Keep the shared sections rich in targets on both routes.
+        o.kind =
+          o.x === 0
+            ? "sleepy"
+            : i % 3 === 0
+              ? i % 2
+                ? "friend"
+                : "giant"
+              : o.x < 0
+                ? "sleepy"
+                : "naughty";
+      } else if (id === 0)
+        o.kind = o.d === 39 || o.d === 787 ? "sleepy" : "friend";
+      else if (id < 3 || (!main && i % 3 === 0)) o.kind = "friend";
+      else
+        o.kind =
+          id >= 10 && i % 3 === 2
+            ? "giant"
+            : id >= 4 && i % 2
+              ? "naughty"
+              : "sleepy";
+      if (o.kind === "giant") o.r = 1.38;
+    }
     this.indexHazards();
     if (!main) {
-      this.shortcut = new Track(id, this);
+      this.shortcut = new Track(id, this, practice);
       this.connect();
     }
   }
@@ -563,6 +615,7 @@ export class Track {
     return base + (y - base) * detail;
   }
   road(d: number) {
+    if (this.practice && d > 52 && d < 92) return 3;
     if (this.deck(d)) return 6;
     if (this.inJunction(d)) return this.spec.base;
     if (this.ramps.some((r) => abs(d - r.at) * this.metric(r.at) < 54))
@@ -587,6 +640,10 @@ export class Track {
   }
 }
 export function obstacleX(o: Obstacle, time: number) {
+  if (o.kind === "sleepy") return o.x + 0.65 * sin(time * 1.35 + o.d);
+  if (o.kind === "giant") return o.x + 0.34 * sin(time + o.d);
+  if (o.kind === "naughty")
+    return o.x + (o.dodge ?? 0) + 0.4 * sin(time * 2.7 + o.d);
   return o.swing ? o.x + o.swing * (sin(time * 1.65 + o.d) - 1) : o.x;
 }
 export class Run {
@@ -746,12 +803,21 @@ export class Run {
   fragment = false;
   smashes = 0;
   snowmen = 0;
+  zombieCoins = 0;
+  impacts: Impact[] = [];
+  readonly running;
+  dent = 0;
+  kick = 0;
+  recoil = 0;
+  get snowReward() {
+    return this.outcome === "win" && !this.trial ? this.zombieCoins : 0;
+  }
   hay = 0;
   bonus = 0;
-  lastBreak?: Obstacle;
+
   landing = 0;
   landed = new Set<number>();
-  precise = new Set<number>();
+  cleanQuarry = false;
   award(message: string, score = 0) {
     this.message = message;
     this.messageTime = 1.6;
@@ -791,6 +857,7 @@ export class Run {
     difficulty = 1,
     trial = false,
     gear: number[] = [],
+    setup?: Setup,
   ) {
     this.difficulty = difficulty;
     this.gear = gear;
@@ -799,13 +866,18 @@ export class Run {
     this.track = track;
     this.vehicle = vehicle;
     this.mods = mods;
-    this.spec = fleet[vehicle];
+    this.running = runningGear(vehicle, gear, setup);
+    this.spec = { ...fleet[vehicle], speed: this.running.speed };
     this.y = track.height(0);
     this.road = track.road(0);
     this.track = track.main;
     for (const lane of [track.main, track.main.shortcut!]) {
       for (let p of lane.prizes) p.taken = false;
-      for (let o of lane.hazards) o.broken = false;
+      for (let o of lane.hazards) {
+        o.broken = false;
+        o.contact = undefined;
+        o.dodge = 0;
+      }
     }
   }
   get speed() {
@@ -848,7 +920,8 @@ export class Run {
   }
   get target() {
     return Math.round(
-      (this.track.length * 5.25 + 1330) * [0.85, 1, 1.08][this.difficulty],
+      (this.track.length * 5.25 + 1330 - 125 * this.track.main.ramps.length) *
+        [0.85, 1, 1.08][this.difficulty],
     );
   }
   get rating() {
@@ -921,7 +994,7 @@ export class Run {
       case 7:
         return count(this.bestSprint, 8, " s");
       case 8:
-        return check(this.precise.has(t.jump));
+        return check(this.cleanQuarry);
       case 9:
         return count(this.snowmen, 10);
       case 10:
@@ -951,7 +1024,7 @@ export class Run {
       : Math.round(this.rating * 12 * [0.95, 1.08, 1.21][this.difficulty]);
   }
   get reward() {
-    return this.stageReward + this.cashBonus;
+    return this.stageReward + this.cashBonus + this.snowReward;
   }
   claim() {
     if (this.trial || this.paid || this.outcome !== "win") return 0;
@@ -1009,6 +1082,9 @@ export class Run {
   }
   step({ turn, gas, brake, boost = false }: Controls, dt = 1 / 60) {
     if (this.outcome) return;
+    this.impacts.length = 0;
+    this.kick *= Math.exp(-dt * 9);
+    this.recoil *= Math.exp(-dt * 8);
     this.messageTime -= dt;
     if (this.recover > 0) {
       this.recover = max(0, this.recover - dt);
@@ -1131,6 +1207,7 @@ export class Run {
         (has(1) ? 1.26 : 1) *
         (has(0) && [1, 3, 5].includes(r) ? 1.65 : 1) *
         ([4, 5].includes(r) && has(5) ? 1.45 : 1) *
+        traction(this.running.pair[i % 2].tyre, r) *
         (wheel.contact ? 1 : 0.12);
       const normal =
         1 +
@@ -1138,10 +1215,7 @@ export class Run {
         (i < 2 ? 1 : -1) * this.roll * 0.74;
       grip += wheel.traction * normal * 0.25;
     }
-    grip = min(
-      1.85,
-      grip * p.grip * car.grip * (this.gear.includes(4) ? 1.18 : 1),
-    );
+    grip = min(1.85, grip * p.grip * car.grip * this.running.grip);
     const [fl, rl, fr, rr] = this.wheels;
 
     const camber =
@@ -1163,7 +1237,8 @@ export class Run {
       (0.72 + 0.28 * min(1.4, grip)) *
       [1.13, 1, 0.97, 1.06, 0.92, 0.82][this.vehicle] *
       (this.air ? 0.12 : 1) *
-      p.turn;
+      p.turn *
+      this.running.steering;
     // Above the tyre force limit the nose can turn faster than the momentum.
     const tractionLimit =
       ((12.8 * grip + 1.4) * (brake ? 0.74 : 1)) / Math.pow(spec.mass, 0.19);
@@ -1370,12 +1445,7 @@ export class Run {
           return;
         }
         if (!tr.fast) this.landed.add(lip.at);
-        const bullseye =
-          abs(this.x) <= 2.65 && beyond >= lip.gap && beyond <= lip.gap + 13;
-        if (bullseye) {
-          if (!tr.fast) this.precise.add(lip.at);
-          this.bonus += 125;
-        }
+        const beforeLanding = this.health;
         this.air = false;
         this.launch = undefined;
         this.impact =
@@ -1389,13 +1459,18 @@ export class Run {
         this.shake = min(0.1, this.impact * 0.009);
         if (this.impact > 17)
           this.damage((this.impact - 17) * (has(4) ? 1 : 2));
-        if (abs(this.x) < tr.width(this.d) * 0.65 && this.impact < 15)
+        if (
+          tr.id === 8 &&
+          !tr.fast &&
+          lip.at === tr.jump &&
+          this.health === beforeLanding
+        )
+          this.cleanQuarry = true;
+        if (this.impact < 15)
           this.award(
-            bullseye
-              ? "Presný dopad +125!|On target +125!"
-              : this.flight >= replayDistance
-                ? "Vzdušné kombo!|Airborne combo!"
-                : "Skvelý dopad!|Smooth landing!",
+            this.flight >= replayDistance
+              ? "Vzdušné kombo!|Airborne combo!"
+              : "Skvelý dopad!|Smooth landing!",
             this.flight >= replayDistance ? 180 : 90,
           );
         this.flight = 0;
@@ -1425,7 +1500,7 @@ export class Run {
       this.land = this.landVelocity = 0;
     for (let i = 0; i < 4; i++) {
       const wheel = this.wheels[i],
-        radius = i % 2 ? axle.rear : axle.front;
+        radius = this.running.radii[i % 2];
       const h =
         wheel.height -
         this.y -
@@ -1487,56 +1562,133 @@ export class Run {
       this.stuck = 0;
     }
     for (let o of tr.obstaclesAt(this.d)) {
-      if (o.broken || abs(this.d - o.d) * metric > o.r + 3) continue;
+      if (
+        o.broken &&
+        tr.practice &&
+        o.contact &&
+        this.time - o.contact.time > 4 &&
+        abs(o.d - this.d) > 6
+      ) {
+        o.broken = false;
+        o.contact = undefined;
+      }
+      if (o.broken) continue;
+      if (o.kind === "naughty" && o.d - this.d < 13 && o.d > this.d) {
+        const away = o.x >= this.x ? 1 : -1;
+        o.dodge = clamp((o.dodge ?? 0) + away * dt * 1.7, -1.15, 1.15);
+      }
+      const blade =
+        (this.gear.includes(0) || this.gear.includes(3)) &&
+        (!!o.kind || o.type === "wall");
+      if (abs(this.d - o.d) * metric > o.r + 4) continue;
       let dx = this.x - obstacleX(o, this.time * p.pace),
         dd = (this.d - o.d) * metric;
-      // Two swept axle discs. Per-step travel is below half the smallest collision radius.
-      let alongAxle = clamp(dx * sn + dd * cs, -0.91, 0.91);
+      // Project onto the axle line, extending it to the leading edge of a fitted blade.
+      let alongAxle = clamp(dx * sn + dd * cs, blade ? -2.1 : -0.91, 0.91);
       dx -= alongAxle * sn;
       dd -= alongAxle * cs;
       let len = hypot(dx, dd) || 0.001;
-      if (len > o.r + 1.17 || this.y > floor + 2) continue;
+      if (
+        len > o.r + (blade ? (this.gear.includes(3) ? 1.85 : 1.52) : 1.17) ||
+        this.y > floor + (o.kind === "giant" ? 3 : 2)
+      )
+        continue;
       this.collisions.add(o.type);
       if (o.type === "log" && o.swing) this.rollingLogHit = true;
       if (
         ["hay", "snowman", "crate", "fence", "wall", "barrel"].includes(o.type)
       ) {
+        if (
+          o.kind === "friend" &&
+          o.contact &&
+          this.time - o.contact.time < 1.6
+        )
+          continue;
+        const side = clamp((dx * cs - dd * sn) / len, -1, 1);
+        const speed = this.speed;
+        const direct = clamp(
+          -(dx * this.vx + dd * this.vd) / (len * max(1, speed)),
+          0,
+          1,
+        );
+        o.contact = {
+          o,
+          time: this.time,
+          x: obstacleX(o, this.time * p.pace),
+          speed,
+          side,
+          vx: this.vx,
+          vd: this.vd,
+          plough: !!blade,
+          rocket: !!this.boost,
+        };
+        this.impacts.push(o.contact);
+        if (o.kind === "friend") continue;
         o.broken = true;
-        this.lastBreak = o;
+
         this.smashes++;
-        if (o.type === "snowman") this.snowmen++;
         if (o.type === "hay") this.hay++;
         const snow = o.type === "snowman" || o.type === "wall";
-        const resistance = snow ? (o.type === "wall" ? 0.69 : 0.44) : 0.27;
-        const plough = snow
-          ? this.gear.includes(3)
-            ? 0.07
-            : this.gear.includes(0)
-              ? 0.25
-              : 1
-          : 1;
-        const keep =
-          1 -
-          resistance *
-            plough *
-            min(1.12, (13 + v * 0.17) / (car.power + car.tough * 8));
-        this.vd *= keep;
-        this.vx *= keep;
-        this.award(
-          snow ? "Klobúky lietajú!|Hats off!" : "Bum!|Smash!",
-          snow ? 55 : 30,
+        const tough = o.kind === "giant" ? 2 : 1;
+        const resistance =
+          o.type === "wall"
+            ? 0.69
+            : o.kind
+              ? 0.36 * tough
+              : o.type === "hay"
+                ? 0.18
+                : o.type === "barrel"
+                  ? 0.34
+                  : 0.27;
+        const factor = blade ? (this.gear.includes(3) ? 0.07 : 0.25) : 1;
+        const loss = min(
+          0.7,
+          (resistance *
+            factor *
+            this.running.resistance *
+            (0.38 + direct * 0.62) *
+            min(1.12, (13 + speed * 0.17) / (car.power + car.tough * 8))) /
+            spec.mass,
         );
+        this.vd *= 1 - loss;
+        this.vx = this.vx * (1 - loss) + side * speed * loss * 0.11;
+        this.kick = side * min(0.1, loss * speed * 0.035);
+        this.recoil = min(0.09, loss * speed * 0.018);
+        if (o.kind) {
+          this.snowmen++;
+          if (!this.trial) this.zombieCoins += 5 * tough;
+          this.award(
+            this.trial
+              ? "Čaro zlomené!|Spell broken!"
+              : "Čaro zlomené! +" +
+                  5 * tough +
+                  " 🪙|Spell broken! +" +
+                  5 * tough +
+                  " 🪙",
+            100 * tough,
+          );
+        } else
+          this.award(
+            snow ? "Snehová vlna!|Snow wave!" : "Bum!|Smash!",
+            snow ? 55 : 30,
+          );
         continue;
       }
       dx /= len;
       dd /= len;
-      let impact = max(0, -this.vx * dx - this.vd * dd);
+      const moving =
+        o.swing * 1.65 * p.pace * cos(this.time * p.pace * 1.65 + o.d);
+      let impact = max(0, -(this.vx - moving) * dx - this.vd * dd);
       this.x += dx * (o.r + 1.18 - len);
       this.d += (dd * (o.r + 1.18 - len)) / metric;
-      this.vx += dx * impact * 1.33;
-      this.vd += dd * impact * 1.33;
+      const bounce = 1 + (o.type === "bank" ? 0.14 : 0.33) / spec.mass;
+      this.vx += dx * impact * bounce;
+      this.vd += dd * impact * bounce;
       if (this.cooldown <= 0 && impact > 3) {
-        this.shake = 0.23;
+        this.shake = min(0.23, impact * 0.021);
+        this.kick = clamp((dx * cs - dd * sn) * impact * 0.025, -0.18, 0.18);
+        this.recoil = clamp(-dd * impact * 0.017, -0.15, 0.15);
+        if (impact > 6) this.dent = (dx > 0 ? -1 : 1) * min(1, impact / 12);
         this.damage(
           (impact - 3) *
             (o.type === "bank" ? 2.3 : o.type === "ball" ? 3.2 : 5.7),
@@ -1564,6 +1716,7 @@ export class Run {
         } else if (p.type === 2) this.stars++;
         else if (p.type === 3) this.bell = true;
         else if (p.type === 4) {
+          this.dent = 0;
           this.health = min(100, this.health + 25);
           this.award("Oprava +25 %|Repair +25%");
         } else if (p.type === 5) {
@@ -1575,6 +1728,7 @@ export class Run {
           this.award("Úlomok hviezdy!|Star fragment!", 150);
         }
       }
+    if (tr.practice && this.d >= 226) this.outcome = "win";
     this.furthest = clamp(max(this.d, this.furthest), 0, tr.length);
     if (
       this.d >= tr.length &&

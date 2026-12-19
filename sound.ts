@@ -207,3 +207,21 @@ export function tone(
 export function touchdown(impact: number, mass: number) {
   effect("land", 0.26 + 0.56 * Math.min(1, (impact * mass) / 10));
 }
+
+// A short, filtered tail of loose powder over the compact snow crunch.
+export function snowHiss(power: number) {
+  if (!ctx) return;
+  const sound = voice("snow", false, 0.19 * power);
+  if (!sound) return;
+  const { source, gain } = sound;
+  const start = ctx.currentTime;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "highpass";
+  filter.frequency.value = 1700;
+  source.disconnect();
+  source.connect(filter).connect(gain);
+  source.playbackRate.value = 1.36;
+  gain.gain.setValueAtTime(gain.gain.value, start);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + 0.74);
+  source.stop(start + 0.75);
+}

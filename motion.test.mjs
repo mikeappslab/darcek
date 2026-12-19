@@ -114,3 +114,18 @@ console.log(
   maxLaunch.toFixed(3),
   maxLanding.toFixed(3),
 );
+
+// An unobstructed landing anywhere on the road earns the same jump award.
+const quarry = new Track(8);
+const awards = [-2.9, 0, 2.9].map((x) => {
+  const r = new Run(quarry, 0, [], 1, false, []);
+  r.d = quarry.jump - 18;
+  r.x = x;
+  r.y = quarry.ground(x, r.d);
+  r.vd = 18;
+  for (let i = 0; i < 200 && !r.landing && !r.recover; i++)
+    r.step({ gas: 1, turn: 0, brake: false, boost: false });
+  assert.ok(r.landing > 0 && r.cleanQuarry && !r.recover);
+  return r.bonus;
+});
+assert.equal(new Set(awards).size, 1);

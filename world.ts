@@ -138,7 +138,7 @@ const bulb = new T.IcosahedronGeometry(1, 0),
   boulder = new T.IcosahedronGeometry(1, 1);
 const solidMaterial = new T.MeshLambertMaterial(),
   emissiveMaterial = new T.MeshBasicMaterial();
-function batch(root: Obj, scene: Obj) {
+export function batch(root: Obj, scene: Obj) {
   root.updateMatrixWorld(true);
   const sets = new Map<string, T.Mesh[]>();
   root.traverse((m) => {
@@ -814,15 +814,6 @@ export function landscape(track: Track) {
       };
       // Set the landing face down into the ravine, flush with the road lip.
       const landing = onRamp(ramp.gap, 0);
-      // Mint corners outline the same 5.3 m wide precision zone scored by Run.
-      for (const side of [-1, 1]) {
-        for (const offset of [1, 4, 7, 10, 13]) {
-          const marker = onRamp(ramp.gap + offset, side * 2.65, 0.048);
-          box(marker, -0x57fcd8, 0, 0, 0, 0.18, 0.045, 1.35);
-          if (offset === 1 || offset === 13)
-            box(marker, -0x57fcd8, -side * 0.64, 0, 0, 1.28, 0.05, 0.19);
-        }
-      }
       if (!lane.fast && (id === 5 || id === 2)) {
         const stack = onRamp(ramp.gap * 0.5, 0, -2.9);
         for (let i = 0; i < (id === 5 ? 4 : 1); i++) {
@@ -896,14 +887,6 @@ export function landscape(track: Track) {
                 3.8,
               ).rotation.x = PI;
           }
-      }
-      for (const j of [-1, 1]) {
-        const receiver = onRamp(ramp.gap + 0.7, j * (rim + 0.45));
-        cyl(receiver, dark, 0, 0.8, 0, 0.11, 1.6);
-        ball(receiver, -0x4affb8, 0, 1.62, 0, 0.24);
-        const flag = onRamp(-1, j * (lane.width(ramp.at - 1) + 0.5));
-        cyl(flag, red, 0, 1.5, 0, 0.13, 3);
-        box(flag, -gold, j * 0.69, 2.65, 0, 1.45, 0.82, 0.08);
       }
       if (
         !lane.fast &&
@@ -1017,13 +1000,16 @@ export function landscape(track: Track) {
         a.userData.lane = lane;
         bend(a);
         if (o.type === "snowman") {
-          const man = snowman(a);
-          if (o.d % 3 === 0) box(man, dark, 0, 2.12, 0.66, 1, 0.26, 0.15);
-          if (o.d % 3 === 1) {
-            cyl(man, 0x71879f, 0, 2.87, 0, 0.58, 0.67);
-            box(man, dark, 0.72, 3, 0, 0.7, 0.13, 0.17);
+          const man = snowman(a, o.kind);
+          if (o.kind === "giant") a.scale.setScalar(1.38);
+          if (o.kind === "friend") {
+            if (o.d % 3 === 0) box(man, dark, 0, 2.12, 0.66, 1, 0.26, 0.15);
+            if (o.d % 3 === 1) {
+              cyl(man, 0x71879f, 0, 2.87, 0, 0.58, 0.67);
+              box(man, dark, 0.72, 3, 0, 0.7, 0.13, 0.17);
+            }
+            if (o.d % 3 === 2) cyl(man, 0x149e91, 0, 1.33, 0, 0.89, 0.24);
           }
-          if (o.d % 3 === 2) cyl(man, 0x149e91, 0, 1.33, 0, 0.89, 0.24);
         } else if (o.type === "hay") {
           cyl(a, 0xe39c34, 0, 1, 0, 1, 2.4).rotation.z = PI / 2;
           for (let j of [-1, 1])
@@ -1066,8 +1052,12 @@ export function landscape(track: Track) {
         }
         const parts =
           o.type === "snowman" ? a.children[0].children : a.children;
-        const initial = parts.map((m) => m.position.clone());
-        return { a, o, lane, parts, initial, hit: -1 };
+        const initial = parts.map((m) => ({
+          p: m.position.clone(),
+          q: m.quaternion.clone(),
+          s: m.scale.clone(),
+        }));
+        return { a, o, lane, parts, initial, dirty: false };
       }),
   );
   const pickups = lanes.flatMap((lane) =>
@@ -1135,19 +1125,83 @@ export function landscape(track: Track) {
           );
           a.rotation.z = -x / (o.type === "log" ? 0.85 : 1.48);
         }
-        if (o.broken && (item.hit < 0 || item.hit > t)) item.hit = t;
-        if (item.hit >= 0) {
-          if (!o.broken) item.hit = -1;
-          const dt = o.broken ? t - item.hit : 0;
-          a.visible = dt < 1.24;
-          if (a.visible)
-            parts.forEach((m, k) => {
-              m.position.copy(initial[k]);
-              m.position.x += sin(k * 4 + 1) * dt * 5;
-              m.position.y += dt * (4 + (k % 6)) - 8 * dt * dt;
-              m.position.z -= dt * (3 + (k % 4));
-              m.rotation.y = dt * 7;
-            });
+        const hit = o.contact;
+        const age = hit ? t - hit.time : Infinity;
+        if (o.kind) {
+          const across = o.broken && hit ? hit.x : x;
+          const origin = lane.point(across, o.d);
+          a.position.set(origin.x, lane.ground(across, o.d), origin.z);
+          const man = a.children[0],
+            bounce = o.kind === "friend" && age < 1 ? sin(PI * age) : 0;
+          man.rotation.z = o.broken
+            ? 0
+            : bounce * 0.36 +
+              sin(t * 3 + o.d) * (o.kind === "friend" ? 0.025 : 0.1);
+          man.scale.set(
+            1 + 0.28 * bounce,
+            1 - 0.44 * bounce,
+            1 + 0.28 * bounce,
+          );
+          for (const part of parts) {
+            if (part.name === "hat" && o.kind === "friend")
+              part.position.y = 2.55 + 2.6 * bounce;
+            if (part.name === "mitten" && !o.broken)
+              part.rotation.x =
+                o.kind === "friend"
+                  ? 0.14 + 0.55 * sin(t * 4 + o.d)
+                  : 1.14 + 0.24 * cos(t * 5);
+          }
+        }
+        if (!o.broken && item.dirty) {
+          parts.forEach((m, k) => {
+            m.position.copy(initial[k].p);
+            m.quaternion.copy(initial[k].q);
+            m.scale.copy(initial[k].s);
+          });
+          item.dirty = false;
+        }
+        if (o.broken && hit) {
+          item.dirty = true;
+          a.visible = age >= 0 && age < 3.2;
+          if (!a.visible) continue;
+          parts.forEach((m, k) => {
+            // Snow body is replaced by the powder and chunk emitters.
+            if (o.kind && k < 2) {
+              m.scale.setScalar(0);
+              return;
+            }
+            const u = initial[k],
+              seed = sin(k * 4 + o.d),
+              spin = cos(k * 3 + o.d);
+            const force =
+              min(1.5, 0.3 + hit.speed / 16) * (o.type === "barrel" ? 0.65 : 1);
+            const drift = (1 - Math.exp(-1.35 * age)) / 1.35;
+            const lateral =
+              drift * (force * (seed * 5 - hit.side * 3) + hit.vx * 0.36);
+            const ahead = drift * (hit.vd * 0.48 + spin * 2 * force);
+            const scale = a.scale.x;
+            const floor =
+              (lane.ground(hit.x + lateral, o.d + ahead / lane.metric(o.d)) -
+                a.position.y) /
+                scale +
+              0.12;
+            const up = (3.5 + 3 * spin) * force + (m.name === "hat" ? 3 : 0);
+            const fall = u.p.y + age * up - 5.8 * age * age;
+            const bounce = max(
+              0,
+              age - (up + Math.sqrt(up * up + 23.2 * u.p.y)) / 11.6,
+            );
+            m.position.set(
+              u.p.x + lateral / scale,
+              max(floor, fall) +
+                abs(sin(bounce * 10)) * Math.exp(-bounce * 3) * 0.63,
+              u.p.z - ahead / scale,
+            );
+            m.quaternion.copy(u.q);
+            m.rotateX(drift * spin * 11);
+            m.rotateY(drift * seed * 14);
+            m.scale.copy(u.s).multiplyScalar(min(1, (3.2 - age) * 1.8));
+          });
         }
       }
       for (const { a, p, lane } of pickups) {

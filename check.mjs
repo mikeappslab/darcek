@@ -57,7 +57,10 @@ try {
   await click("en");
   await click("play");
   await shot("tracks");
-  assert.equal(await page.locator(".stages button:disabled").count(), 15);
+  assert.equal(
+    await page.locator(".stages [data-id^=track]:disabled").count(),
+    3,
+  );
   await click("garage");
   await click("forward");
   await click("buy");
