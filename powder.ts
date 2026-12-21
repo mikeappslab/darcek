@@ -3,9 +3,11 @@ import { type Obj } from "./models";
 import { axle } from "./content";
 import type { machine } from "./vehicle";
 import { clamp, type Run, type Impact, type Track } from "./rally";
-import { tone, effect, snowHiss } from "./sound";
-const { sin, cos, min, max, abs, random } = Math;
+
+const { sin, cos, min, max, abs } = Math;
 export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
+  let seed = 341;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const { car, suspension, pods } = rig;
   const patches: {
     parent: Obj;
@@ -73,10 +75,10 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
   for (const sign of [-1, 1]) {
     for (let i = 0; i < 9; i++) {
       patch(
-        car.back,
-        sign * (1.14 + 0.38 * (random() - 0.5)),
-        2.07,
-        0.39 + i * 0.16,
+        rig.guards[sign < 0 ? 1 : 3].snow[i],
+        sign * 0.38 * (random() - 0.5),
+        0,
+        0,
         0.27,
         0.067 + random() * 0.085,
         0.26,
@@ -105,10 +107,10 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     }
     for (let i = 0; i < 4; i++)
       patch(
-        car.back,
-        sign * 1.51,
-        1.97,
-        0.37 + i * 0.41,
+        rig.guards[sign < 0 ? 1 : 3].snow[i * 2],
+        sign * 0.49,
+        -0.06,
+        0,
         0.087,
         0.18,
         0.25,
@@ -154,13 +156,26 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
   let coat = 0,
     age = 0;
   function paint(value: number) {
+    rig.finish.coat.value.x = value;
+    rig.finish.coat.value.y = sideHit;
     deposits.visible = value > 0;
     if (!value) return;
     car.a.updateMatrixWorld(true);
     let count = 0;
     for (const { parent, threshold, size, origin, slide } of patches) {
       if (!parent.visible) continue;
-      const f = clamp((value - threshold) * 3, 0, 1);
+      const f =
+        clamp((value - threshold) * 3, 0, 1) *
+        clamp(
+          0.85 +
+            sideHit *
+              (origin.x +
+                parent.position.x +
+                (parent.userData.guardSide ?? 0)) *
+              0.56,
+          0.17,
+          1,
+        );
       if (f) {
         position.copy(origin);
         position.y -= slide * (1 - f);
@@ -174,7 +189,9 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     deposits.count = count;
     deposits.instanceMatrix.needsUpdate = true;
   }
-  const cap = 1200;
+  const cap = 5000;
+  let budget = 800,
+    sideHit = 0;
   const positions = new T.BufferAttribute(new Float32Array(cap * 3), 3);
   const attrs = new T.BufferAttribute(new Float32Array(cap * 3), 3);
   const geo = new T.BufferGeometry();
@@ -228,7 +245,9 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     x: 0,
     road: null as Track | null,
   }));
-  let cursor = 0;
+  let cursor = 0,
+    lastEmit = -Infinity;
+  let allowance = 0;
   function emit(r: Run, hit: Impact, low: boolean, reduced: boolean) {
     const tr = r.track,
       o = hit.o,
@@ -239,20 +258,32 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
       (hit.rocket ? 1.45 : clamp(0.16 + hit.speed / 20, 0.19, 1.2));
     const org = tr.point(hit.x, o.d),
       ground = tr.ground(hit.x, o.d);
+    const overlap = coat > 0 && age < 0.35;
     coat = min(
       1,
       coat * 0.85 + min(0.88, 0.2 + power * 0.65) * (soft ? 0.52 : 1),
     );
+    sideHit = overlap ? sideHit * 0.5 - hit.side * 0.5 : -hit.side;
     age = 0;
-    effect("snowman", min(0.78, 0.18 + power * 0.53));
-    if (!soft) effect("land", 0.15 * power);
-    snowHiss(power);
-    if (magic) tone(o.kind === "giant" ? 784 : 1175, 0.47, 0.12);
-    const n = Math.ceil(
-      (low ? 160 : 370) * min(1.7, power + 0.16) * (reduced ? 0.18 : 1),
+    // A burst shares a rolling allowance with nearby hits. Keep a little
+    // powder for every contact even when several hats fly off at once.
+    allowance = min(budget, allowance + (hit.time - lastEmit) * budget * 1.7);
+    lastEmit = hit.time;
+    const n = Math.min(
+      Math.max(
+        Math.ceil(budget * (reduced ? 0.008 : 0.04)),
+        Math.floor(allowance),
+      ),
+      Math.ceil(
+        budget *
+          (o.member ? 0.19 : 0.49) *
+          min(1.7, power + 0.16) *
+          (reduced ? 0.18 : 1),
+      ),
     );
+    allowance = max(0, allowance - n);
     for (let j = 0; j < n; j++) {
-      const p = particles[cursor++ % (low ? 350 : cap)];
+      const p = particles[cursor++ % budget];
       const kind = (p.kind =
         j % 8 === 0 ? 0 : j % 11 === 1 ? 3 : magic && j % 9 === 2 ? 2 : 1);
       const k = random(),
@@ -288,7 +319,11 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     }
   }
   function reset() {
+    seed = 914;
+    lastEmit = -Infinity;
     for (const p of particles) p.life = 0;
+    rig.finish.coat.value.set(0, 0, 0, 0);
+    sideHit = 0;
     coat = age = cursor = 0;
     paint(0);
     sprites.visible = chunks.visible = false;
@@ -302,7 +337,26 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     reduced: boolean,
     height: number,
     light: number,
+    wheelSnow = 0,
+    flow = 0,
   ) {
+    const coatMask = rig.finish.coat.value;
+    const travel = r.air ? 0 : dt * Math.min(1, Math.abs(r.speed) * 0.11);
+    const shed =
+      travel *
+      (r.boost ? 2 : r.road === 0 && wheelSnow + flow < 0.05 ? 0.34 : 0.017);
+    coatMask.z = clamp(
+      coatMask.z +
+        travel * (r.road === 3 ? 0.036 : wheelSnow * 0.15 + flow * 0.092) -
+        shed,
+      0,
+      0.62,
+    );
+    coatMask.w = clamp(
+      coatMask.w + travel * (r.road === 4 ? 0.38 : 0) - shed,
+      0,
+      0.77,
+    );
     shader.uniforms.height.value = height;
     shader.uniforms.light.value = min(1, light * 0.45 + 0.3);
     if (coat) {
@@ -316,13 +370,12 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
       if (age >= 5.6) coat = 0;
       paint(coat * min(1, max(0, (5.6 - age) / 3.3)));
       if (!reduced && coat && r.speed > 1 && random() < dt * (7 + shake * 42)) {
-        const p = particles[cursor++ % (low ? 350 : cap)];
+        const p = particles[cursor++ % budget];
         const i = Math.floor(random() * 4);
         const w = car.wheels[i];
         (w.visible ? w : pods[i].pod).getWorldPosition(p.pos);
         if (shake > 0.5 && random() < 0.65) {
-          p.pos.set(i < 2 ? -1.12 : 1.12, 2.13, 1.42);
-          car.back.localToWorld(p.pos);
+          rig.guards[i | 1].snow[5].getWorldPosition(p.pos);
         }
         const a = r.track.heading(r.d) + r.yaw;
         const v = min(19, r.speed * (r.boost ? 0.76 : 0.36));
@@ -335,18 +388,19 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
       }
     }
     lastSpeed = r.speed;
+    const wind = 1.8 - 7 * r.track.weather(r.d);
     let s = 0,
       c = 0;
-    for (let i = 0; i < cap; i++) {
+    for (let i = 0; i < budget; i++) {
       const p = particles[i];
-      if (low && i >= 350) p.life = 0;
+
       if (p.life <= 0 || (p.life -= dt) <= 0) continue;
       const f = p.life / p.duration,
         k = p.kind,
         v = p.v;
       v.multiplyScalar(Math.exp(-dt * (k === 3 ? 0.82 : 2.5)));
       v.y -= dt * (k === 3 ? 9.81 : k === 0 ? 1.6 : 4.7);
-      if (k !== 3) v.x += dt * 1.8;
+      if (k !== 3) v.x += dt * wind;
       p.pos.addScaledVector(v, dt);
       if (k === 3) {
         if (p.road) {
@@ -363,7 +417,12 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
         }
         dummy.position.copy(p.pos);
         dummy.rotation.set(i + p.life * 4, f * 8, i);
-        dummy.scale.set(1, 0.72, 0.84).multiplyScalar(p.size * min(1, 4 * f));
+        if (p.pos.y <= p.floor + p.size * 0.62 && abs(v.y) < 0.8) {
+          dummy.rotation.set(0, i, 0);
+          dummy.position.y = p.floor + 0.026;
+          dummy.scale.set(1.42, 0.24, 1.34);
+        } else dummy.scale.set(1, 0.72, 0.84);
+        dummy.scale.multiplyScalar(p.size * min(1, 4 * f));
         dummy.updateMatrix();
         chunks.setMatrixAt(c++, dummy.matrix);
       } else if (p.pos.y >= p.floor) {
@@ -388,16 +447,65 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     }
   }
   return {
+    setBudget(n: number) {
+      for (let i = n; i < budget; i++) particles[i].life = 0;
+      budget = Math.min(n, cap);
+    },
     emit,
     update,
     reset,
     paint,
+    get surprise() {
+      return coat > 0 && age < 0.21;
+    },
     get coverage() {
       return coat * min(1, max(0, (5.6 - age) / 3.3));
     },
-    replay(value: number) {
-      sprites.visible = chunks.visible = false;
+    // Keep a small sample per pose. Playback only writes render buffers.
+    snapshot(frame: SnowFrame = emptySnowFrame()) {
+      const n = sprites.visible ? min(260, geo.drawRange.count) * 3 : 0;
+      const k = chunks.visible ? min(32, chunks.count) * 16 : 0;
+      frame.n = n;
+      frame.k = k;
+      frame.side = sideHit;
+      for (let i = 0; i < n; i++) {
+        frame.points[i] = positions.array[i];
+        frame.style[i] = attrs.array[i];
+      }
+      for (let i = 0; i < k; i++)
+        frame.pieces[i] = chunks.instanceMatrix.array[i];
+      return frame;
+    },
+    replay(value: number, frame: SnowFrame) {
+      const live = sideHit;
+      sideHit = frame.side;
       paint(value);
+      sideHit = live;
+      sprites.visible = frame.n > 0;
+      chunks.visible = frame.k > 0;
+      if (sprites.visible) {
+        positions.array.set(frame.points);
+        attrs.array.set(frame.style);
+        geo.setDrawRange(0, frame.n / 3);
+        positions.needsUpdate = attrs.needsUpdate = true;
+      }
+      if (chunks.visible) {
+        chunks.instanceMatrix.array.set(frame.pieces);
+        chunks.count = frame.k / 16;
+        chunks.instanceMatrix.needsUpdate = true;
+      }
     },
   };
 }
+
+function emptySnowFrame() {
+  return {
+    points: new Float32Array(780),
+    style: new Float32Array(780),
+    pieces: new Float32Array(512),
+    n: 0,
+    k: 0,
+    side: 0,
+  };
+}
+type SnowFrame = ReturnType<typeof emptySnowFrame>;

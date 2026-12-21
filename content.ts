@@ -150,7 +150,7 @@ export const surfaces = [
 export const attachments: [string, string, number, string][] = [
   [
     "Snežný pluh|Snow plough",
-    "Preraz sneh s menšou stratou rýchlosti.|Push through snow with less speed loss.",
+    "Odhrň sneh a strať menej rýchlosti.|Clear snow and lose less speed on impact.",
     160,
     "front",
   ],
@@ -168,7 +168,7 @@ export const attachments: [string, string, number, string][] = [
   ],
   [
     "Ťažký pluh|Heavy snow plough",
-    "Preraz aj snehové steny.|Smash through entire snow walls.",
+    "Odhrň širší pás a preraz snehové steny.|Clear a wider path and smash snow walls.",
     360,
     "front",
   ],

@@ -1,4 +1,11 @@
 import {
+  qualityNames,
+  options,
+  preset,
+  type Preferences,
+  type Quality,
+} from "./profiles";
+import {
   tyres,
   sizes,
   tracks,
@@ -44,7 +51,10 @@ import type { Run } from "./rally";
 type RecordTime = { score: number; time: number; stars: number; gifts: number };
 let s = {
   en: false,
-  version: 6,
+  version: 7,
+  quality: "auto" as Quality,
+  cockpit: false,
+  visual: {} as Preferences["visual"],
   learning: notebook(),
 
   previousRoutes: undefined as
@@ -85,20 +95,33 @@ try {
     const old = JSON.parse(current);
     delete old.required;
     Object.assign(s, old);
+    if (old.version !== 7 && typeof old.low === "boolean")
+      s.quality = old.low ? "low" : "high";
+    if (
+      typeof s.quality !== "string" ||
+      !Object.hasOwn(qualityNames, s.quality)
+    )
+      s.quality = "auto";
+    s.visual ??= {};
     if (old.version === 5) s.money += creditLegacyProgress(s.learning);
     if (old.version === 3) {
       s.previousRoutes = { boards: s.boards, laps: s.laps };
       s.legacy = [...s.legacy, ...s.boards.flat().filter(Boolean)];
       s.boards = [[], [], []];
       s.laps = [[], [], []];
-      s.version = 6;
-    } else if (old.version !== 4 && old.version !== 5 && old.version !== 6) {
+      s.version = 7;
+    } else if (
+      old.version !== 4 &&
+      old.version !== 5 &&
+      old.version !== 6 &&
+      old.version !== 7
+    ) {
       s.archive = { boards: s.boards, laps: s.laps, bells: s.bells };
       s.legacy =
         old.version === 2
           ? [...s.legacy, ...s.boards.flat().filter(Boolean)]
           : old.records || [];
-      s.version = 6;
+      s.version = 7;
       s.level = Math.min(stages.length, s.level * 2);
       s.boards = [[], [], []];
       s.laps = [[], [], []];
@@ -119,6 +142,7 @@ try {
         "mods",
       ] as const)
         if (key in old) Object.assign(s, { [key]: old[key] });
+      if (typeof old.low === "boolean") s.quality = old.low ? "low" : "high";
       if (old.level >= 3) s.garage.push(1);
       if (old.level >= 4) s.garage.push(2);
       if (old.found?.length === 15) s.garage.push(3);
@@ -126,7 +150,8 @@ try {
     }
   }
 } catch {}
-s.version = 6;
+s.version = 7;
+s.low = preset(s.quality, matchMedia("(pointer:coarse)").matches).rank === 0;
 s.trial = false;
 s.records = s.boards[s.mode];
 if (s.level === stages.length) medal(0);
@@ -216,10 +241,18 @@ function render(page: string) {
   document.title = t("Jurko zachraňuje Vianoce|Jurko Saves Christmas");
   inGame =
     ["drive", "movie", "pause", "result", "fail", "card"].includes(page) ||
-    (["gear", "lang"].includes(page) && inGame);
+    (["graphics", "gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
+  cover.classList.toggle("animated", page === "home" && !s.reduced);
   ui.className = page + (s.reduced ? " reduced" : "");
   game?.pause(page !== "drive" && page !== "movie");
+  if (page === "home" && !matchMedia("(pointer:coarse)").matches)
+    window.requestIdleCallback?.(
+      () =>
+        void import("./assets").then(({ assets }) =>
+          assets.prepare(s.vehicle, s.quality),
+        ),
+    );
   if (page === "lesson") {
     quitSchool = school(
       ui,
@@ -227,6 +260,7 @@ function render(page: string) {
       stopIndex,
       t,
       s.reduced,
+      s,
       s.sound,
       save,
       (cash, done) => {
@@ -303,17 +337,44 @@ function render(page: string) {
         "</div>" +
         back(),
     );
-  else if (page === "gear")
+  else if (page === "graphics") {
+    const q = preset(s.quality, matchMedia("(pointer:coarse)").matches);
+    panel(
+      "Grafika|Graphics",
+      '<div class="row">' +
+        (Object.keys(qualityNames) as Quality[])
+          .map((k) =>
+            b("quality-" + k, qualityNames[k], s.quality === k ? "gold" : ""),
+          )
+          .join("") +
+        "</div><p>" +
+        t("Rozlíšenie do |Resolution up to ") +
+        q.height +
+        "p · " +
+        q.particles +
+        t(" častíc| particles") +
+        '</p><div class="row">' +
+        (Object.keys(options) as (keyof typeof options)[])
+          .map((k) =>
+            b("fx-" + k, t(options[k]) + (s.visual[k] === false ? " ×" : " ✓")),
+          )
+          .join("") +
+        "</div><p>" +
+        t(
+          "Efekty závisia od kvality a nastavenia pohybu.|Effects depend on quality and motion settings.",
+        ) +
+        "</p>" +
+        back(),
+    );
+  } else if (page === "gear")
     panel(
       "Nastavenia|Settings",
       '<div class="row">' +
         language() +
         b("audio", t("Zvuk|Sound") + (s.sound ? " ✓" : " ×")) +
         b(
-          "low",
-          s.low
-            ? "Grafika • Nízka|Graphics • Low"
-            : "Grafika • Vysoká|Graphics • High",
+          "graphics",
+          t("Grafika|Graphics") + " · " + t(qualityNames[s.quality]),
         ) +
         b(
           "reduced",
@@ -336,7 +397,7 @@ function render(page: string) {
           .join("") +
         "</div><p>" +
         t(
-          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>L • svetlá　H • klaksón　Esc • pauza<br>R • nová jazda　V • záznam skoku<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>L • lights　H • horn　Esc • pause<br>R • restart　V • jump replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
+          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>C • kamera　L • svetlá　H • klaksón　Esc • pauza<br>R • nová jazda　V • záznam<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>C • camera　L • lights　H • horn　Esc • pause<br>R • restart　V • replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
         ) +
         "</p><small>" +
         t(
@@ -351,8 +412,8 @@ function render(page: string) {
     const tr = game.run.track;
     ui.innerHTML =
       '<div id="damage"></div><button id="replayJump" hidden>▶ ' +
-      t("Skok • V|Replay • V") +
-      '</button><div id="burst"></div><div id="feat"></div>' +
+      t("Záznam • V|Replay • V") +
+      '</button><div id="burst"></div><div id="feat"></div><div id="combo"></div>' +
       (game.run.gear.includes(1)
         ? '<button id="boost" data-key="ShiftLeft" aria-label="Turbo">🚀 Shift</button>'
         : "") +
@@ -366,6 +427,7 @@ function render(page: string) {
       (game.run.trial ? "" : '<div id="challenge"></div>') +
       '</div><div class="raceTools">' +
       (tr.practice ? b("endTest", icon("garage")) : "") +
+      b("camera", s.cockpit ? "🚜" : "📷") +
       b("lights", "☀") +
       b("pause", icon("pause")) +
       '</div><div id="hint"></div><div class="meter"><div><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div id="health">♥ 100%</div><div class="bar"><i id="condition"></i></div></div><div class="points">' +
@@ -395,6 +457,7 @@ function render(page: string) {
     full: "Celá obrazovka|Fullscreen",
     pause: "Pauza|Pause",
     lang: "Jazyk|Language",
+    camera: "Prepnúť kameru|Switch camera",
     lights: "Svetlá|Lights",
     endTest: "Späť do garáže|Return to garage",
     prev: "Predchádzajúci traktor|Previous tractor",
@@ -817,7 +880,10 @@ function garagePage() {
     ["front", "Spredu|Front"],
     ["side", "Zboku|Side"],
     ["rear", "Zozadu|Rear"],
-    ["close", "Detail|Detail"],
+    ["close", "Motor|Engine"],
+    ["wheel", "Kolesá|Wheels"],
+    ["seat", "Kabína|Cab"],
+    ["tool", "Radlica|Blade"],
     ["out", "−"],
     ["in", "+"],
     ["spin", "↻"],
@@ -1132,7 +1198,9 @@ async function click(id: string) {
     try {
       if (!game) {
         panel("Jurko", "❄ " + t("Načítavam…|Loading…"));
-        game = (await import("./game")).create(
+        const module = await import("./game");
+        await module.assets.prepare(s.vehicle, s.quality);
+        game = module.create(
           finish,
           t,
           () => {
@@ -1142,7 +1210,8 @@ async function click(id: string) {
           },
           () => render("movie"),
         );
-      }
+      } else if (!game.assets.ready(s.vehicle, s.quality))
+        await game.assets.prepare(s.vehicle, s.quality);
       if (id !== "garage") {
         const intro =
           selected === 0 && !s.trial && (!s.seen || id === "replay");
@@ -1177,6 +1246,22 @@ async function click(id: string) {
     render(last);
     return;
   }
+  if (id === "camera" && screen === "drive") {
+    s.cockpit = !s.cockpit;
+    game.perspective(s.cockpit);
+    save();
+    const btn = ui.querySelector('[data-id="camera"]')!;
+    btn.textContent = s.cockpit ? "🚜" : "📷";
+    return;
+  }
+  if (id === "graphics") {
+    render("graphics");
+    return;
+  }
+  if (screen === "graphics" && id === "back") {
+    render("gear");
+    return;
+  }
   if (id === "back") {
     render(
       screen === "lang" ? last : screen === "garage" ? fromGarage : previous,
@@ -1192,14 +1277,28 @@ async function click(id: string) {
     }
     return;
   }
-  if (["audio", "low", "hat", "reduced"].includes(id)) {
-    let key = id as "sound" | "low" | "hat" | "reduced";
+  if (id.startsWith("quality-")) {
+    s.quality = id.slice(8) as Quality;
+    s.low =
+      preset(s.quality, matchMedia("(pointer:coarse)").matches).rank === 0;
+  } else if (id.startsWith("fx-")) {
+    const key = id.slice(3) as keyof typeof options;
+    s.visual[key] = s.visual[key] === false;
+  } else if (["audio", "hat", "reduced"].includes(id)) {
+    let key = (id === "audio" ? "sound" : id) as "sound" | "hat" | "reduced";
     s[key] = !s[key];
     audio(s.sound, s.music, s.effects);
   } else if (id === "lights") {
     game.lights();
     return;
   } else if (id === "resume") {
+    busy = true;
+    try {
+      if (!game.assets.ready(game.run.vehicle, s.quality))
+        await game.assets.prepare(game.run.vehicle, s.quality);
+    } finally {
+      busy = false;
+    }
     game.refresh(game.run.track.practice ? previewState() : s);
     render("drive");
     return;
@@ -1239,6 +1338,13 @@ async function click(id: string) {
     draft = undefined;
   } else if (id === "prev" || id === "forward") {
     view = (view + (id === "prev" ? fleet.length - 1 : 1)) % fleet.length;
+    busy = true;
+    try {
+      if (!game.assets.ready(view, s.quality))
+        await game.assets.prepare(view, s.quality);
+    } finally {
+      busy = false;
+    }
     draft = undefined;
     previewPart = "";
   } else if (id === "buy") {
@@ -1283,8 +1389,11 @@ async function click(id: string) {
   if (stock) stock.scrollTop = id.startsWith("tab") ? 0 : scroll;
   if (tab === 4 && stock && (id.startsWith("axle") || id === "factory"))
     stock.querySelector(".active")?.scrollIntoView({ block: "nearest" });
-  if (screen === "garage" && !s.reduced && /^(install|buy|[amu]\d)/.test(id))
+  if (screen === "garage" && !s.reduced && /^(install|buy|[amu]\d)/.test(id)) {
     el("preview").classList.add("fitted");
+    tone(145, 0.095, 0.18);
+    tone(296, 0.13, 0.11);
+  }
 }
 ui.oninput = (e) => {
   let input = e.target as HTMLInputElement;
@@ -1301,6 +1410,10 @@ ui.onclick = (e) => {
 };
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
+  if (screen === "drive" && e.code === "KeyC") {
+    click("camera");
+    return;
+  }
   if (screen === "movie" && ["Space", "Escape", "Enter"].includes(e.code)) {
     e.preventDefault();
     click("skip");
@@ -1311,7 +1424,8 @@ window.addEventListener("keydown", (e) => {
     else if (screen === "journal") click("play");
     else if (screen === "drive" && !game.run.outcome) click("pause");
     else if (screen === "pause") click("resume");
-    else if (["gear", "garage", "lang"].includes(screen)) click("back");
+    else if (["graphics", "gear", "garage", "lang"].includes(screen))
+      click("back");
     else if (["play", "trophy"].includes(screen)) click("home");
   } else if (
     e.code === "KeyR" &&

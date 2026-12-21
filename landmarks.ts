@@ -1,6 +1,7 @@
 import { blackout } from "./lighting.ts";
 import * as T from "three";
 import {
+  boy,
   group,
   box,
   ball,
@@ -301,6 +302,160 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
       let s = star(group(active, 12 * sin(i), 7 + cos(i) * 2, -i * 3), 0.65);
       actions.push((t) => (s.rotation.y = t + i));
     }
+  }
+  // All detail is anchored outside the approaches. No new colliders.
+  const verge = track.width(D) + 5.6;
+  if ([0, 6, 10, 15].includes(id)) {
+    const helper = boy(active);
+    helper.a.position.set(-verge, 0, 2);
+    helper.a.rotation.y = 2.14;
+    helper.cap.visible = id !== 6;
+    helper.a.scale.setScalar(1.18);
+    actions.push((t, r) => {
+      const close = abs(r.d - D) < 35;
+      helper.head.rotation.y = close ? 0.33 * sin(t * 2) : 0.04;
+      helper.arms[0].rotation.x = close ? 2.54 + 0.35 * sin(t * 6) : 0.42;
+      helper.express(t, Number(close));
+    });
+  }
+  if (id === 1 || id === 6 || id === 13) {
+    const cabin = create(fixed, -verge - 4, D - 61);
+    box(cabin, id === 1 ? 0xab3336 : 0x9a5837, 0, 2.7, 0, 8, 5.4, 8);
+    for (const dir of [-1, 1]) {
+      box(cabin, brown, dir * 2.15, 6.18, 0, 5.24, 0.47, 9.3).rotation.z =
+        -dir * 0.44;
+      box(cabin, white, dir * 2.15, 6.51, 0, 5.25, 0.42, 9.3).rotation.z =
+        -dir * 0.44;
+      for (let j = 0; j < 4; j++)
+        box(cabin, 0x493438, dir * (0.49 + j), 2.6, 4.03, 0.099, 5.1, 0.11);
+      box(cabin, blackout.glass, 4.02, 3.45, dir * 2.48, 0.14, 1.64, 1.76);
+      box(cabin, white, 4.1, 2.61, dir * 2.48, 0.37, 0.14, 1.89);
+    }
+    const doors = [-1, 1].map((s) => {
+      const a = create(root, -verge - 4 + s, D - 56.84);
+      anchors.push([a, D - 56.84]);
+      box(a, 0x824531, 0, 0, 0, 2, 3.55, 0.14);
+      box(a, white, 0, 0, 0.1, 0.16, 3.96, 0.14).rotation.z = s * 0.48;
+      return a;
+    });
+    actions.push((_, r) =>
+      doors.forEach((a, i) => {
+        const x =
+          -verge -
+          4 +
+          (i ? 1 : -1) * (1 + Math.max(0, 1 - abs(r.d - D + 57) / 31) * 1.6);
+        const base = track.point(-verge - 4, D - 61);
+        a.position.set(
+          base.x + (x + verge + 4) * cos(base.a) - 4.16 * sin(base.a),
+          track.ground(-verge - 4, D - 61) + 1.8,
+          base.z + (x + verge + 4) * sin(base.a) + 4.16 * cos(base.a),
+        );
+        a.rotation.y = -base.a;
+      }),
+    );
+  }
+  if (id === 2 || id === 3 || id === 11 || id === 14) {
+    for (let i = 0; i < 9; i++) {
+      const ridge = create(
+        fixed,
+        (i % 2 ? -1 : 1) * (33 + (i % 4) * 5),
+        D - 86 + 19 * i,
+      );
+      const height = 25 + 10 * cos(i * 4);
+      peak(
+        ridge,
+        id === 11 ? 0x303a57 : 0x617da1,
+        0,
+        height * 0.31,
+        0,
+        14,
+        height,
+      );
+      peak(ridge, white, 0, height * 0.69, 0, 4.2, height * 0.27);
+    }
+  }
+  if (id === 4 || id === 12) {
+    for (let i = 0; i < 35; i++) {
+      const reeds = create(
+        fixed,
+        (i % 2 ? -1 : 1) * (verge + sin(i) * 2),
+        D - 67 + 4 * i,
+      );
+      for (let j = -2; j <= 2; j++) {
+        const stalk = group(reeds, j * 0.16, 0, cos(j));
+        stalk.rotation.z = 0.24 * sin(i + j);
+        cyl(stalk, 0xc79962, 0, 0.66, 0, 0.027, 1.31);
+        cyl(stalk, 0x72442c, 0, 1.26, 0, 0.066, 0.38);
+        ball(stalk, white, 0, 1.46, 0, 0.08);
+      }
+    }
+  }
+  if ([5, 7, 8, 10].includes(id)) {
+    const machine = group(active, verge + 3, 0, -6);
+    box(machine, 0x324255, 0, 1.26, 0, 3.9, 1.83, 6);
+    box(machine, id === 10 ? red : gold, 0, 2.41, 0, 4.3, 0.8, 6.2);
+    box(machine, dark, 0, 3.9, -1.35, 3.64, 2.2, 2.59);
+    box(machine, white, 0, 5.15, -1.35, 3.9, 0.38, 2.92);
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        cyl(
+          machine,
+          dark,
+          side * 1.98,
+          1.01,
+          2.2 - k * 1.49,
+          0.95,
+          0.94,
+        ).rotation.z = 1.57;
+        cyl(
+          machine,
+          gold,
+          side * 2.5,
+          1.01,
+          2.2 - k * 1.49,
+          0.61,
+          0.09,
+        ).rotation.z = 1.57;
+      }
+      ball(machine, -0xffbb64, side * 1.45, 2.31, 3.18, 0.21);
+    }
+    const boom = group(machine, 0, 2.7, 1.41);
+    box(boom, gold, 0, 2.42, 0, 0.98, 5.26, 0.69);
+    box(boom, gold, 0, 4.72, 1.89, 0.71, 0.72, 4.55);
+    box(boom, dark, 0, 4.12, 4, 2.53, 1.31, 1.41);
+    actions.push((t) => (boom.rotation.x = 0.44 + 0.21 * sin(t * 1.82)));
+  }
+  if (id === 9) {
+    for (const side of [-1, 1])
+      for (let i = 0; i < 28; i++) {
+        const fort = create(
+          fixed,
+          side * (verge + 0.35 * sin(i)),
+          D - 79 + 2.9 * i,
+        );
+        for (let j = 0; j < 3 + (i % 2); j++)
+          box(
+            fort,
+            j % 2 ? 0xa9d9f9 : 0xe9f9ff,
+            0,
+            0.62 + j * 1.14,
+            0,
+            2,
+            1.11,
+            2.84,
+          );
+        if (i % 6 === 0) {
+          cyl(fort, 0x463a68, 0, 5.9, 0, 0.085, 4);
+          box(fort, 0x6bb638, 0, 7.36, -0.84, 0.113, 1.12, 1.78);
+        }
+      }
+    const rolling = group(active, verge, 0, 0);
+    ball(rolling, white, 0, 0, 0, 1.42);
+    ball(rolling, 0xb6d5f7, 0, 1.22, 0, 0.5);
+    actions.push((t) => {
+      rolling.position.set(verge - 2, 1.45, 10 * sin(t * 0.71));
+      rolling.rotation.x = rolling.position.z / 1.42;
+    });
   }
   // The landmark is visible from both approach lanes, before the split.
   if (id === 3) {

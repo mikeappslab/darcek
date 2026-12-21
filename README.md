@@ -15,7 +15,8 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 | Steer | A and D or ← and → | Left pair of arrows |
 | Brake without reversing | Space | Release red ▼ at a stop |
 | Fire equipped rockets | Shift | Rocket button |
-| Watch a long jump again | V when offered | Replay button |
+| Chase or cockpit | C | Camera button |
+| Replay a long jump or heavy zombie impact | V when offered | Replay button |
 | Lights | L | Sun button |
 | Pause | Esc | Pause button |
 | Restart | R | Pause then Restart |
@@ -32,6 +33,10 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 
 Sparks from the broken Christmas Star have woken up some of the snowmen. Watch for glowing green eyes and purple hats. Sleepy zombies shuffle across the road and cheeky ones try to dodge the tractor. Drive around them or smash through to break the spell. Each one is worth 100 points and 5 coins, doubled for giants. The coins are banked at the finish. In Snow Zombie Valley, break five spells for the stage objective and ten for the cash challenge. Ordinary snowmen bounce back. Both types count as contacts for the final clean-driving challenge.
 
+The 16 adventure roads have 330 snow zombies altogether. Look for patrols, parades, ambushes and giant escorts. Snow Zombie Valley has six groups, including four big waves. Each swarm leaves space to drive past. The original time-trial routes keep their old snowmen.
+
+Smash another zombie within 2.5 seconds to keep a combo going. The 3rd, 5th, 8th and 10th hits pay an extra 5, 10, 15 and 20 coins respectively, up to 50 extra coins per race. A group of twelve ordinary snow zombies can earn 110 coins including the combo bonus. Press V when offered to watch the impact in slow motion. Playback pauses the race and never pays again.
+
 Snow splashes onto the tractor for a few seconds. Speed, bumps and rockets shake it off. Snowmen never damage the tractor. Hard collisions with solid objects can dent the bodywork. Pick up a repair to straighten it out and recover up to 25% condition.
 
 ### Garage and rewards
@@ -45,13 +50,15 @@ Choose among six tractors, eight permanent upgrades, cosmetic parts and six remo
 
 Each stage offers a separate cash challenge worth 30, 45, 60 or 75 coins depending on the chapter. The map shows the task and the dashboard tracks it. Complete the stage to bank the bonus once per attempt. Repairs never erase damage history.
 
-Coins, presents, stars and a star fragment increase the payout when you finish. Repairs restore condition. Fuel shortens the rocket cooldown or gives coins if no rockets are equipped. A finish earns one rating star, with an extra star for the stage objective and another for reaching the score target. Replays pay again. Find all 16 bells for Starlight paint. Completing the adventure unlocks time trials with separate best times and no coin rewards.
+Coins, presents, stars and a star fragment increase the payout when you finish. Repairs restore condition. Fuel shortens the rocket cooldown or gives coins if no rockets are equipped. A finish earns one rating star, with an extra star for the stage objective and another for reaching the score target. Finishing a stage again earns another payout. Find all 16 bells for Starlight paint. Completing the adventure unlocks time trials with separate best times and no coin rewards.
 
-Slovak is the default. Use SK / EN on the title screen or in paused settings. The low graphics option reduces shadows, resolution and snowfall. It is the default for touch devices. Settings include reduced motion, music volume and effects volume.
+Slovak is the default. Use SK / EN on the title screen or in paused settings. Open **Settings → Graphics** to select Automatic, Low, Medium, High or Ultra. New saves use Automatic. It starts at Medium on laptops and Low on touch devices, adapts resolution from frame times and can drop expensive effects under sustained load. Manual profiles stay fixed. Bloom, shadows, focus, light shafts, ambient occlusion and replay controls are subject to the selected profile and reduced motion. Cinematic focus is limited to previews, films and replays.
+
+Snow and mud marks stay on each route until a restart. A plough leaves a cleared path with raised edges. Choose Wheels, Engine, Cab, Blade or Rear for a closer look in the garage. Use **C** during driving to switch cameras. High and Ultra include extra vehicle trim and a live rear view in wide cockpit layouts. Settings include reduced motion, music volume and effects volume.
 
 ## Saves
 
-The game uses browser local storage under `jurko-rally`. Version 6 saves per-tractor wheel choices and shared tyre purchases. It clears the old mission lock and keeps learning progress. Completed missions stay paid. Solved activities in unfinished version 5 missions receive the new answer credit. Version 3 boards and time trials are archived under `previousRoutes` while the 16-stage progress, bells and wallet carry forward. Earlier rally results appear under Previous tracks. The old eight-stage progress count doubles to preserve the same share of unlocked stages. A copy of the previous boards, time trials and bell list is retained in the save. Coins, garage, equipment, cosmetics, unlocked stages and preferences carry over. The original `jurko1` save is still read if no rally save exists. Rebuilt stage scores and times are separated by difficulty. Coins, purchases, story fragments, achievements and bells are shared. Races in progress are never saved. Story missions resume at the current activity. Saves are local to the browser profile and origin. Standalone file storage varies by browser and file path.
+The game uses browser local storage under `jurko-rally`. Version 7 preserves version 6 wheel choices, purchases and progress, carries over an explicit Low or High setting, and stores the quality profile, individual effect choices and camera preference. It clears the old mission lock and keeps learning progress. Completed missions stay paid. Solved activities in unfinished version 5 missions receive the new answer credit. Version 3 boards and time trials are archived under `previousRoutes` while the 16-stage progress, bells and wallet carry forward. Earlier rally results appear under Previous tracks. The old eight-stage progress count doubles to preserve the same share of unlocked stages. A copy of the previous boards, time trials and bell list is retained in the save. Coins, garage, equipment, cosmetics, unlocked stages and preferences carry over. The original `jurko1` save is still read if no rally save exists. Rebuilt stage scores and times are separated by difficulty. Coins, purchases, story fragments, achievements and bells are shared. Races in progress are never saved. Story missions resume at the current activity. Saves are local to the browser profile and origin. Standalone file storage varies by browser and file path.
 
 ## Hosting on GitHub Pages
 
@@ -71,25 +78,54 @@ The journal shows completed missions, vocabulary, badges and independent answers
 
 Use Node 24.2+ or 25. Run `npm ci`, then `npm run dev`. Edit vehicle stats, parts, stage themes and the bilingual dedication in `content.ts`. Stage lengths, objectives and clues are in `journey.ts`. Each stage has its own bends, gradient controls, bypass, surface patches and jump stations in `routes.ts`. The two road paths, checkpoints, simulation, scoring and cash challenge checks live in `rally.ts`. Run `npm run build` for the type-checked site and `npm run offline` to regenerate the single-file game after changes.
 
+The [graphics asset manifest](assets/MANIFEST.md) documents the Blender exports and timber texture. Static geometry uses instancing. Each road owns a tiled snow mask in station coordinates. The renderer interpolates the last two 60 Hz simulation poses for the tractor, driver and cameras. Animated snowmen share instanced geometry and the simulation supplies their movement paths. Track contact and scoring stay in the fixed-step simulation.
+
 The shared axle rules are in `runningGear.ts`, the track assemblies in `tread.ts`, the workshop environment in `garage.ts` and the snow effects in `powder.ts`. Mission content and progression live in `learning.ts`, interactions in `school.ts` and miniature scenes in `workshop.ts`.
 
+- `npm run pacing` runs the Snow Zombie Valley capture in development Chromium. Set `URL=http://127.0.0.1:5174/` if Vite chose port 5174. Use `SHOTS` to change the default output folder `/tmp/jurko-swarms`. It records the simulated 120 Hz approach, a drive through the wave and a 12-hit combo with a full replay. JSON rows hold world X and Z, CPU submission time in ms, draw calls, zombie count, zombie coins and the measured browser frame interval in ms. The simulated refresh rate is independent of observed performance.
+- `npm run visuals` uses Chromium and the Vite development server to capture settings, a vehicle, chase view, cockpit and a fixed stage sample. Set `ALL=1` for six vehicles, mixed wheel sizes, seven wheel types and all 16 stages. Set `QUALITY=high` or another preset and `SHOTS` for the output directory. Set `URL="file://$PWD/Jurko.html"` to test the gift with networking disabled. Stage instrumentation only runs on the development build.
+- `npm run geometry` checks the wheel and track envelopes, guard clearance at full travel, steering, damage, cockpit motion limits and hand placement. The guards use the fitted geometry, including instanced treads. Only the driver’s head adds damped motion within the cab. Reduced motion fixes the eye to the seat.
+- `SHOTS=/tmp/after npm run cockpits` captures all six tractors at fixed poses using a temporary local Vite server. Run against a baseline source tree with `ROOT=/path/to/baseline SHOTS=/tmp/before npm run cockpits`. Use `node scripts/cockpit-gallery.mjs /tmp/before /tmp/after comparison.html` to package the side-by-side and slider views.
+- `npm run camera` verifies version 6 migration, switches cameras during driving, jumping and recovery, then checks impacts, replay state and melting. `npm test` includes the graphics and simulation parity checks in `rendering.test.mjs`.
 - `npm run garage` checks the wheel builder, purchases, old saves, practice and melting snow in development Chromium. `SKIP_LESSONS=1 npm run campaign` checks the race-only path.
 - `npm run school` tests all eight missions in Chromium, including help, save recovery and replay rewards. Use the same URL setting as the browser tests.
 - `npm test` checks 2,646 axle combinations and 48 custom drives, generated answers, adaptive difficulty, mission payouts, off-centre landings, 720 jump scenarios, manual route changes and 16 complete drives at 60 physics steps per second and checks controls, upgrades, collisions, course limits and scores. It also earns all 16 cash bonuses, tests payout and repair rules, and measures braking and hill restarts.
 - `npm run terrain` checks both routes with scenery collisions and compares the visible surface with tyre contact heights at each fork and merge. With Vite running, `npm run ride` records side and chase frames plus junction views under the system temporary directory.
 - `npm run matrix` drives all 288 stage, difficulty and tractor combinations twice, once on each route. Only the three long-gap shortcuts equip the booster. The test driver aims for moderate speeds. Its timings are estimates, not measured player sessions.
 - Install browser test binaries with `npx playwright install chromium`. With Vite at http://127.0.0.1:5173, run `npm run browser` and `npm run browser -- chromium --touch` for controls, garage, save migration and restarts. Set URL to test a built or standalone copy.
-- `npm run campaign` injects a test driver into the development browser only. It simulates all 16 stages with scenery collisions and solves all eight missions, checks recovery and a manual restart, and verifies the finale and records.
+- `npm run campaign` injects a test driver into the development browser only. Use `FAST_RESULTS=1` to shorten the post-finish wait in automation. It simulates all 16 stages with scenery collisions and solves all eight missions, checks recovery and a manual restart, and verifies the finale and records.
 - `npm run cinema` and `npm run tour` use the development server and sample the cinematic timeline and stage events. They capture frames under /tmp. The tour also verifies legacy record migration and separate time-trial results.
 - `npm run mountain` checks the garage spin, accessories and reduced motion, then captures Slovak menus and mountain views under /tmp.
 
 
 ## Sound bank
 
-The 40 ElevenLabs effects in `audio/` ship with both builds. The player never needs a key or a network connection for the standalone game. Engine loops crossfade with RPM, throttle, gear, load and slip. The seven road beds fade out in flight. Christmas music remains synthesized.
+The 40 ElevenLabs effects in `audio/` ship with both builds. The player never needs a key or a network connection for the standalone game. Engine loops crossfade with RPM, throttle, gear, load and slip. The seven road beds fade out in flight. Christmas music remains synthesized. Nine local PCM layers add the starter, rollers, hydraulic pump, powder, branch rustle, stone, thud, bounce and playful call. See [the audio manifest](assets/MANIFEST.md#driving-audio).
 
-The optional local tool reads `scripts/sounds.csv` and uses `ELEVENLABS_API_KEY` from the process environment or the sibling Spanish project's private local configuration. Only generation uses account credits. Keep secrets outside this project. The tool skips existing files, retries transient failures and replaces a clip only after receiving audio.
+The optional local tool reads `scripts/sounds.csv` and uses `ELEVENLABS_API_KEY` from the process environment. Each invocation allows at most eight requests including retries, with a maximum of four seconds per clip. Only generation uses account credits. Keep secrets outside this project. The tool skips existing files, retries transient failures and replaces a clip only after receiving audio.
 
 - `python3 scripts/sounds.py --dry-run --overwrite` previews the complete list without making requests.
 - `python3 scripts/sounds.py --only 0-idle snow` generates missing selections. Add `--overwrite` to replace an existing sound or `--limit 1` for one clip.
 - `npm run audio` decodes every clip in Chromium and checks duration, signal level and clipping. The browser smoke tests also check game audio initialization.
+
+## Winter driving revision
+
+Little Rusty, Big Green and Turbo have exposed wheels. Snow Beast keeps caps only on belts. Mountain King and Arctic Titan use shorter guards, including split crowns on twin wheels. Tail lights and snow deposits stay with the chassis or the current guards.
+
+In the cab, an approaching pickup shrinks at the bonnet or plough. A sound and HUD highlight confirm collection. The 60 Hz simulation awards each item. Switch cameras with **C** and toggle lights with **L** or their on-screen buttons. In the five night stages the lamps start on. Higher presets use twin beams.
+
+Watch the trees in Whispering Forest, Alpine Express, Canyon of Ice, Blizzard Pass and Northern Lights. Green eyes appear before the snow zombies run out. The two-sided encounters leave the centre open.
+
+For comparison captures, run the following against two source snapshots that each have access to their dependencies. Use absolute paths for both snapshots. The same capture scripts run from the updated checkout.
+
+```sh
+ROOT=/absolute/path/to/earlier WINTER=1 SHOTS=/tmp/j-win-before npm run cockpits
+ROOT=/absolute/path/to/earlier SHOTS=/tmp/j-win-before npm run mix
+WINTER=1 SHOTS=/tmp/j-win-after npm run cockpits
+SHOTS=/tmp/j-win-after npm run mix
+node scripts/winter-gallery.mjs /tmp/j-win-before /tmp/j-win-after Jurko-winter.html
+```
+
+## Interactive terrain
+
+Preview either plough in the garage test drive. The first stretch of gravel is covered in snow. Compare a fresh pass, a repeat pass and a pass offset to one side. [Terrain and cargo research](TERRAIN.md) covers the road materials, storm visibility, visual limits, gallery workflow and proposed future trailer missions.

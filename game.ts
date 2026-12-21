@@ -1,17 +1,36 @@
+import { snowfall, visibility } from "./weather.ts";
+import { RenderPose, Ring, stepSeconds } from "./motion.ts";
+import { EnvironmentSystem } from "./environment";
+import { RenderPipeline } from "./graphics.ts";
+import { CameraController } from "./camera";
+import type { Preferences } from "./profiles";
+import { assets } from "./assets";
+export { assets };
 import { garage } from "./garage";
 import { powder } from "./powder";
 import { director } from "./film";
 import { challenges, cashPrize, events } from "./journey";
-type Options = Equipment & {
-  low: boolean;
-  mode: number;
-  trial: boolean;
-  reduced: boolean;
-};
+type Options = Equipment &
+  Preferences & {
+    low: boolean;
+    mode: number;
+    trial: boolean;
+    reduced: boolean;
+  };
 import * as T from "three";
 import { landscape } from "./world";
 import { machine, type Equipment } from "./vehicle";
-import { motor, effect, tone, theme, touchdown } from "./sound";
+import {
+  starter,
+  contact as contactSound,
+  forestCue,
+  pickupCue,
+  motor,
+  effect,
+  tone,
+  theme,
+  touchdown,
+} from "./sound";
 import { Track, Run } from "./rally";
 import {
   surfaces,
@@ -26,7 +45,7 @@ const palette = [
   [0x2172c5, 0xffefe0, 0xffddaa, 2.25, 1.66],
   [0x765fae, 0xffbd9a, 0xffab5b, 2.09, 1.36],
   [0x145884, 0xace0fb, 0xffe6c6, 1.46, 1.64],
-  [0x06123f, 0x5666a4, 0xaac7ff, 0.84, 0.97],
+  [0x010419, 0x182446, 0x7198e8, 0.093, 0.108],
   [0x375d84, 0xc3e0ee, 0xc2dcff, 0.94, 1.66],
 ];
 export type Game = ReturnType<typeof create>;
@@ -40,6 +59,8 @@ export function create(
     scene = new T.Scene(),
     camera = new T.PerspectiveCamera(61, 1, 0.1, 410),
     rig = machine(scene);
+  const pipeline = new RenderPipeline(renderer),
+    viewpoint = new CameraController(camera, rig, scene);
   const film = director(scene, rig, camera);
   const powderFX = powder(scene, rig);
   let bay: ReturnType<typeof garage> | undefined;
@@ -70,46 +91,13 @@ export function create(
   sun.shadow.normalBias = 0.044;
   sun.shadow.bias = -0.0003;
   renderer.shadowMap.type = T.PCFShadowMap;
-  const uniforms = {
-    high: { value: new T.Color() },
-    low: { value: new T.Color() },
-    night: { value: 0 },
-  };
-  let dome = new T.Mesh(
-    new T.SphereGeometry(325, 32, 18),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms,
-      vertexShader:
-        "varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `varying vec3 v;uniform vec3 high,low;uniform float night;
- void main(){vec3 n=normalize(v);float glow=distance(n,normalize(vec3(.48,.38,-1.)));
- vec3 c=mix(low,high,smoothstep(.02,.66,n.y));
- float stars=step(.994,fract(sin(dot(floor(n.xy*260.),vec2(613.,54.)))*4321.));
- c+=vec3(1.,.75,.41)*(.21*exp(-glow*6.)+1.-smoothstep(.056,.061,glow))+stars*night*.7;
- float veil=smoothstep(.04,.44,n.y)*night;float fold=sin(n.x*8.+sin(n.z*5.)*1.6)*.13+.39;
- c+=vec3(.02,.44,.24)*veil*exp(-abs(n.y-fold)*9.)*(.75+.22*sin(n.x*188.));
- gl_FragColor=vec4(c,1.);
- #include <colorspace_fragment>
- }`,
-    }),
-  );
-  dome.renderOrder = -5;
+  const skySystem = new EnvironmentSystem(),
+    { dome, uniforms } = skySystem;
+  // Draw the sky after opaque geometry to skip covered sky fragments.
+  dome.renderOrder = 20;
   scene.add(dome);
-  let snowGeo = new T.BufferGeometry(),
-    dots = new Float32Array(8100);
-  for (let i = 0; i < dots.length; i++) dots[i] = Math.random() * 65 - 32.5;
-  snowGeo.setAttribute("position", new T.BufferAttribute(dots, 3));
-  let snow = new T.Points(
-    snowGeo,
-    new T.PointsMaterial({
-      color: 0xffffff,
-      size: 0.083,
-      transparent: true,
-      opacity: 0.83,
-    }),
-  );
+  const snowfallFX = snowfall(),
+    snow = snowfallFX.points;
   scene.add(snow);
   let dust = new T.InstancedMesh(
       new T.IcosahedronGeometry(0.095, 0),
@@ -123,27 +111,37 @@ export function create(
     life: 0,
     smoke: false,
   }));
-  let lines = new T.InstancedMesh(
-    new T.BoxGeometry(0.59, 0.012, 0.88),
+  const particleColor = new T.Color();
+  let cursor = 0;
+  dust.frustumCulled = false;
+  scene.add(dust);
+  const contact = new T.Mesh(
+    new T.CircleGeometry(1, 28),
     new T.MeshBasicMaterial({
-      color: 0x6984a6,
+      color: 0x182338,
       transparent: true,
-      opacity: 0.49,
+      opacity: 0.32,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
     }),
-    250,
   );
-  let trail = new V(),
-    cursor = 0,
-    tire = 0;
-  dust.frustumCulled = lines.frustumCulled = false;
-  scene.add(dust, lines);
-  function spray(origin: T.Vector3, celebrate = false, smoke = false) {
+  contact.rotation.x = -Math.PI * 0.5;
+  contact.scale.set(1.63, 2.38, 1);
+  scene.add(contact);
+  contact.visible = false;
+  function spray(
+    origin: T.Vector3,
+    celebrate = false,
+    smoke = false,
+    sparkle = false,
+  ) {
     let i = cursor++ % parts.length,
       p = parts[i];
     p.p.copy(origin);
     p.smoke = smoke;
-    p.life = smoke ? 0.68 : celebrate ? 1.64 : 0.48;
-    let size = celebrate ? 17 : 5;
+    p.life = sparkle ? 0.68 : smoke ? 0.68 : celebrate ? 1.64 : 0.48;
+    let size = sparkle ? 9 : celebrate ? 17 : 5;
     p.v.set(
       (Math.random() - 0.5) * size,
       Math.random() * size,
@@ -152,16 +150,22 @@ export function create(
     if (smoke) p.v.set(0.35, 2.2 + run.load * 1.35, 0.12);
     dust.setColorAt(
       i,
-      new T.Color(
-        smoke
-          ? run.load > 0.38
-            ? 0x465063
-            : 0xd5e5f1
-          : celebrate
-            ? [0xff3345, 0xffcc00, 0x69ffdf, 0xef79ff][i % 4]
-            : run.road === 4
-              ? 0x825035
-              : 0xffffff,
+      particleColor.setHex(
+        sparkle
+          ? i % 2
+            ? 0xffc72b
+            : 0xfff0a3
+          : smoke
+            ? run.load > 0.38
+              ? 0x465063
+              : 0xd5e5f1
+            : celebrate
+              ? [0xff3345, 0xffcc00, 0x69ffdf, 0xef79ff][i % 4]
+              : run.road === 4
+                ? 0x825035
+                : run.road === 2
+                  ? 0xa38e79
+                  : 0xffffff,
       ),
     );
     dust.instanceColor!.needsUpdate = true;
@@ -175,28 +179,44 @@ export function create(
     ending = 0,
     notified = false,
     settings: Options;
-  type Pose = {
-    position: T.Vector3;
-    rotation: T.Euler;
-    eye: T.Vector3;
-    target: T.Vector3;
-    time: number;
-    wheels: { y: number; rotation: T.Euler }[];
-    pivot: number;
-    fov: number;
-    jets: boolean;
-
-    coating: number;
-  };
-  let approach: Pose[] = [],
-    postRoll = 0;
-  let poses: Pose[] = [],
+  let motionPose: RenderPose;
+  const newPose = () => ({
+    position: new V(),
+    rotation: new T.Euler(),
+    time: 0,
+    d: 0,
+    x: 0,
+    wheels: car.wheels.map(() => ({ y: 0, rotation: new T.Euler() })),
+    pivot: 0,
+    fov: 0,
+    jets: false,
+    coating: 0,
+    snow: powderFX.snapshot(),
+    steering: 0,
+    pitch: 0,
+    damage: 0,
+    braking: false,
+    plough: 0,
+  });
+  const approach = new Ring(48, newPose),
+    poses = new Ring(600, newPose);
+  let impactClip = false,
+    postRoll = 0,
     replay = -1,
     offer = 0,
     flash = 0;
   function toggleReplay() {
-    if (!offer || !poses.length || paused) return;
+    if (
+      !offer ||
+      !poses.length ||
+      paused ||
+      settings.reduced ||
+      settings.visual.replays === false ||
+      run.trial
+    )
+      return;
     replay = replay < 0 ? 0 : -1;
+    instant = true;
     clear();
     motor(-1);
   }
@@ -207,9 +227,18 @@ export function create(
   let boostRequested = false;
   let keys = new Set<string>(),
     pointers = new Map<number, string>();
-  let held = (...codes: string[]) =>
-    codes.some((c) => keys.has(c) || Array.from(pointers.values()).includes(c));
+  function held(...codes: string[]) {
+    for (const code of codes) if (keys.has(code)) return true;
+    for (const code of pointers.values()) if (codes.includes(code)) return true;
+    return false;
+  }
+  const glints = new Map<string, Animation>();
+  function resetGlints() {
+    for (const a of glints.values()) a.cancel();
+    glints.clear();
+  }
   function clear() {
+    resetGlints();
     boostRequested = false;
     keys.clear();
     pointers.clear();
@@ -217,17 +246,36 @@ export function create(
       .querySelectorAll(".held")
       .forEach((e) => e.classList.remove("held"));
   }
+  function quality(s: Preferences) {
+    pipeline.configure(s, scene, sun);
+    low = pipeline.profile.rank === 0;
+    powderFX.setBudget(pipeline.profile.particles);
+    level?.masks.forEach((m) => (m.detail.value = pipeline.profile.rank));
+  }
   function refresh(s: Options) {
     settings = s;
-    low = s.low;
+    if (s.reduced || s.visual.replays === false) {
+      offer = postRoll = 0;
+      replay = -1;
+      approach.clear();
+      poses.clear();
+    }
+    const surface = rig.finish.coat.value.clone();
+    quality(s);
+    if (sky === 3) scene.environmentIntensity = low ? 0 : 0.038;
     rig.configure(s);
+    rig.finish.coat.value.copy(surface);
     resize();
-    renderer.shadowMap.enabled = !low;
+    instant = true;
   }
   function pause(value: boolean) {
     paused = value;
+    if (!value) {
+      instant = true;
+      acc = 0;
+    }
     clear();
-    motor(-1);
+    if (value) motor(-1);
   }
   window.addEventListener("keydown", (e) => {
     if (!paused && movie === "end" && ["KeyW", "ArrowUp"].includes(e.code)) {
@@ -240,6 +288,7 @@ export function create(
       toggleReplay();
       return;
     }
+    if (e.code === "KeyC") return;
     if (replay >= 0) {
       replay = -1;
       instant = true;
@@ -288,8 +337,7 @@ export function create(
       if (garageCanvas?.isConnected) resizeBay?.();
       return;
     }
-    renderer.setPixelRatio(min(devicePixelRatio, low ? 1 : 1.55));
-    renderer.setSize(innerWidth, innerHeight);
+    pipeline.resize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   };
@@ -297,15 +345,16 @@ export function create(
   const { car, lamp, driver } = rig;
   function paintPreview(canvas: HTMLCanvasElement) {
     car.a.rotation.y = azimuth;
+    bay!.animate(rotatePreview ? performance.now() * 0.001 : 0);
     bay!.shadow.rotation.z = azimuth;
-    renderer.render(scene, camera);
+    pipeline.render(scene, camera, 8.6);
     const ctx = canvas.getContext("2d")!;
     // Transparent pixels must replace the last pose as well.
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(renderer.domElement, 0, 0);
   }
   function display(
-    s: Equipment & { reduced: boolean; low: boolean },
+    s: Equipment & Preferences & { reduced: boolean; low: boolean },
     canvas: HTMLCanvasElement,
   ) {
     if (!preview) {
@@ -315,6 +364,9 @@ export function create(
     }
     spinStart = performance.now();
     rotatePreview = !s.reduced && spin;
+    quality(s);
+    viewpoint.set(false);
+    contact.visible = false;
     bay ??= garage(scene);
     bay.room.visible = true;
     powderFX.reset();
@@ -325,7 +377,8 @@ export function create(
     rig.configure(s);
     car.a.position.set(0, 0, 0);
     car.a.rotation.set(0, 0.17, 0);
-    driver.head.rotation.y = 0;
+    driver.head.rotation.set(0, 0, 0);
+    driver.express(1);
 
     car.braking.visible = false;
     car.lights.visible = true;
@@ -333,18 +386,25 @@ export function create(
     driver.arms.forEach((a) => (a.rotation.x = 1.36));
     sun.position.set(-3, 6, -5);
     sun.target.position.set(0, 0, 0);
+    hemi.color.setHex(0xfffaff);
     sun.color.setHex(0xffecc4);
     sun.intensity = 2.85;
+    scene.environmentIntensity = pipeline.profile.rank ? 0.42 : 0;
     hemi.intensity = 1.94;
     scene.fog = null;
-    renderer.shadowMap.enabled = false;
+
     renderer.setPixelRatio(1);
-    const scale = s.low ? 1 : min(1.65, devicePixelRatio);
+    const scale = s.low ? 1 : min(2, Math.max(1.4, devicePixelRatio));
     let fov = 40;
     resizeBay = () => {
       const bounds = canvas.getBoundingClientRect();
-      canvas.width = Math.max(360, Math.round(bounds.width * scale));
-      canvas.height = Math.max(180, Math.round(bounds.height * scale));
+      const factor = min(
+        scale,
+        pipeline.profile.height / Math.max(1, bounds.height),
+        (pipeline.profile.height * 16) / 9 / Math.max(1, bounds.width),
+      );
+      canvas.width = Math.max(300, Math.round(bounds.width * factor));
+      canvas.height = Math.max(162, Math.round(bounds.height * factor));
       renderer.setSize(canvas.width, canvas.height, false);
       camera.aspect = canvas.width / canvas.height;
       fov =
@@ -386,12 +446,26 @@ export function create(
         rotatePreview = spin = false;
         azimuth =
           (
-            { front: 0.72, side: -0.85, rear: 3.86, close: -0.42 } as Record<
-              string,
-              number
-            >
+            {
+              front: 0.72,
+              side: -0.85,
+              rear: 3.86,
+              close: -0.22,
+              wheel: -0.93,
+              seat: 2.41,
+              tool: 0.64,
+            } as Record<string, number>
           )[cmd] ?? 0.17;
-        zoom = cmd === "close" ? 1.5 : 1;
+        zoom = ["wheel", "seat", "close", "tool"].includes(cmd) ? 1.43 : 1;
+        camera.lookAt(
+          0,
+          cmd === "seat"
+            ? 2.45
+            : cmd === "wheel" || cmd === "tool"
+              ? 0.92
+              : 1.62,
+          0,
+        );
       }
       repaint();
     }
@@ -410,7 +484,7 @@ export function create(
       }
     };
     if (level) level.root.visible = false;
-    dome.visible = dust.visible = lines.visible = snow.visible = false;
+    dome.visible = dust.visible = snow.visible = false;
     resizeBay();
   }
   let eye = new V(),
@@ -440,12 +514,18 @@ export function create(
     preview = false;
     renderer.domElement.hidden = false;
     settings = s;
-    low = s.low;
+    quality(s);
     rig.configure(s);
     let tr: Track;
-    if (!level || run.track.id !== id || run.track.practice !== practice) {
+    if (
+      !level ||
+      run.track.id !== id ||
+      run.track.practice !== practice ||
+      (!practice && run.trial !== s.trial)
+    ) {
       level?.dispose();
       tr = new Track(id, undefined, practice);
+      tr.layout(s.trial);
       level = landscape(tr);
       scene.add(level.root);
     } else tr = run.track.main;
@@ -459,8 +539,10 @@ export function create(
       s.setups?.[s.vehicle],
     );
     replay = -1;
-    poses = [];
-    approach = [];
+    motionPose = new RenderPose(run);
+    impactClip = false;
+    poses.clear();
+    approach.clear();
     postRoll = 0;
     offer = 0;
     flash = 0;
@@ -469,24 +551,38 @@ export function create(
     ending = 0;
     notified = false;
     for (let p of parts) p.life = 0;
-    trail.set(0, 0, 0);
-    tire = 0;
-    lines.count = 0;
-    dome.visible = dust.visible = lines.visible = snow.visible = true;
+    dust.count = parts.length;
+    cursor = 0;
+    viewpoint.set(false);
+    level.spray.reset();
+    for (const m of level.masks) {
+      m.reset(pipeline.profile.rank);
+    }
+    contact.visible = false;
+    dome.visible = dust.visible = snow.visible = true;
     resize();
-    renderer.shadowMap.enabled = !low;
+
     sky = tr.spec.sky;
     lamps = sky >= 2;
     const [high, horizon, c, intensity, ambient] = palette[sky];
     uniforms.high.value.setHex(high);
     uniforms.low.value.setHex(horizon);
     uniforms.night.value = sky === 3 ? 1 : 0;
+    scene.environmentIntensity = pipeline.profile.rank
+      ? sky === 3
+        ? 0.038
+        : 0.42
+      : 0;
+
     scene.fog = new T.Fog(horizon, 42, 188);
+    hemi.color.setHex(sky === 3 ? 0x9dbeff : 0xfffaff);
     sun.color.setHex(c);
     sun.intensity = intensity;
     hemi.intensity = ambient;
-    snowGeo.setDrawRange(0, (sky === 4 ? 2700 : 990) * (low ? 0.6 : 1));
+    snowfallFX.uniforms.drift.value.setScalar(0);
+    uniforms.whiteout.value = 0;
     pause(false);
+    if (!intro) starter(run.vehicle);
     draw(0);
   }
   function skip() {
@@ -504,6 +600,7 @@ export function create(
     } else {
       level.root.visible = true;
       theme("road");
+      if (filmTime < 34.5) starter(run.vehicle);
       lamps = true;
       draw(0);
       ready();
@@ -544,17 +641,17 @@ export function create(
                   )
         : filmTime < 6
           ? t(
-              "Štedrý večer. Prečo zhasli všetky svetlá?|Christmas Eve. Why did the lights go out?",
+              "Štedrý večer. Nad dedinkou žiari Vianočná hviezda.|Christmas Eve. The Christmas Star shines over the village.",
             )
-          : filmTime < 15
+          : filmTime < 12
             ? t(
-                "Hviezda sa rozbila! Čo sa to hýbe pri okne?|The star shattered! What’s moving by the window?",
+                "Hviezda sa rozbila a svetlá zhasli!|The star shattered and the lights went out!",
               )
-            : filmTime < 25
+            : filmTime < 24
               ? t(
                   "Jurko, iskry prebudili snežných zombíkov! Ukradli darčeky. Sleduj zlatú stopu!|Jurko, the sparks woke the snow zombies! They took the gifts. Follow the golden trail!",
                 )
-              : filmTime < 34
+              : filmTime < 32
                 ? t(
                     "Nájdem úlomky a zlomím čaro!|I’ll find the pieces and break the spell!",
                   )
@@ -563,17 +660,24 @@ export function create(
       skip();
       return;
     }
-    level.root.visible = !final && filmTime >= 25;
+    level.root.visible = !final && filmTime >= 24;
+    uniforms.whiteout.value = 0;
     snow.visible = !film.frame(filmTime, final, run, settings.reduced);
+    uniforms.clock.value = settings.reduced ? 0 : filmTime;
+    uniforms.aurora.value = final ? 0.98 : 0.23;
     dome.position.copy(camera.position);
-    snow.position.copy(camera.position);
-    for (let i = 1; i < dots.length; i += 3) {
-      dots[i] -= dt * 3.35;
-      if (dots[i] < -32) dots[i] += 64;
-    }
-
-    snowGeo.attributes.position.needsUpdate = true;
-    renderer.render(scene, camera);
+    snowfallFX.update(
+      dt,
+      filmTime,
+      0.31,
+      0,
+      0,
+      0,
+      pipeline.profile.rank,
+      settings.reduced,
+      true,
+    );
+    pipeline.render(scene, camera, filmTime < 15 ? 10 : 6);
   }
   function advance(dt: number) {
     if (run.outcome) {
@@ -584,9 +688,10 @@ export function create(
         filmTime = 0;
         car.flames.visible = false;
         dust.visible = false;
-        lamp.visible = false;
+        rig.second.visible = lamp.visible = false;
         level.root.visible = false;
-        lines.visible = false;
+        viewpoint.set(false);
+        contact.visible = false;
         clear();
         finale();
         return;
@@ -602,14 +707,12 @@ export function create(
       return;
     }
     const gear = run.driveGear,
-      stars = run.stars,
-      gifts = run.gifts;
-    let hits = run.hits,
-      before = run.coins + run.gifts + run.stars + Number(run.bell);
+      hits = run.hits;
     const boosting = run.boost,
       air = run.air,
       recover = run.recover;
     let event = run.eventTime;
+    motionPose.capture();
     run.step(
       {
         gas: +held("KeyW", "ArrowUp") - +held("KeyS", "ArrowDown"),
@@ -620,17 +723,46 @@ export function create(
       dt,
     );
     boostRequested = false;
+    const terrain = level.masks[Number(run.track.fast)];
+    terrain.step(run);
+    level.spray.step(run, terrain, settings.reduced);
     if (gear !== run.driveGear) effect("shift", 0.25);
     if (!boosting && run.boost) effect("ignition");
     if (boosting && !run.boost) effect("cutoff");
+    if (run.combo.celebrated === run.time && run.impacts.length) {
+      const base = 480 + run.combo.hits * 52;
+      tone(base, 0.18, 0.12);
+      setTimeout(() => tone(base * 1.25, 0.25, 0.12), 85);
+      if (!settings.reduced && !settings.cockpit) {
+        const point = trunk.set(
+          car.a.position.x,
+          run.y + 2.6,
+          car.a.position.z,
+        );
+        for (let i = 0; i < 12; i++) spray(point, true, false, true);
+      }
+    }
+    for (const cue of run.warnings) forestCue(cue.side, cue.step);
+    for (const hit of run.contacts) contactSound(hit);
     for (const hit of run.impacts) {
+      if (
+        hit.o.kind &&
+        hit.o.kind !== "friend" &&
+        (hit.speed > 10 ||
+          (hit.o.member && run.combo.hits >= 2) ||
+          (impactClip && postRoll > 0)) &&
+        !run.trial &&
+        !settings.reduced &&
+        settings.visual.replays !== false
+      ) {
+        if (!impactClip || !postRoll) poses.take(approach);
+        impactClip = true;
+        offer = 0;
+        postRoll = hit.o.member && hit.speed < 3 ? 2.5 : 1.36;
+      }
       if (hit.o.kind || hit.o.type === "wall")
         powderFX.emit(run, hit, low, settings.reduced);
       else {
-        effect(
-          hit.o.type === "barrel" ? "crash" : "wood",
-          hit.o.type === "hay" ? 0.24 : 0.49,
-        );
         const point = run.track.point(hit.x, hit.o.d);
         for (let j = 0; j < 12; j++)
           spray(new V(point.x, run.y + 0.79, point.z));
@@ -638,18 +770,17 @@ export function create(
     }
     if (recover && !run.recover) {
       instant = true;
-      lines.count = tire = 0;
-      trail.set(0, 0, 0);
+      viewpoint.set(false);
     }
     if (!air && run.air) {
       effect("takeoff", 0.42);
-      poses = approach;
-      approach = [];
+      poses.take(approach);
+      impactClip = false;
       postRoll = 0;
       offer = 0;
     }
     if (run.recover) {
-      approach = [];
+      approach.clear();
       postRoll = offer = 0;
     }
     if (air && !run.air && !run.recover && !run.outcome) {
@@ -660,12 +791,16 @@ export function create(
           pt.y = run.y + 0.1;
           for (let i = 0; i < Math.min(10, run.impact); i++) spray(pt);
         }
-        if (run.landing >= replayDistance && !run.trial) postRoll = 0.42;
+        if (
+          run.landing >= replayDistance &&
+          !run.trial &&
+          settings.visual.replays !== false
+        )
+          postRoll = 0.42;
       }
     }
     offer = Math.max(0, offer - dt);
     if (run.hits !== hits) {
-      effect("crash", 0.85);
       document
         .getElementById("damage")
         ?.animate([{ opacity: 1 }, { opacity: 0 }], 400);
@@ -675,20 +810,43 @@ export function create(
       setTimeout(() => tone(658, 0.5), 290);
       if (run.track.id === 11) setTimeout(() => tone(880, 0.36), 580);
     }
-    if (run.coins + run.gifts + run.stars + Number(run.bell) > before) {
-      document.getElementById("loot")?.animate(
-        [
-          { transform: "scale(1.13)", color: "#ffdc4a" },
-          { transform: "scale(1)", color: "#fff" },
-        ],
-        300,
-      );
-      for (let i = 0; i < 9; i++)
-        spray(car.a.position.clone().add(new V(0, 1.55, 0)), true);
-      effect(
-        stars !== run.stars ? "star" : gifts !== run.gifts ? "gift" : "coin",
-        0.32,
-      );
+    if (run.recover) resetGlints();
+    for (const { item, lane, point } of run.collected) {
+      const target =
+        item.type === 4
+          ? "health"
+          : item.type === 5 && run.gear.includes(1)
+            ? "boost"
+            : item.type === 6
+              ? "challenge"
+              : "loot";
+      const hud =
+        document.getElementById(target) ?? document.getElementById("loot");
+      if (hud) {
+        glints.get(target)?.cancel();
+        const bright = {
+          color: "#fff9cc",
+          filter: "drop-shadow(0 0 6px #ffbc29)",
+        };
+        glints.set(
+          target,
+          hud.animate(
+            settings.reduced
+              ? [bright, bright]
+              : [
+                  bright,
+                  { ...bright, transform: "scale(1.09)" },
+                  { filter: "none" },
+                ],
+            settings.reduced ? 180 : 330,
+          ),
+        );
+      }
+      if (!settings.cockpit && !settings.reduced) {
+        trunk.set(point.x, lane.ground(item.x, item.d) + 1.2, point.z);
+        for (let i = 0; i < 9; i++) spray(trunk, true);
+      }
+      pickupCue(item.type);
     }
     if (run.outcome) {
       motor(-1);
@@ -699,26 +857,38 @@ export function create(
       );
     }
   }
-  function draw(dt: number) {
-    let r = run,
+  const nightFog = new T.Color(0x485a76),
+    dayFog = new T.Color(0xc9deec);
+  const trunk = new V(),
+    offsetSun = new V(-48, 68, 31);
+  function draw(dt: number, alpha = 1) {
+    if (instant) motionPose.capture();
+    let r = motionPose.sample(alpha),
       tr = r.track,
       v = r.speed,
       win = r.outcome === "win",
       h = r.yaw;
     const pt = tr.point(r.x, r.d),
       worldYaw = h + pt.a;
-    level.update(r, r.time + ending);
+    const cockpit = settings.cockpit && !r.outcome && !movie;
+    level.update(
+      r,
+      r.time + ending,
+      pipeline.profile.trees,
+      settings.reduced,
+      false,
+      r.d,
+      r.x,
+      cockpit,
+    );
     const body = car.a;
     const motion = settings.reduced || r.air ? 0 : 1;
-    const vibration =
-      motion *
-      (0.006 + r.load * 0.014) *
-      sin(performance.now() * 0.001 * (55 + r.rpm * 0.013));
+    const vibration = motion * (0.006 + r.load * 0.014) * sin(r.time * 56);
     body.position.set(
       pt.x,
       r.y -
         r.land +
-        vibration +
+        vibration * 0.4 +
         motion * (r.road === 2 ? 0.04 : 0.012) * sin(r.d * 3) * min(1, v / 8),
       pt.z,
     );
@@ -739,7 +909,10 @@ export function create(
       q.rotation.x = -r.wheels[i].spin;
       q.position.y = r.running.radii[i % 2] + r.wheels[i].compression;
     });
-    driver.head.rotation.y = win ? 0.53 * sin(ending * 5) : -r.turn * 0.43;
+    driver.head.rotation.y = win
+      ? 0.53 * sin(ending * 5)
+      : -r.turn * 0.43 +
+        (!r.time && motion ? 0.21 * sin(performance.now() * 0.0015) : 0);
     driver.head.rotation.x = motion * (r.transfer * 0.17 + r.land * 0.37);
     driver.arms.forEach(
       (o, i) =>
@@ -747,13 +920,52 @@ export function create(
           ? 2.54 + 0.45 * sin(ending * 11 + i)
           : 1.36 + 0.19 * r.turn * (i ? 1 : -1)),
     );
-    car.lights.visible = lamp.visible = lamps;
+    const beamYaw =
+      worldYaw +
+      rig.headlights(
+        lamps,
+        pipeline.profile.rank,
+        sky === 3,
+        r.turn,
+        tr.bend(r.d + 9),
+        tr.grade(r.d + 11) - Math.tan(r.pitch),
+        r.road,
+      );
+    for (const mask of level.masks) {
+      mask.beam.value.set(pt.x, pt.z, sin(beamYaw), -cos(beamYaw));
+      mask.reach.value = sky === 3 && lamps ? lamp.distance : 0;
+    }
     car.braking.visible = held("Space", "ArrowDown", "KeyS");
     car.steering.rotation.y = -r.turn * 1.9;
     car.shaft.rotation.z = -r.wheels[1].spin * 2;
     car.pivot.rotation.y = r.vehicle === 5 ? r.turn * 0.26 : 0;
     rig.wheels();
-    rig.damage(r.dent, motion * r.kick, motion * r.recoil);
+    rig.animate(
+      r.time,
+      r.rpm,
+      r.vd,
+      r.land,
+      !settings.reduced,
+      dt,
+      vibration * 0.6,
+    );
+
+    driver.express(
+      r.time,
+      r.air || r.boost || win || powderFX.surprise
+        ? 1
+        : Math.min(1, Math.abs(r.kick) * 5),
+      powderFX.surprise,
+    );
+    driver.a.rotation.z = -r.turn * motion * 0.085;
+    driver.a.rotation.x = r.transfer * motion * 0.14;
+    contact.visible = !r.air && !r.outcome;
+    contact.position.set(pt.x, tr.ground(r.x, r.d) + 0.053, pt.z);
+    contact.rotation.set(r.pitch - Math.PI / 2, -worldYaw, 0, "YXZ");
+    const terrain = level.masks[Number(tr.fast)];
+    const wheelSnow = (terrain.tyreSnow[0] + terrain.tyreSnow[1]) * 0.5;
+    const response = motion * (cockpit ? 0.18 : 1);
+    rig.damage(r.dent, response * r.kick, response * r.recoil);
     powderFX.update(
       r,
       dt,
@@ -761,6 +973,8 @@ export function create(
       settings.reduced,
       renderer.domElement.height,
       hemi.intensity,
+      wheelSnow,
+      terrain.flow,
     );
     car.flames.visible = r.boost > 0;
     car.flames.children.forEach(
@@ -768,10 +982,10 @@ export function create(
     );
     const fog = scene.fog as T.Fog,
       storm = tr.weather(r.d);
-    snowGeo.setDrawRange(
-      0,
-      Math.floor((430 + storm * 2260) * (low ? 0.55 : 1)),
-    );
+    const bonus = lamps
+      ? (car.lamps.visible ? 38 : 0) + (car.roof.visible ? 32 : 0)
+      : 0;
+    const front = visibility(tr, r.d, r.time, settings.reduced, bonus);
     const lightning = tr.id === 11 && storm > 0.37 && r.time % 11 < 0.19;
     if (lightning && !flash) tone(54, 0.97, 0.34, "triangle");
     flash = lightning ? 1 : 0;
@@ -784,57 +998,41 @@ export function create(
         (tr.junctionLength + 26 - tr.branchDistance(r.d)) / 20,
       ),
     );
-    const reach = max(
-      138 * forkView,
-      (sky === 3 ? 171 : 208) * (1 - 0.69 * storm),
-    );
-    fog.far =
-      max(65, reach) +
-      (lamps ? (car.lamps.visible ? 38 : 0) + (car.roof.visible ? 32 : 0) : 0);
-    fog.near = fog.far * 0.22;
+    fog.far = front.far;
+    fog.near = front.near;
+    fog.color
+      .copy(uniforms.low.value)
+      .lerp(sky === 3 ? nightFog : dayFog, front.storm * 0.82);
+    uniforms.whiteout.value = front.storm;
+    uniforms.mist.value.copy(fog.color);
+    for (const mask of level.masks)
+      mask.spindrift.value.set(
+        settings.reduced ? 0 : r.time,
+        front.storm * (sky === 3 ? 0.135 : 1),
+        front.gust,
+      );
     sun.target.position.copy(body.position).round();
-    sun.position.copy(sun.target.position).add(new V(-48, 68, 31));
-    if (!r.outcome) motor(v, r.road, r.slip, r.load, r.vehicle, r);
+    sun.position.copy(sun.target.position).add(offsetSun);
+    skySystem.update(r, storm, sun, palette[sky][3], settings.reduced);
+    if (!r.outcome)
+      motor(
+        v,
+        r.road,
+        r.slip,
+        r.load,
+        r.vehicle,
+        r,
+        cockpit,
+        terrain.flow,
+        wheelSnow,
+      );
     if (
       !low &&
       !settings.reduced &&
       !r.outcome &&
       Math.random() < dt * (3 + 18 * r.load)
     )
-      spray(car.a.localToWorld(new V(0.58, 3.15, -0.66)), false, true);
-    if (!r.outcome && v > 1 && !r.air) {
-      let mark = trail.distanceTo(body.position) > 0.63;
-      if (mark) trail.copy(body.position);
-      for (let i of [-1, 1]) {
-        if (!r.wheels[i < 0 ? 1 : 3].contact) continue;
-        const scale = chassis[r.vehicle].scale;
-        let x =
-            r.x +
-            scale * (cos(h) * i * axle.halfWidth - sin(h) * axle.halfLength),
-          d =
-            r.d -
-            (scale * (sin(h) * i * axle.halfWidth + cos(h) * axle.halfLength)) /
-              tr.metric(r.d);
-        let at = tr.point(x, d),
-          pt = new V(at.x, tr.ground(x, d) + 0.067, at.z);
-        if (mark && ![0, 6].includes(r.road)) {
-          dummy.position.copy(pt);
-          dummy.rotation.set(r.pitch, -worldYaw, r.roll, "YXZ");
-          dummy.scale.setScalar(1);
-          dummy.updateMatrix();
-          lines.setMatrixAt(tire++ % 250, dummy.matrix);
-          lines.count = min(tire, 250);
-          lines.instanceMatrix.needsUpdate = true;
-        }
-        if (
-          (r.road !== 0 || tr.forest(d)) &&
-          r.road !== 6 &&
-          Math.random() <
-            dt * (v * 0.76 + r.slip * 8) * (settings.reduced ? 0.15 : 1)
-        )
-          spray(pt);
-      }
-    }
+      spray(car.exhaust.localToWorld(new V(0, 1.055, 0)), false, true);
     if (ending && Math.random() < dt * 11) {
       const q = body.position.clone();
       if (win)
@@ -843,6 +1041,7 @@ export function create(
     }
     let count = 0;
     parts.forEach((p, i) => {
+      if (p.life <= 0 && i >= dust.count) return;
       if (p.life > 0) {
         p.life -= dt;
         p.p.addScaledVector(p.v, dt);
@@ -855,7 +1054,11 @@ export function create(
       dust.setMatrixAt(i, dummy.matrix);
     });
     dust.count = count;
-    dust.instanceMatrix.needsUpdate = true;
+    if (count) {
+      dust.instanceMatrix.clearUpdateRanges();
+      dust.instanceMatrix.addUpdateRange(0, count * 16);
+      dust.instanceMatrix.needsUpdate = true;
+    }
     // Look over the lip before the tyres leave it. Ease back to the
     // normal perspective by distance, independent of the contact frame.
     let rampView = 0;
@@ -870,7 +1073,9 @@ export function create(
       (settings.reduced ? 0.6 : 1) * max(rampView * 1.65, forkView * 1.35);
     let dist =
         9.55 + lift * 0.54 + (r.vehicle >= 4 ? 1.35 : 0) + min(2, v * 0.083),
-      look = worldYaw + (win && tr.id !== finalStage ? ending * 1.45 : 0);
+      look =
+        worldYaw +
+        (win && !settings.reduced && tr.id !== finalStage ? ending * 1.45 : 0);
     // Follow the long slope, ignoring ruts and the height of the jump.
     // Look farther over the lip of a descent without losing sight of the hood.
     const facing = cos(h) / tr.metric(r.d);
@@ -905,70 +1110,98 @@ export function create(
     if (!settings.reduced)
       eye.y += r.shake * sin(r.time * 96) - r.transfer * 0.66 - r.land * 0.48;
     focus.set(
-      pt.x + sin(worldYaw) * 4,
+      pt.x +
+        sin(worldYaw) * 4 +
+        Math.max(-1.3, Math.min(1.3, tr.bend(r.d + 11) * 40)) * cos(worldYaw),
       r.y +
         1.53 +
         rise * 4.65 -
         min(0.8, max(0, r.y - tr.elevationAt(r.d)) * 0.26),
       pt.z - cos(worldYaw) * 4,
     );
-    let smooth = instant ? 1 : 1 - Math.exp(-dt * 9.5);
-    camera.position.lerp(eye, smooth);
+    const smooth = instant ? 1 : 1 - Math.exp(-dt * 14);
+    viewpoint.follow(eye, target, body.position, dt, instant);
     target.lerp(focus, smooth);
-    instant = false;
     camera.lookAt(target);
     camera.fov =
       58 +
       (r.boost && !settings.reduced ? min(10, r.boost * 12) : 0) +
       min(10, v * (settings.reduced ? 0 : 0.39)) +
       (innerWidth < innerHeight ? 13 : 0);
+    if (cockpit)
+      viewpoint.drive(
+        r,
+        renderer,
+        scene,
+        pipeline.profile.rank,
+        settings.reduced,
+        dt,
+        instant,
+        powderFX.surprise,
+      );
+    else viewpoint.set(false);
+    instant = false;
     camera.updateProjectionMatrix();
     dome.position.copy(camera.position);
-    snow.position.copy(camera.position);
-    for (let i = 0; i < dots.length; i += 3) {
-      dots[i] -= dt * (1.5 + storm * 12);
-      if (dots[i] < -32) dots[i] += 64;
-      dots[i + 1] -= dt * (3 + storm * 6);
-      if (dots[i + 1] < -32) dots[i + 1] += 64;
-      dots[i + 2] += r.vd * dt;
-      if (dots[i + 2] > 32) dots[i + 2] -= 64;
-      if (dots[i + 2] < -32) dots[i + 2] += 64;
-    }
+    snowfallFX.uniforms.height.value = renderer.domElement.height;
+    snowfallFX.update(
+      dt,
+      r.time,
+      storm,
+      front.storm,
+      front.gust,
+      r.y,
+      pipeline.profile.rank,
+      settings.reduced,
+      sky === 3,
+      lamps ? terrain.beam.value : undefined,
+    );
     if (
       !settings.reduced &&
       !r.trial &&
       !r.recover &&
-      (rampView > 0 || r.air || postRoll > 0)
+      !r.outcome &&
+      dt > 0 &&
+      r.time > 0 &&
+      settings.visual.replays !== false
     ) {
-      const sample: Pose = {
-        position: body.position.clone(),
-        rotation: body.rotation.clone(),
-        eye: camera.position.clone(),
-        time: r.time,
-        target: target.clone(),
-        fov: camera.fov,
-        pivot: car.pivot.rotation.y,
-        jets: car.flames.visible,
-        coating: powderFX.coverage,
-        wheels: car.wheels.map((w) => ({
-          y: w.position.y,
-          rotation: w.rotation.clone(),
-        })),
-      };
-      if (r.air || postRoll > 0) {
-        if (poses.length < 600) poses.push(sample);
-        if (postRoll > 0) {
-          postRoll = max(0, postRoll - dt);
-          if (!postRoll) offer = 4;
+      const recording = r.air || postRoll > 0;
+      const buffer = recording ? poses : approach;
+      if (!recording)
+        while (approach.length && r.time - approach.at(0).time > 0.72)
+          approach.drop();
+      // Recording is independent of refresh rate and capped at 60 samples/s.
+      if (
+        !buffer.length ||
+        r.time - buffer.at(buffer.length - 1).time >= stepSeconds - 1e-6
+      ) {
+        const sample = buffer.next();
+        sample.position.copy(body.position);
+        sample.rotation.copy(body.rotation);
+        sample.time = r.time;
+        sample.x = r.x;
+        sample.d = r.d;
+        sample.fov = camera.fov;
+        sample.pivot = car.pivot.rotation.y;
+        sample.jets = car.flames.visible;
+        sample.coating = powderFX.coverage;
+        powderFX.snapshot(sample.snow);
+        sample.steering = car.steering.rotation.y;
+        sample.pitch = rig.suspension.rotation.x;
+        sample.damage = r.dent;
+        sample.braking = car.braking.visible;
+        sample.plough = car.plough.position.y;
+        for (let i = 0; i < 4; i++) {
+          sample.wheels[i].y = car.wheels[i].position.y;
+          sample.wheels[i].rotation.copy(car.wheels[i].rotation);
         }
-      } else {
-        while (approach.length && r.time - approach[0].time > 0.72)
-          approach.shift();
-        approach.push(sample);
+      }
+      if (postRoll > 0) {
+        postRoll = max(0, postRoll - dt);
+        if (!postRoll) offer = 4;
       }
     }
-    snowGeo.attributes.position.needsUpdate = true;
-    renderer.render(scene, camera);
+    pipeline.render(scene, camera, 0, tr.id);
   }
   function hud() {
     const el = (id: string) => document.getElementById(id)!;
@@ -1038,6 +1271,28 @@ export function create(
         : r.messageTime > 0
           ? t(r.message)
           : "";
+    const combo = el("combo");
+    if (combo) {
+      const c = r.combo;
+      const show =
+        !r.trial &&
+        !r.outcome &&
+        !r.recover &&
+        c.hits >= 2 &&
+        r.time - c.last <= 2.5;
+      const badge =
+        show && r.time - c.celebrated < 1.4 && c.last - c.celebrated < 2.5;
+      const label = show
+        ? "×" +
+          c.hits +
+          "  " +
+          (badge
+            ? "✦ " + t(c.celebration) + (c.award ? "  +" + c.award + " 🪙" : "")
+            : t("Kombo|Combo"))
+        : "";
+      if (combo.textContent !== label) combo.textContent = label;
+      combo.classList.toggle("gold", badge);
+    }
     let turn =
       tr.slope(r.d + max(36, r.speed * 2.35) * r.profile.warn) - tr.slope(r.d);
     let hint = el("hint");
@@ -1149,32 +1404,95 @@ export function create(
       return;
     }
     if (replay >= 0 && poses.length) {
-      const pose = poses[Math.floor(replay)];
-      car.a.position.copy(pose.position);
-      car.a.rotation.copy(pose.rotation);
+      const index = Math.floor(replay),
+        pose = poses.at(index);
+      const next = poses.at(Math.min(index + 1, poses.length - 1));
+      const u = replay - index;
+      const mix = (a: number, b: number) => a + (b - a) * u;
+      const playTime = mix(
+        pose.time,
+        next === pose ? pose.time + stepSeconds : next.time,
+      );
+      contact.visible = false;
+      car.a.position.lerpVectors(pose.position, next.position, u);
+      car.a.rotation.set(
+        mix(pose.rotation.x, next.rotation.x),
+        mix(pose.rotation.y, next.rotation.y),
+        mix(pose.rotation.z, next.rotation.z),
+        "YXZ",
+      );
+      for (const mask of level.masks) {
+        const h = -car.a.rotation.y - rig.beams.rotation.y;
+        mask.beam.value.set(
+          car.a.position.x,
+          car.a.position.z,
+          sin(h),
+          -cos(h),
+        );
+      }
       car.pivot.rotation.y = pose.pivot;
       car.flames.visible = pose.jets;
 
-      camera.fov = pose.fov;
+      camera.fov = mix(pose.fov, next.fov);
       camera.updateProjectionMatrix();
       car.wheels.forEach((w, i) => {
-        w.position.y = pose.wheels[i].y;
-        w.rotation.copy(pose.wheels[i].rotation);
+        const a = pose.wheels[i],
+          b = next.wheels[i];
+        w.position.y = mix(a.y, b.y);
+        w.rotation.copy(a.rotation);
+        w.rotation.x = mix(a.rotation.x, b.rotation.x);
+        w.rotation.y = mix(a.rotation.y, b.rotation.y);
       });
       rig.wheels();
-      powderFX.replay(pose.coating);
-      camera.position.copy(pose.eye);
-      camera.lookAt(pose.target);
-      renderer.render(scene, camera);
+      car.steering.rotation.y = pose.steering;
+      car.braking.visible = pose.braking;
+      car.plough.position.y = pose.plough;
+      rig.damage(pose.damage, 0, pose.pitch);
+      level.update(
+        run,
+        playTime,
+        pipeline.profile.trees,
+        false,
+        true,
+        mix(pose.d, next.d),
+        mix(pose.x, next.x),
+      );
+      powderFX.replay(pose.coating, pose.snow);
+      viewpoint.set(false);
+      const travel = replay / poses.length;
+      dome.position.copy(car.a.position);
+      snowfallFX.uniforms.clock.value = playTime;
+      camera.position
+        .copy(
+          trunk
+            .set(
+              impactClip ? -8.3 : -6,
+              impactClip ? 1.35 + travel * 0.6 : 1.12 + travel * 1.6,
+              impactClip ? 2.8 - 5.6 * travel : 4 - 4 * travel,
+            )
+            .applyEuler(car.a.rotation),
+        )
+        .add(car.a.position);
+      camera.lookAt(
+        car.a.position.x,
+        car.a.position.y + 1.12,
+        car.a.position.z,
+      );
+      pipeline.render(scene, camera, 7);
       document.getElementById("feat")!.textContent = t(
         "Spomalený záber • V|Slow motion • V",
       );
-      const next = poses[Math.floor(replay) + 1];
-      replay += min(
-        1,
-        (dt * 0.48) /
-          max(1 / 240, (next?.time ?? pose.time + 1 / 60) - pose.time),
-      );
+      const until = playTime + dt * 0.48;
+      while (replay < poses.length) {
+        const i = Math.floor(replay),
+          a = poses.at(i).time;
+        const b = i + 1 < poses.length ? poses.at(i + 1).time : a + stepSeconds;
+        if (until < b) {
+          replay = i + (until - a) / (b - a);
+          break;
+        }
+        replay = i + 1;
+      }
       if (replay >= poses.length) {
         replay = -1;
         instant = true;
@@ -1182,13 +1500,14 @@ export function create(
       }
       return;
     }
+    pipeline.measure(dtReal * 1000);
     acc += dt;
-    while (acc >= 1 / 60 && !paused && !movie) {
-      acc -= 1 / 60;
-      advance(1 / 60);
+    while (acc + 1e-9 >= stepSeconds && !paused && !movie) {
+      acc = max(0, acc - stepSeconds);
+      advance(stepSeconds);
     }
     if (paused || movie) return;
-    draw(dt);
+    draw(dt, acc / stepSeconds);
     if (ms - last > 65) {
       last = ms;
       hud();
@@ -1196,9 +1515,14 @@ export function create(
   }
   requestAnimationFrame(frame);
   return {
+    assets,
     start,
     skip,
     pause,
+    perspective(value: boolean) {
+      settings.cockpit = value;
+      instant = true;
+    },
     refresh,
     display,
     lights() {

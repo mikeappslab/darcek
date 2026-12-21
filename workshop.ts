@@ -1,3 +1,6 @@
+import { RenderPipeline } from "./graphics.ts";
+import type { Preferences } from "./profiles";
+import { branches } from "./environment";
 import * as T from "three";
 import { machine } from "./vehicle";
 import {
@@ -16,13 +19,14 @@ import {
   dark,
 } from "./models";
 import { deer, star } from "./landmarks";
-let renderer: T.WebGLRenderer;
+let renderer: T.WebGLRenderer, pipeline: RenderPipeline;
 export function workshop(
   canvas: HTMLCanvasElement,
   m: number,
   step: number,
   done: boolean,
   reduced: boolean,
+  preferences: Preferences,
 ) {
   renderer ??= new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setSize(640, 420, false);
@@ -32,16 +36,35 @@ export function workshop(
   camera.position.set(1, 5, 13);
   camera.lookAt(0, 1.66, 0);
   const sun = new T.DirectionalLight(0xffefd6, 2.4);
+  pipeline ??= new RenderPipeline(renderer);
+  pipeline.configure(preferences, scene, sun);
+  sun.castShadow = true;
   sun.position.set(5, 9, 6);
   scene.add(sun, new T.HemisphereLight(0xe4f6ff, 0xa7bef3, 2));
   const base = group(scene);
   cyl(base, 0x6799c6, 0, -0.43, 0, 4.52, 0.62);
-  cyl(base, white, 0, -0.13, 0, 4.6, 0.24);
+  cyl(base, white, 0, -0.13, 0, 4.6, 0.24).receiveShadow = true;
+  const warm = new T.PointLight(0xffcb71, 19, 8);
+  warm.position.set(-2, 3, 2);
+  scene.add(warm);
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12;
+    ball(
+      base,
+      i % 3 ? -gold : -red,
+      4.52 * Math.cos(a),
+      -0.2,
+      4.52 * Math.sin(a),
+      0.067,
+    );
+  }
   for (const i of [-1, 1]) {
     const tree = group(base, i * 3.1, 0, -1.7);
     for (let j = 0; j < 3; j++) {
-      peak(tree, 0x11615c, 0, 1 + j * 0.82, 0, 1.15 - 0.16 * j, 2.1);
-      peak(tree, white, 0, 1.28 + j * 0.82, 0, 1 - 0.16 * j, 1.8);
+      peak(tree, 0x11615c, 0, 1 + j * 0.82, 0, 1.15 - 0.16 * j, 2.1).geometry =
+        branches[m];
+      peak(tree, white, 0, 1.28 + j * 0.82, 0, 1 - 0.16 * j, 1.8).geometry =
+        branches[m];
     }
   }
   const jurko = boy(base);
@@ -124,7 +147,13 @@ export function workshop(
     jurko.arms[0].rotation.x = -1.15 + 0.28 * Math.sin(time * 0.004);
     friend.rotation.y = (m === 1 ? 3.65 : 0) + 0.08 * Math.sin(time * 0.002);
     if (done && m === 3) prop.position.x = Math.sin(time * 0.002);
-    renderer.render(scene, camera);
+    const pose = renderer.domElement.parentElement?.dataset.pose;
+    jurko.express(time * 0.001, pose === "happy" ? 1 : 0);
+    if (pose === "happy")
+      jurko.arms[1].rotation.x = 2.61 + 0.28 * Math.sin(time * 0.008);
+    jurko.head.rotation.z =
+      pose === "help" ? 0.27 : 0.06 * Math.sin(time * 0.003);
+    pipeline.render(scene, camera);
   };
   render(0);
   let frame = 0,
@@ -140,6 +169,7 @@ export function workshop(
   return () => {
     cancelAnimationFrame(frame);
     if (crossing) {
+      crossing.guards.forEach((g) => g.dispose());
       const own = new Set<T.Material>();
       for (const mesh of [
         ...crossing.car.body.children,
@@ -149,6 +179,7 @@ export function workshop(
         own.add((mesh as T.Mesh).material as T.Material);
       own.forEach((mat) => mat.dispose());
     }
+    sun.shadow.dispose();
     renderer.renderLists.dispose();
   };
 }

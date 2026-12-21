@@ -137,6 +137,40 @@ export function garage(scene: T.Scene) {
     box(a, i % 2 ? gold : dark, 0, 0, 3.96, 0.38, 0.024, 0.26).rotation.y =
       0.36;
   }
+  const fir = group(parts, 5.3, 0, 3.93);
+  for (let i = 0; i < 4; i++) {
+    peak(fir, 0x0c6250, 0, 1.17 + i * 0.69, 0, 1.28 - i * 0.21, 2.05);
+    for (let j = 0; j < 10; j++)
+      ball(
+        fir,
+        j % 2 ? -gold : -red,
+        Math.cos(j * 2.4) * (1.12 - i * 0.2),
+        0.48 + i * 0.69 + 0.13 * Math.cos(j),
+        Math.sin(j * 2.4) * (1.12 - i * 0.2),
+        0.082,
+      );
+  }
+  for (let j = 0; j < 3; j++)
+    box(fir, -gold, 0, 4.18, 0, 0.105, 0.76, 0.1).rotation.z =
+      (j * Math.PI) / 3;
+  for (let i = 0; i < 5; i++)
+    cyl(parts, i % 2 ? steel : dark, -2, 1.25 + i * 0.12, 5.9, 0.68, 0.095);
+  cyl(parts, dark, -2, 0.54, 5.9, 0.65, 1.34);
+  cyl(parts, dark, -2, 4.58, 5.9, 0.14, 5.7);
+  for (let j = 0; j < 5; j++)
+    box(parts, -0xff8536, -2, 0.36 + j * 0.14, 5.251, 0.65, 0.065, 0.09);
+  for (const side of [-1, 1]) {
+    box(parts, steel, side * 2.8, -0.25, -2.14, 0.86, 0.46, 0.88);
+    cyl(parts, 0xcccccc, side * 2.8, -0.11, -2.14, 0.18, 0.19);
+  }
+  const flakes = Array.from({ length: 56 }, (_, i) =>
+    ball(room, -white, -3.38 + ((i * 29) % 53) * 0.053, 3, 7.01, 0.028),
+  );
+  function animate(t: number) {
+    flakes.forEach(
+      (f, i) => (f.position.y = 5.28 - ((i * 0.31 + t * 0.59) % 2.88)),
+    );
+  }
   batch(parts, room);
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 32),
@@ -154,5 +188,5 @@ export function garage(scene: T.Scene) {
   light.position.set(1, 4.8, 4);
   room.add(light);
   room.visible = false;
-  return { room, shadow };
+  return { room, shadow, animate };
 }

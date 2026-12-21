@@ -1933,3 +1933,135 @@ button[hidden] {
   content: " ✦";
   color: #ffe473;
 }
+.garage .views {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.graphics .row {
+  flex-wrap: wrap;
+}
+.graphics p {
+  color: #c6e4ff;
+}
+#cover.animated::after,
+#cover.animated::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+#cover.animated::before {
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 79% 31%, #ffe4a32b, transparent 24%),
+    radial-gradient(circle at 54% 60%, #ff943754, transparent 18%);
+  animation: hearth 4s ease-in-out infinite alternate;
+}
+#cover.animated::after {
+  right: 4%;
+  bottom: -95px;
+  width: 102px;
+  height: 110px;
+  border-radius: 52%;
+  background:
+    radial-gradient(
+      ellipse at 37% 45%,
+      #102334 3%,
+      #b4ff72 4% 8%,
+      #213050 9% 12%,
+      transparent 13%
+    ),
+    radial-gradient(
+      ellipse at 69% 45%,
+      #102334 3%,
+      #b4ff72 4% 8%,
+      #213050 9% 12%,
+      transparent 13%
+    ),
+    radial-gradient(ellipse at 54% 61%, #ff8521 6%, transparent 7%),
+    linear-gradient(
+      #352954 17%,
+      #81e84b 17% 23%,
+      #302750 23% 29%,
+      #fff 30%,
+      #bedcff
+    );
+  animation: peek 18s ease-in-out infinite;
+  opacity: 0;
+}
+@keyframes hearth {
+  from {
+    opacity: 0.17;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes peek {
+  0%,
+  79%,
+  100% {
+    opacity: 0;
+    transform: translateY(25px);
+  }
+  84%,
+  95% {
+    opacity: 1;
+    transform: translateY(-68px) rotate(-14deg);
+  }
+}
+.routeMap .current small {
+  animation: hearth 1.8s ease-in-out alternate infinite;
+}
+.reduced .routeMap .current small {
+  animation: none;
+}
+@media (max-width: 680px) {
+  .raceTools {
+    gap: 0.15em;
+  }
+  .raceTools button {
+    width: 2.06em;
+    height: 2.06em;
+  }
+  .garage .views button {
+    padding: 3px 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cover.animated::before,
+  #cover.animated::after,
+  .routeMap .current small {
+    animation: none;
+  }
+}
+
+#combo:not(:empty) {
+  position:absolute;
+  z-index:2;
+  bottom:18%;
+  left:50%;
+  transform:translateX(-50%);
+  pointer-events:none;
+  text-align:center;
+  white-space:nowrap;
+  font-size:clamp(14px,2.4vmin,24px);
+  padding:.32em .85em;
+  border-radius:1.25em;
+  background:#102a51ee;
+  color:#d5fbff;
+  border:2px solid #96dcff;
+  box-shadow:0 3px 8px #081c435e;
+}
+#combo.gold {
+  text-shadow:none;
+  background:linear-gradient(#fff4a8,#ffbe36);
+  color:#502418;
+  border-color:#fff8ce;
+}
+@media (prefers-reduced-motion:no-preference) {
+ .drive:not(.reduced) #combo.gold {animation:combo-pop .3s ease-out}
+}
+@keyframes combo-pop {
+  0% {transform:translateX(-50%) scale(.91)}
+  60% {transform:translateX(-50%) scale(1.09)}
+}

@@ -59,7 +59,7 @@ try {
     "seen",
   ])
     assert.deepEqual(save[k], original[k], k);
-  assert.equal(save.version, 6);
+  assert.equal(save.version, 7);
   assert.equal(save.reduced, true);
   assert.deepEqual(save.previousRoutes, {
     boards: original.boards,

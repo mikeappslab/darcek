@@ -1,3 +1,13 @@
+import {
+  Combo,
+  SnowResistance,
+  approachForest,
+  entranceTime,
+  createSwarms,
+  memberX,
+  type Swarm,
+  type Member,
+} from "./swarms.ts";
 import { runningGear, traction, type Setup } from "./runningGear.ts";
 import { routes } from "./routes.ts";
 import { profiles, lengths, cashPrize } from "./journey.ts";
@@ -50,6 +60,7 @@ export type Obstacle = {
   kind?: "friend" | "sleepy" | "naughty" | "giant";
   contact?: Impact;
   dodge?: number;
+  member?: Member;
 };
 export type Impact = {
   o: Obstacle;
@@ -61,6 +72,14 @@ export type Impact = {
   vd: number;
   plough: boolean;
   rocket: boolean;
+};
+export type ContactSound = {
+  id: Obstacle | Track;
+  material: NonNullable<Obstacle["kind"]> | Obstacle["type"] | "barrier";
+  normal: number;
+  side: number;
+  x: number;
+  d: number;
 };
 export type Prize = { x: number; d: number; type: number; taken: boolean };
 export type Controls = {
@@ -169,6 +188,26 @@ export class Track {
   woods: Uint8Array;
   frames: { x: number; z: number; a: number }[] = [];
   practice = false;
+  swarms: Swarm[] = [];
+  private originals: Obstacle[] = [];
+  private regular: Obstacle[] = [];
+
+  timed = false;
+  // A single track can be reused by sequential practice, adventure or record attempts.
+  layout(timed: boolean) {
+    for (const lane of [this.main, this.main.shortcut!]) {
+      if (lane.practice || timed === lane.timed) continue;
+      lane.timed = timed;
+      const decorations = lane.hazards.slice(
+        (timed ? lane.regular : lane.originals).length,
+      );
+      lane.hazards = [
+        ...(timed ? lane.originals : lane.regular),
+        ...decorations,
+      ];
+      lane.indexHazards();
+    }
+  }
   constructor(id: number, main?: Track, practice = false) {
     this.practice = practice;
     this.id = id;
@@ -424,6 +463,18 @@ export class Track {
               : "sleepy";
       if (o.kind === "giant") o.r = 1.38;
     }
+    this.swarms = createSwarms(this);
+    this.originals = this.hazards;
+    const adventure = this.originals.filter(
+      (o) =>
+        o.kind &&
+        o.kind !== "friend" &&
+        (practice || (!this.fast && (id === 0 || id === 9) && o.d === 39)),
+    );
+    for (const group of this.swarms) adventure.push(...group.members);
+    this.hazards = this.hazards.filter((o) => !o.kind || o.kind === "friend");
+    this.hazards.unshift(...adventure);
+    this.regular = this.hazards.slice();
     this.indexHazards();
     if (!main) {
       this.shortcut = new Track(id, this, practice);
@@ -640,6 +691,7 @@ export class Track {
   }
 }
 export function obstacleX(o: Obstacle, time: number) {
+  if (o.member) return memberX(o, time);
   if (o.kind === "sleepy") return o.x + 0.65 * sin(time * 1.35 + o.d);
   if (o.kind === "giant") return o.x + 0.34 * sin(time + o.d);
   if (o.kind === "naughty")
@@ -804,7 +856,17 @@ export class Run {
   smashes = 0;
   snowmen = 0;
   zombieCoins = 0;
+  combo = new Combo();
+  private resistance = new SnowResistance();
   impacts: Impact[] = [];
+  contacts: ContactSound[] = [];
+  warnings: { side: number; step: boolean }[] = [];
+  collected: {
+    item: Prize;
+    lane: Track;
+    point: ReturnType<Track["point"]>;
+    award: number;
+  }[] = [];
   readonly running;
   dent = 0;
   kick = 0;
@@ -871,7 +933,12 @@ export class Run {
     this.y = track.height(0);
     this.road = track.road(0);
     this.track = track.main;
+    track.layout(trial);
     for (const lane of [track.main, track.main.shortcut!]) {
+      for (const swarm of lane.swarms) {
+        swarm.wake = Infinity;
+        if (swarm.forest) swarm.forest.start = Infinity;
+      }
       for (let p of lane.prizes) p.taken = false;
       for (let o of lane.hazards) {
         o.broken = false;
@@ -1082,7 +1149,11 @@ export class Run {
   }
   step({ turn, gas, brake, boost = false }: Controls, dt = 1 / 60) {
     if (this.outcome) return;
-    this.impacts.length = 0;
+    this.impacts.length =
+      this.contacts.length =
+      this.warnings.length =
+      this.collected.length =
+        0;
     this.kick *= Math.exp(-dt * 9);
     this.recoil *= Math.exp(-dt * 8);
     this.messageTime -= dt;
@@ -1554,6 +1625,15 @@ export class Run {
     }
     if (this.outcome) return;
     if (this.train && this.d > tr.event - 6 && previousD <= tr.event - 6) {
+      if (v > 0.9)
+        this.contacts.push({
+          id: tr,
+          material: "barrier",
+          normal: v,
+          side: 0,
+          x: this.x,
+          d: tr.event - 6,
+        });
       this.hitBarrier = true;
       if (v > 8 && !this.cooldown) this.damage((v - 8) * 2);
       if (this.outcome || this.recover) return;
@@ -1561,6 +1641,40 @@ export class Run {
       this.vd = -0.3;
       this.stuck = 0;
     }
+    if (!tr.timed)
+      for (const group of tr.swarms) {
+        if (group.forest) {
+          const before = group.wake;
+          approachForest(
+            group,
+            (group.members[0].d - this.d) * tr.metric(group.at),
+            this.vd,
+            this.time,
+            p.pace,
+          );
+          if (before === Infinity && group.wake !== Infinity) {
+            this.warnings.push({ side: group.side, step: false });
+            if (group.forest.paired)
+              this.warnings.push({ side: -group.side, step: false });
+          }
+          if (group.forest.start !== Infinity)
+            for (const o of group.members) {
+              if (o.broken) continue;
+              const elapsed = entranceTime(o.member!, this.time * p.pace);
+              if (elapsed >= 0 && elapsed < dt)
+                this.warnings.push({
+                  side: o.member!.entrance!.side,
+                  step: true,
+                });
+            }
+          continue;
+        }
+        if (
+          group.wake === Infinity &&
+          abs(group.at - this.d) * tr.metric(group.at) < 43
+        )
+          group.wake = this.time * p.pace;
+      }
     for (let o of tr.obstaclesAt(this.d)) {
       if (
         o.broken &&
@@ -1573,7 +1687,17 @@ export class Run {
         o.contact = undefined;
       }
       if (o.broken) continue;
-      if (o.kind === "naughty" && o.d - this.d < 13 && o.d > this.d) {
+      if (
+        o.member?.entrance &&
+        entranceTime(o.member, this.time * p.pace) < 0.54
+      )
+        continue;
+      if (
+        o.kind === "naughty" &&
+        o.member?.group.formation !== "mega" &&
+        o.d - this.d < 13 &&
+        o.d > this.d
+      ) {
         const away = o.x >= this.x ? 1 : -1;
         o.dodge = clamp((o.dodge ?? 0) + away * dt * 1.7, -1.15, 1.15);
       }
@@ -1623,6 +1747,14 @@ export class Run {
           rocket: !!this.boost,
         };
         this.impacts.push(o.contact);
+        this.contacts.push({
+          id: o,
+          material: o.kind ?? o.type,
+          normal: speed * direct,
+          side: -side,
+          x: o.contact.x,
+          d: o.d,
+        });
         if (o.kind === "friend") continue;
         o.broken = true;
 
@@ -1641,7 +1773,7 @@ export class Run {
                   ? 0.34
                   : 0.27;
         const factor = blade ? (this.gear.includes(3) ? 0.07 : 0.25) : 1;
-        const loss = min(
+        let loss = min(
           0.7,
           (resistance *
             factor *
@@ -1650,13 +1782,22 @@ export class Run {
             min(1.12, (13 + speed * 0.17) / (car.power + car.tough * 8))) /
             spec.mass,
         );
+        if (o.member) {
+          const cap = blade ? (this.gear.includes(3) ? 0.05 : 0.12) : 0.3;
+          loss = this.resistance.limit(
+            this.time,
+            loss,
+            this.boost ? 0.018 : cap,
+          );
+        }
         this.vd *= 1 - loss;
         this.vx = this.vx * (1 - loss) + side * speed * loss * 0.11;
         this.kick = side * min(0.1, loss * speed * 0.035);
         this.recoil = min(0.09, loss * speed * 0.018);
         if (o.kind) {
           this.snowmen++;
-          if (!this.trial) this.zombieCoins += 5 * tough;
+          if (!this.trial)
+            this.zombieCoins += 5 * tough + this.combo.hit(this.time);
           this.award(
             this.trial
               ? "Čaro zlomené!|Spell broken!"
@@ -1679,6 +1820,15 @@ export class Run {
       const moving =
         o.swing * 1.65 * p.pace * cos(this.time * p.pace * 1.65 + o.d);
       let impact = max(0, -(this.vx - moving) * dx - this.vd * dd);
+      if (impact > 0.9)
+        this.contacts.push({
+          id: o,
+          material: o.type,
+          normal: impact,
+          side: clamp(dd * sn - dx * cs, -1, 1),
+          x: obstacleX(o, this.time * p.pace),
+          d: o.d,
+        });
       this.x += dx * (o.r + 1.18 - len);
       this.d += (dd * (o.r + 1.18 - len)) / metric;
       const bounce = 1 + (o.type === "bank" ? 0.14 : 0.33) / spec.mass;
@@ -1709,6 +1859,12 @@ export class Run {
         hypot(this.x - p.x, this.d - p.d) < 2.33
       ) {
         p.taken = true;
+        const before =
+          p.type === 4
+            ? this.health
+            : p.type === 5 && this.gear.includes(1)
+              ? this.recharge
+              : this.coins;
         if (p.type === 0) this.coins++;
         else if (p.type === 1) {
           this.gifts++;
@@ -1727,6 +1883,21 @@ export class Run {
           this.fragment = true;
           this.award("Úlomok hviezdy!|Star fragment!", 150);
         }
+        this.collected.push({
+          item: p,
+          lane: tr,
+          point: tr.point(p.x, p.d),
+          award:
+            p.type === 4
+              ? this.health - before
+              : p.type === 5 && this.gear.includes(1)
+                ? before - this.recharge
+                : p.type === 6
+                  ? 150
+                  : p.type === 0 || p.type === 5
+                    ? this.coins - before
+                    : 1,
+        });
       }
     if (tr.practice && this.d >= 226) this.outcome = "win";
     this.furthest = clamp(max(this.d, this.furthest), 0, tr.length);

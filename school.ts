@@ -1,3 +1,4 @@
+import type { Preferences } from "./profiles";
 import {
   type Book,
   lessons,
@@ -120,6 +121,7 @@ export function school(
   m: number,
   t: Translate,
   reduced: boolean,
+  preferences: Preferences,
   sound: boolean,
   save: () => void,
   credit: (cash: number, done: boolean) => void,
@@ -147,9 +149,13 @@ export function school(
   function stage(step: number, done = false) {
     stop();
     const g = ++generation;
+    scene.dataset.pose = done ? "happy" : "";
     scene.innerHTML = "<canvas></canvas>";
-    import("./workshop")
-      .then(({ workshop }) => {
+    Promise.all([
+      import("./workshop"),
+      import("./assets").then(({ assets }) => assets.prepare()),
+    ])
+      .then(([{ workshop }]) => {
         if (g === generation)
           stop = workshop(
             scene.querySelector("canvas")!,
@@ -157,6 +163,7 @@ export function school(
             step,
             done,
             reduced,
+            preferences,
           );
       })
       .catch(() => {
@@ -474,6 +481,7 @@ export function school(
     if (solved) return;
     earned = solveTask(book, m);
     solved = true;
+    scene.dataset.pose = "happy";
     credit(earned, false);
     notice = "";
     effect("gift");
@@ -531,6 +539,7 @@ export function school(
     }
     if (action === "help") {
       r.help = true;
+      scene.dataset.pose = "help";
       save();
     }
     if (action === "hide" || action === "show") preview = action === "show";

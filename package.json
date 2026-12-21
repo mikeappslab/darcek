@@ -15,9 +15,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node rally.test.mjs && node motion.test.mjs && node bonus.test.mjs && node learning.test.mjs && node winter.test.mjs",
+    "test": "node rally.test.mjs && node motion.test.mjs && node bonus.test.mjs && node learning.test.mjs && node winter.test.mjs && node rendering.test.mjs && node swarms.test.mjs && node winter-release.test.mjs && node road.test.mjs",
     "garage": "node garage.test.mjs",
     "school": "node school.test.mjs",
+    "mix": "node mix.test.mjs",
     "audio": "node audio.test.mjs",
     "offline": "node offline.mjs",
     "browser": "node check.mjs",
@@ -27,7 +28,13 @@
     "mountain": "node mountain.mjs",
     "tour": "node tour.mjs",
     "terrain": "node terrain.test.mjs",
-    "ride": "node ride.mjs"
+    "terrain:views": "node terrain-views.test.mjs",
+    "ride": "node ride.mjs",
+    "visuals": "node visuals.test.mjs",
+    "pacing": "node pacing.test.mjs",
+    "camera": "node camera.test.mjs",
+    "geometry": "node geometry.test.mjs",
+    "cockpits": "node cockpit.test.mjs"
   },
   "type": "module"
 }

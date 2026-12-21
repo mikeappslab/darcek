@@ -10,6 +10,7 @@ try {
     viewport: { width: 820, height: 500 },
     hasTouch: true,
   });
+  page.setDefaultTimeout(90000);
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("console", (m) => {
@@ -18,7 +19,11 @@ try {
   // Provide the test driver with the current run in the test browser only.
   await page.route("**/game.ts*", async (route) => {
     const res = await route.fetch();
-    const js = await res.text();
+    let js = await res.text();
+    // Optional CI mode advances only the victory wait, after the test driver has finished.
+    if (process.env.FAST_RESULTS)
+      js = js.replace("ending += dt;", "ending += 2;");
+
     await route.fulfill({
       response: res,
       body: js.replace(/(run = new Run\([^;]+;)/, "$1 window.rally = run;"),

@@ -125,7 +125,7 @@ try {
   );
   assert.equal(save.money, 3000 - 160 - 260 - 180 - 360 - 300 - 220);
   assert.deepEqual(save.gear, [1, 4, 5, 0]);
-  assert.equal(save.version, 6);
+  assert.equal(save.version, 7);
   assert.equal(save.level, 16);
   await press("back");
   await press("gear");

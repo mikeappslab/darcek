@@ -1,3 +1,5 @@
+import { starter } from "./sound";
+import { branches } from "./environment";
 import { powerAt, blackout } from "./lighting";
 import * as T from "three";
 import {
@@ -158,13 +160,31 @@ export function director(
   });
   const magic = star(group(team, 0, 3.94, 0), 0.78),
     rope = box(stage, brown, 0, 0, 0, 0.084, 0.084, 1);
-  const beacon = star(stage, 0.89);
+  const wave = new T.Mesh(
+    new T.RingGeometry(0.972, 1, 72),
+    new T.MeshBasicMaterial({
+      color: 0xffdd77,
+      transparent: true,
+      opacity: 0.61,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  wave.rotation.x = -PI / 2;
+  wave.position.y = 0.31;
+  stage.add(wave);
+  const beacon = group(stage);
   const sparkles = Array.from({ length: 80 }, (_, i) =>
     ball(stage, i % 2 ? -gold : -white, 0, 0, 0, 0.076),
   );
   const flash = new T.PointLight(0xffa43a, 0, 45);
   stage.add(flash);
   const badge = star(stage, 0.38);
+  const rescueRuts = [-1, 1].map((side) =>
+    box(stage, 0x829dc0, side * 1.15, 0.008, 0, 0.61, 0.032, 1),
+  );
+
   const shards = Array.from({ length: 16 }, (_, i) => {
     let a = group(stage);
     peak(a, -gold, 0, 0, 0, 0.32, 0.82);
@@ -196,8 +216,10 @@ export function director(
     );
     cyl(a, brown, 0, 1.3, 0, 0.4, 2.6);
     for (let j = 0; j < 3; j++) {
-      peak(a, 0x114e52, 0, 3 + j * 2, 0, 3 - j * 0.46, 5.1);
-      peak(a, white, 0, 3.54 + j * 2, 0, 2.68 - j * 0.46, 4.7);
+      peak(a, 0x114e52, 0, 3 + j * 2, 0, 3 - j * 0.46, 5.1).geometry =
+        branches[i % 9];
+      peak(a, white, 0, 3.54 + j * 2, 0, 2.68 - j * 0.46, 4.7).geometry =
+        branches[i % 9];
     }
     if (i % 4 === 0) connect(star(group(a, 0, 10, 0), 0.78), 3.7 + i * 0.024);
   }
@@ -235,13 +257,46 @@ export function director(
       (i % 2) * 4 + 0.038 * (i - 4) ** 2,
     );
     box(home, i % 2 ? red : 0x146569, 0, 2, 0, 5, 4, 4);
-    peak(home, white, 0, 5, 0, 4.1, 3);
+    for (const dir of [-1, 1]) {
+      box(home, brown, dir * 1.41, 4.68, 0, 3.54, 0.31, 5.51).rotation.z =
+        -dir * 0.52;
+      box(home, white, dir * 1.41, 4.96, 0, 3.65, 0.37, 5.72).rotation.z =
+        -dir * 0.52;
+      for (let j = 1; j <= 6; j++)
+        peak(
+          home,
+          0xbbe4ff,
+          dir * j * 0.44,
+          5.44 - j * 0.25,
+          -2.74,
+          0.073,
+          0.38 + 0.16 * sin(j * 4),
+        ).rotation.x = PI;
+    }
+    for (let n = 0; n < 6; n++)
+      box(
+        home,
+        i % 2 ? red : 0x146569,
+        0,
+        4 + 0.25 * n,
+        0,
+        5 - 0.82 * n,
+        0.275,
+        4,
+      );
+    box(home, white, 1.47, 6.65, 0, 0.66, 0.17, 0.67);
     for (const side of [-1, 1]) {
       box(home, blackout.glass, side * 1.12, 2, -2.05, 1, 1.25, 0.13);
       connect(
         box(home, -0xffd75a, side * 1.12, 2, -2.13, 1, 1.25, 0.08),
         i * 0.45,
       );
+    }
+    for (const side of [-1, 1]) {
+      box(home, white, side * 1.12, 1.29, -2.16, 1.36, 0.16, 0.29);
+      box(home, brown, side * 1.12, 2, -2.19, 0.063, 1.3, 0.085);
+      box(home, brown, side * 1.12, 2, -2.19, 1.08, 0.063, 0.085);
+      box(home, brown, side * 2.44, 2, -2, 0.2, 4, 0.21);
     }
     box(home, brown, 0, 1.1, -2.05, 1.06, 2.2, 0.19);
     box(home, brown, 1.47, 5, 0, 0.51, 3.2, 0.53);
@@ -261,8 +316,9 @@ export function director(
   for (let j = 0; j < 4; j++) {
     const y = 3 + j * 1.58,
       radius = 3.1 - j * 0.52;
-    peak(spruce, 0x106058, 0, y, 0, radius, 3.8);
-    peak(spruce, white, 0, y + 0.61, 0, radius * 0.78, 3);
+    peak(spruce, 0x106058, 0, y, 0, radius, 3.8).geometry = branches[6];
+    peak(spruce, white, 0, y + 0.61, 0, radius * 0.78, 3).geometry =
+      branches[6];
     for (let i = 0; i < 16; i++) {
       const angle = (i * PI) / 8;
       connect(
@@ -303,7 +359,20 @@ export function director(
     };
     const { car, driver, lamp } = rig;
     stage.visible = true;
-    let indoor = !final && t >= 15 && t < 25;
+    const time = t;
+    if (!final) {
+      if (t >= 17 && t < 24) t = 15 + ((t - 17) * 10) / 7;
+      else if (t >= 24 && t < 32) t = 25 + (t - 24);
+      else if (t >= 32 && t < 37) t = 33 + (t - 32) * 0.6;
+      else if (t >= 37) t = 36 + (t - 37) * 1.2;
+    }
+    let indoor = !final && time >= 17 && time < 24;
+    for (const rut of rescueRuts) rut.visible = final && time >= 3;
+    wave.visible = final && !reduce && t > 13 && t < 21;
+    wave.scale.setScalar(1 + ease((t - 13) / 8) * 45);
+    driver.express(time, final && t > 13 ? 1 : 0.1);
+    hero.express(time, 0.36);
+
     let base = r.track.point(0, final ? r.track.length : 0);
     stage.position.set(
       base.x,
@@ -329,9 +398,11 @@ export function director(
       camera.updateProjectionMatrix();
     };
     room.room.visible = indoor;
-    clearing.visible = final || t < 15;
+    clearing.visible = final || time < 17;
     for (const { base: friend, side, normal, enchanted, present } of visitors) {
-      const changed = final ? t < 13.4 + side * 0.25 : t > 10.9 + side * 0.3;
+      const changed = final
+        ? t < 13.4 + side * 0.25
+        : time > 12.35 + side * 0.3;
       normal.visible = !changed;
       enchanted.visible = changed;
       friend.visible = final || side === 1;
@@ -342,7 +413,7 @@ export function director(
       if (!reduce)
         friend.position.y = changed ? Math.abs(sin(t * 4.6)) * 0.16 : 0;
     }
-    town.visible = final ? t >= 24.95 : t < 15;
+    town.visible = final ? t >= 24.95 : time < 17;
     for (const { part, delay } of circuit)
       part.visible = powerAt(final ? "rescue" : "intro", t, delay);
     treeGlow.intensity = final
@@ -350,7 +421,7 @@ export function director(
       : powerAt("intro", t)
         ? 55
         : 0;
-    beacon.visible = !final && t < 15;
+
     scarf.visible = t > 25.36;
     smoke.forEach((cloud, i) => {
       cloud.visible = !final && t > 33.76 && t < 42;
@@ -361,14 +432,25 @@ export function director(
       }
     });
     shards.forEach((a, i) => {
-      a.visible = final && t >= 10 && t < 13.2;
+      a.visible = final ? t >= 10 && t < 13.2 : time >= 6 && time < 13.2;
+      if (a.visible && !final) {
+        const u = ease((time - 6) / 6.7),
+          burst = sin(u * PI) * 3.11;
+        a.position.set(
+          2.45 * u + cos(i * 2.39) * burst,
+          10 - 8.5 * u + sin(i * 2.39) * burst,
+          12.2 - 5.72 * u + sin(i) * burst,
+        );
+        a.rotation.x = time * 2 + i;
+        return;
+      }
       if (!a.visible) return;
-      let u = final ? 1 - ease((t - 10) / 3) : ease((t - 9.75) / 3),
+      let u = 1 - ease((t - 10) / 3),
         rad = u * 5.7;
       a.position.set(
-        final ? sin(i * 0.785 + t) * rad : 4 + (i - 4) * rad,
-        final ? 5 + cos(i * 0.785 + t) * rad * 0.69 : 18 - 15 * u,
-        -3 + (final ? u * 4 : -49 - i * u),
+        sin(i * 0.785 + t) * rad,
+        5 + cos(i * 0.785 + t) * rad * 0.69,
+        -3 + u * 4,
       );
     });
     hero.a.visible = !final && t >= 25 && t < 33;
@@ -394,10 +476,20 @@ export function director(
       team.rotation.x = 0.31 * fly;
       team.rotation.z = 0.39 * (1 - pull);
       car.a.position.copy(at(0, 0.05, 7 * pull));
-      car.a.rotation.y = PI - base.a;
+      car.a.rotation.set(0, PI - base.a, 0, "YXZ");
+      for (const rut of rescueRuts) {
+        rut.scale.z = 7 * pull + 0.18;
+        rut.position.z = 3.5 * pull;
+        rut.scale.x = r.running.dual ? 1.27 : 0.66;
+      }
       rope.position.set(1 - pull, 1.1, z + 5);
       rope.rotation.y = -0.19 * (1 - pull);
-      rope.scale.z = 9;
+      rope.scale.z = 8.6 + 0.4 * ease((t - 3) / 0.6);
+      if (!reduce && t < 10) car.a.rotation.z = 0.021 * sin(t * 34);
+      car.wheels.forEach(
+        (wheel, i) => (wheel.rotation.x = (-pull * 7) / r.running.radii[i % 2]),
+      );
+      rig.wheels();
       driver.arms[1].rotation.x =
         1.4 + ease((t - 14) / 2) * (1.47 + 0.24 * sin(t * 9));
       badge.position.set(0, 2.94, 7.8);
@@ -417,12 +509,12 @@ export function director(
       cue(13, () => theme("victory"));
       cue(30, () => effect("bells", 0.81));
       cue(16, () => tone(1330, 0.8));
-    } else if (t < 15) {
-      const fall = ease((t - 5) / 7);
-      beacon.position.set(-15 + 16 * fall, 18 - 16.5 * fall, 16 - 9 * fall);
+    } else if (time < 17) {
+      const fall = ease((time - 6) / 6.7);
+      beacon.position.set(2.45 * fall, 10 - 8.5 * fall, 12.2 - 5.72 * fall);
       beacon.rotation.y = t * 2;
-      if (t < 6) shot(-9 + t * 1.6, 7, 0, 0, 3, 17, 59);
-      else if (t < 11)
+      if (t < 6) shot(reduce ? -4 : -9 + t * 1.6, 7, -4, 0, 4.87, 14, 59);
+      else if (t < 12)
         shot(
           -5,
           9,
@@ -435,7 +527,7 @@ export function director(
       else shot(-2, 3, 2 + t * 0.036, 1, 1.42, 7, 43);
       flash.position.copy(beacon.position);
       flash.intensity = reduce ? 9 : 35;
-      cue(4.5, () => tone(192, 0.42));
+      cue(6, () => tone(192, 0.42));
       cue(11.6, () => tone(1230, 1.3));
     } else if (indoor) {
       room.frame(t);
@@ -462,10 +554,15 @@ export function director(
           (a.rotation.x =
             t < 26 ? 2.88 : -hero.legs[i].rotation.x + 2.6 * climb),
       );
-      car.lights.visible = lamp.visible = t >= 35.25;
+      flash.position.set(-1.5, 3.37, -2.4);
+      flash.intensity = 17 + ease((t - 33) / 1.7) * 19;
+      car.lights.visible = lamp.visible = t >= 34.46;
       cue(33.7, () => tone(82, 0.42, 0.32, "triangle"));
-      cue(34.5, () => motor(3, 1, 0, 0, r.vehicle));
-      cue(35.25, () => tone(689, 0.16));
+      cue(34.5, () => {
+        starter(r.vehicle);
+        motor(3, 1, 0, 0, r.vehicle);
+      });
+      cue(34.46, () => tone(689, 0.16));
       cue(36, () => theme("road"));
       if (t < 31) shot(-4, 2.84, -5.7, hero.a.position.x * 0.66, 1.33, 1.1, 55);
       else if (t < 36) shot(-4.6, 2.65, -4.9, 0, 1.88, 0);

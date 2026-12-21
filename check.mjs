@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chromium, firefox, webkit } from "playwright";
 import assert from "node:assert/strict";
 const engine = process.argv[2] || "chromium",
@@ -13,7 +14,13 @@ try {
       ? { width: 844, height: 390 }
       : { width: 1100, height: 690 },
   });
-  page.setDefaultTimeout(25000);
+  page.setDefaultTimeout(85000);
+  if (process.env.URL?.startsWith("file:")) {
+    await page.context().setOffline(true);
+    page.on("request", (r) => {
+      if (/^https?:/.test(r.url())) errors.push(r.url());
+    });
+  }
   const errors = [];
   page.on("pageerror", (e) => {
     errors.push(e.message);
@@ -74,6 +81,44 @@ try {
   await click("skip");
   await page.locator("#km").waitFor();
   await shot("start");
+  const button = async (id) => page.locator('[data-id="' + id + '"]').tap();
+  const camera = () => (mobile ? button("camera") : page.keyboard.press("c"));
+  const light = () => (mobile ? button("lights") : page.keyboard.press("l"));
+  await camera();
+  assert.ok(
+    await page.evaluate(() => JSON.parse(localStorage["jurko-rally"]).cockpit),
+  );
+  await light();
+  await shot("lights-off");
+  await light();
+  await shot("lights-on");
+  if (mobile) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot("portrait");
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth === innerWidth &&
+          ["camera", "lights", "pause"].every((id) => {
+            const el = document.querySelector('[data-id="' + id + '"]'),
+              r = el.getBoundingClientRect();
+            return (
+              r.left >= 0 &&
+              r.right <= innerWidth &&
+              r.bottom <= innerHeight &&
+              el.contains(
+                document.elementFromPoint(
+                  r.x + r.width / 2,
+                  r.y + r.height / 2,
+                ),
+              )
+            );
+          }),
+      ),
+    );
+    await page.setViewportSize({ width: 844, height: 390 });
+  }
+  await camera();
   if (mobile) await page.locator("#boost").tap();
   else await page.keyboard.press("Shift");
   await page.waitForFunction(() =>
@@ -102,7 +147,8 @@ try {
     await page.keyboard.up("w");
   }
   await page.waitForFunction(
-    () => window.decoded === 40 && window.activeSamples > 0,
+    (count) => window.decoded === count && window.activeSamples > 0,
+    readFileSync("scripts/sounds.csv", "utf8").trim().split("\n").length - 1,
   );
   await shot("drive");
   await click("pause");

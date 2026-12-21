@@ -6,6 +6,6 @@ export function powerAt(
   delay = 0,
 ) {
   if (scene === "race") return false;
-  if (scene === "intro") return seconds < 4;
+  if (scene === "intro") return seconds < 6;
   return seconds >= 25.6 + delay;
 }

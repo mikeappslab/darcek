@@ -16,12 +16,6 @@ def credential():
     key = os.getenv("ELEVENLABS_API_KEY", "").strip()
     if key:
         return key
-    path = ROOT.parent / "street-spanish-speak/.env.que-dices.local"
-    if path.exists():
-        for line in path.read_text().splitlines():
-            name, _, value = line.partition("=")
-            if name.strip() == "ELEVENLABS_API_KEY":
-                return value.strip().strip('"').strip("'")
     raise SystemExit("Set ELEVENLABS_API_KEY locally")
 
 
@@ -30,13 +24,16 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def generate(row, key):
+def generate(row, key, budget):
     body = json.dumps(dict(text=row["prompt"], duration_seconds=float(row["seconds"]),
                            loop=row["loop"] == "1", prompt_influence=.35,
                            model_id="eleven_text_to_sound_v2")).encode()
     opener = request.build_opener(NoRedirect)
     req = request.Request(URL, data=body, headers={"xi-api-key": key, "Content-Type": "application/json"})
     for attempt in range(4):
+        if not budget[0]:
+            raise SystemExit("Request budget reached, including retries")
+        budget[0] -= 1
         try:
             with opener.open(req, timeout=100) as response:
                 data = response.read()
@@ -77,6 +74,9 @@ if __name__ == "__main__":
             print(row["name"], row["seconds"], row["prompt"])
     elif rows:
         OUT.mkdir(exist_ok=True)
+        if len(rows) > 8 or any(not 0 < float(r["seconds"]) <= 4 for r in rows):
+            raise SystemExit("Select at most eight sounds of up to four seconds each")
+        budget = [8]
         key = credential()
         for row in rows:
-            generate(row, key)
+            generate(row, key, budget)

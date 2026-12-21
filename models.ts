@@ -1,3 +1,5 @@
+import { assets } from "./assets.ts";
+import { library } from "./materials.ts";
 import { axle } from "./content.ts";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -12,7 +14,6 @@ const cube = new T.BoxGeometry(),
   tube = new T.CylinderGeometry(1, 1, 1, 16),
   cone = new T.ConeGeometry(1, 1, 9),
   round = new RoundedBoxGeometry(1, 1, 1, 2, 0.15);
-const mats = new Map<number, T.Material>();
 export function group(p: Obj, x = 0, y = 0, z = 0) {
   let a = new T.Group();
   p.add(a);
@@ -30,14 +31,7 @@ export function box(
   d: number,
   g: T.BufferGeometry = cube,
 ) {
-  if (!mats.has(c))
-    mats.set(
-      c,
-      c < 0
-        ? new T.MeshBasicMaterial({ color: -c })
-        : new T.MeshStandardMaterial({ color: c, flatShading: true }),
-    );
-  let a = new T.Mesh(g, mats.get(c));
+  let a = new T.Mesh(g, library.solid(c));
   a.position.set(x, y, z);
   a.scale.set(w, h, d);
   p.add(a);
@@ -90,6 +84,7 @@ export function label(p: Obj, s: string, y: number, z: number, w: number) {
   );
   a.position.set(0, y, z);
   p.add(a);
+  return a;
 }
 export function gift(a: Obj, c = red) {
   box(a, c, 0, 0.5, 0, 1, 1, 1);
@@ -109,23 +104,30 @@ export function boy(p: Obj) {
     skin = 0xffba88,
     hair = 0xd77428,
     blue = 0x235098;
-  ball(head, skin, 0, 0, 0, 0.415, 0.44, 0.39);
-  ball(head, hair, 0, 0.15, 0.07, 0.45, 0.36, 0.41);
-  for (let j = 0; j < 5; j++)
-    ball(
-      head,
-      hair,
-      (j - 2) * 0.142,
-      0.29 - 0.04 * j,
-      -0.29,
-      0.125,
-      0.18,
-      0.1,
-    ).rotation.z = -0.65;
-  ball(head, skin, 0, -0.045, -0.389, 0.058);
-  box(head, 0x923829, 0, -0.17, -0.364, 0.16, 0.026, 0.015);
+  const face = assets.clone("jurko");
+  if (face) head.add(face);
+  else {
+    ball(head, skin, 0, 0, 0, 0.415, 0.44, 0.39);
+    ball(head, hair, 0, 0.15, 0.07, 0.45, 0.36, 0.41);
+    for (let j = 0; j < 5; j++)
+      ball(
+        head,
+        hair,
+        (j - 2) * 0.142,
+        0.29 - 0.04 * j,
+        -0.29,
+        0.125,
+        0.18,
+        0.1,
+      ).rotation.z = -0.65;
+    ball(head, skin, 0, -0.045, -0.389, 0.058);
+  }
+  const mouth = box(head, 0x923829, 0, -0.17, -0.364, 0.16, 0.026, 0.015);
   let cap = group(head, 0, 0.4, 0);
-  hat(cap);
+  const bonnet = assets.clone("bonnet");
+  if (bonnet) cap.add(bonnet);
+  else hat(cap);
+  const pom = ball(cap, white, bonnet ? 0.49 : 0, 0.44, 0, 0.123);
   cap.rotation.z = 0.14;
   box(a, red, 0, 0.87, 0, 0.59, 0.63, 0.39, round);
   for (let j = -2; j <= 2; j++)
@@ -135,7 +137,18 @@ export function boy(p: Obj) {
   let legs: Obj[] = [],
     arms: Obj[] = [];
   for (let i of [-1, 1]) {
-    ball(head, skin, i * 0.399, 0, 0, 0.08, 0.105, 0.06);
+    box(
+      head,
+      hair,
+      i * 0.16,
+      0.109,
+      -0.368,
+      0.116,
+      0.027,
+      0.038,
+      round,
+    ).rotation.z = i * 0.13;
+    if (!face) ball(head, skin, i * 0.399, 0, 0, 0.08, 0.105, 0.06);
     eyes.push(ball(head, dark, i * 0.16, 0.01, -0.36, 0.048, 0.067, 0.028));
     eyes.push(ball(head, -white, i * 0.15, 0.038, -0.385, 0.014));
     for (let j = 0; j < 3; j++)
@@ -160,7 +173,19 @@ export function boy(p: Obj) {
     cyl(leg, blue, 0, -0.22, 0, 0.141, 0.46);
     box(leg, brown, 0, -0.47, -0.045, 0.287, 0.23, 0.39, round);
   }
-  return { a, cap, arms, legs, head, eyes };
+  function express(time: number, excited = 0, blink = false) {
+    const closed = blink || time % 3.7 > 3.56;
+    eyes.forEach(
+      (e, i) =>
+        (e.scale.y = closed
+          ? 0.006
+          : (i % 2 ? 0.014 : 0.067) * (1 + excited * 0.33)),
+    );
+    mouth.scale.y = 0.027 + 0.058 * excited;
+    mouth.scale.x = 0.16 - 0.044 * excited;
+    pom.position.y = 0.43 + 0.045 * Math.sin(time * 5);
+  }
+  return { a, cap, arms, legs, head, eyes, express };
 }
 export const paints = [red, 0x5fa925, 0xff8421, 0x8531df, 0x0083ec, 0xff408a];
 export function tractor(p: Obj) {
@@ -184,16 +209,30 @@ export function tractor(p: Obj) {
   box(a, dark, 0, 0.78, -2.15, 1.93, 0.26, 0.26);
   box(a, brown, 0, 1.41, 0.84, 0.88, 0.18, 0.79, round);
   box(a, brown, 0, 1.72, 1.17, 0.82, 0.69, 0.19, round);
-  cyl(a, dark, 0.58, 2.22, -0.66, 0.102, 1.65);
-  cyl(a, dark, 0.58, 3.03, -0.66, 0.14, 0.12);
-  cyl(a, dark, 0, 1.67, 0.11, 0.08, 0.72);
+  const exhaust = group(a, 0.87, 2.04, -0.11);
+  cyl(exhaust, dark, 0, 0.33, 0, 0.065, 1.28);
+  cyl(exhaust, 0x47586d, 0, 0.24, 0, 0.085, 0.64);
+  for (const height of [-0.04, 0.51, 0.94])
+    cyl(exhaust, 0xb7bdca, 0, height, 0, 0.093, 0.032);
+  cyl(exhaust, dark, 0, 0.995, 0, 0.091, 0.08);
+  const column = cyl(a, dark, 0, 1.67, 0.11, 0.08, 0.72);
   const steering = group(a, 0, 2, 0.11);
   steering.rotation.x = 0.5;
-  cyl(steering, dark, 0, 0, 0, 0.325, 0.075);
+  box(
+    steering,
+    dark,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    new T.TorusGeometry(0.298, 0.039, 8, 32),
+  ).rotation.x = 1.57;
+  cyl(steering, gold, 0, 0.05, 0, 0.084, 0.08);
   box(steering, 0xbcc4cd, 0, 0.042, 0, 0.57, 0.04, 0.05);
 
   for (let i of [-1, 1]) {
-    box(body, red, i * 1.14, 2, 1, 0.85, 0.14, 1.84, round);
     ball(a, dark, i * 0.77, 1.57, -1.92, 0.25);
     ball(lights, -0xfff6b6, i * 0.77, 1.57, -2.01, 0.22);
 
@@ -257,18 +296,35 @@ export function tractor(p: Obj) {
   for (let i of [-1, 1]) {
     cyl(cage, dark, i * 0.68, 2.52, 1.34, 0.075, 2.55);
     box(canopy, 0x337829, i * 0.72, 2.44, 1.46, 0.12, 2.6, 0.12);
-    box(lamps, dark, i * 0.97, 2.25, 1.14, 0.42, 0.4, 0.39);
-    ball(lamps, -0xfffbc8, i * 0.97, 2.25, 0.95, 0.19);
-    ball(a, -red, i * 1.09, 1.96, 1.94, 0.18, 0.1, 0.068);
   }
   box(cage, dark, 0, 3.8, 1.34, 1.5, 0.15, 0.15);
   box(canopy, 0x70b529, 0, 3.76, 0.79, 2, 0.17, 2.23);
   const braking = group(a);
   for (let i of [-1, 1]) {
-    ball(braking, -0xff4851, i * 1.09, 1.96, 2.01, 0.22, 0.12, 0.08);
     cyl(a, dark, 0, 0.94, i * 1.18, 0.164, 2.52).rotation.z = Math.PI / 2;
   }
-  label(a, "JURKO", 1.14, 1.83, 1.14);
+  for (const side of [-1, 1]) {
+    box(a, 0x47586d, side * 0.44, 0.79, 1.91, 0.121, 0.156, 0.79).rotation.x =
+      0.31;
+    cyl(a, 0xcccccc, side * 0.44, 0.73, 2.27, 0.084, 0.19).rotation.z = 1.57;
+    box(a, dark, side * 0.7, 0.9, 1.85, 0.129, 0.45, 0.12).rotation.z =
+      -side * 0.42;
+    for (let j = 0; j < 3; j++)
+      box(
+        a,
+        0xd78f52,
+        side * 0.34,
+        1.53 + j * 0.17,
+        1.274,
+        0.027,
+        0.093,
+        0.027,
+      );
+    box(a, 0xf5c78b, side * 0.42, 1.09, 1.855, 0.035, 0.16, 0.036);
+  }
+  box(a, 0x47586d, 0, 0.69, 2.27, 1, 0.14, 0.16);
+  cyl(a, 0xcccccc, 0, 0.76, 2.31, 0.1, 0.23);
+  const plate = label(a, "JURKO", 1.14, 1.83, 1.14);
   let jets = group(a),
     flames = group(jets);
   for (let i of [-1, 1]) {
@@ -296,7 +352,6 @@ export function tractor(p: Obj) {
       1.57;
     box(variants[1], 0xffcd38, i * 0.783, 1.74, -1.06, 0.04, 0.12, 1.88);
     box(variants[1], dark, i * 1.04, 0.89, 0.16, 0.71, 0.12, 0.43);
-    box(variants[2], 0xffae38, 1.18 * i, 1.84, -0.35, 0.8, 0.2, 3.55);
     box(variants[3], -0xb699ff, 0.42 * i, 2, -1.05, 0.14, 0.035, 1.83);
     box(variants[3], dark, 0.8 * i, 2.38, 1.86, 0.11, 0.86, 0.14);
     for (let k of [4, 5]) {
@@ -320,11 +375,8 @@ export function tractor(p: Obj) {
         opacity: 0.23,
         depthWrite: false,
       });
-      box(cab, paint, i * 0.88, 2.03, -1.13, 0.39, 0.24, 1.9);
-      box(cab, dark, 1.12 * i, 3.24, -0.28, 0.32, 0.49, 0.21);
       box(cab, paint, 0, 3.94, 0.69, 2.35, 0.18, 2.27);
-      for (let j = 0; j < 4; j++)
-        box(cab, dark, i * 1.08, 1.94, -1.65 + j * 0.34, 0.05, 0.22, 0.13);
+
       cyl(cab, -0xff8a15, 0.78 * i, 4.14, 0.86, 0.15, 0.26);
     }
     box(roof, dark, i * 0.72, 4.23, 1, 0.1, 0.79, 0.13);
@@ -352,7 +404,7 @@ export function tractor(p: Obj) {
     }
   }
   box(variants[3], 0x6a2dc1, 0, 2.84, 1.92, 2.63, 0.13, 0.52);
-  box(variants[5], 0xd79822, 0, 1.08, 1.97, 2.16, 0.64, 0.41);
+  const weight = box(variants[5], 0xd79822, 0, 1.08, 1.97, 1.54, 0.64, 0.41);
   // Rear axle and fenders pivot as one on the articulated tractor.
   for (const index of [1, 3]) {
     pivot.add(wheels[index]);
@@ -361,9 +413,13 @@ export function tractor(p: Obj) {
   for (const m of [...body.children]) if (m.position.z > 0.5) back.add(m);
   return {
     back,
+    plate,
+    weight,
+    exhaust,
     variants,
     dual,
     steering,
+    column,
     pivot,
     shaft,
     roof,
@@ -392,12 +448,32 @@ export function snowman(p: Obj, kind = "friend") {
     scarf = zombie ? (kind === "giant" ? 0x783cba : 0x058c86) : red;
   ball(a, white, 0, 0.8, 0, 1);
   ball(a, zombie ? 0xd4f6ff : white, 0, 1.99, 0, 0.68);
+  const crystal = assets.clone("snowball");
+  crystal?.traverse((m) => {
+    if (m instanceof T.Mesh)
+      for (const o of a.children as T.Mesh[]) o.geometry = m.geometry;
+  });
+  for (let n = 0; n < 3; n++)
+    box(
+      a,
+      n % 2 ? gold : white,
+      0.47 + 0.04 * n,
+      1.15 - 0.124 * n,
+      0.8,
+      0.216,
+      0.047,
+      0.044,
+    ).rotation.z = 0.28;
+  if (kind === "giant")
+    for (const side of [-1, 1])
+      box(a, dark, side * 0.52, 0.14, 0.53, 0.74, 0.43, 1.13, round);
   cyl(a, scarf, 0, 1.52, 0, 0.75, 0.22);
   box(a, scarf, 0.47, 1.22, 0.72, 0.22, 0.66, 0.14, round).rotation.z = 0.28;
   for (let i = 0; i < 3; i++)
     ball(a, dark, 0, 0.55 + i * 0.31, 0.995 - i * 0.029, 0.09);
   for (const i of [-1, 1]) {
     let eye = group(a, i * 0.247, 2.14, 0.63);
+    eye.name = "eye";
     ball(
       eye,
       dark,
@@ -438,6 +514,8 @@ export function snowman(p: Obj, kind = "friend") {
   const cap = group(a, 0, 2.55, 0);
   cap.name = "hat";
   if (zombie) {
+    if (kind === "sleepy") cap.scale.setScalar(1.23);
+    ball(cap, white, 0, 0.69, 0, 0.53, 0.096, 0.52);
     cap.rotation.z = kind === "naughty" ? 0.41 : -0.23;
     cyl(cap, 0x302652, 0, 0.07, 0, 0.75, 0.12);
     cyl(cap, 0x413269, 0, 0.39, 0, 0.51, 0.62);
@@ -461,3 +539,5 @@ export function sled(p: Obj) {
   for (let i of [-1, 1]) ball(a, dark, i * 0.18, 2.35, -1.18, 0.06);
   return a;
 }
+
+export type CharacterRig = ReturnType<typeof boy>;

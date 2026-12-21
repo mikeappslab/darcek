@@ -1,7 +1,32 @@
 import * as T from "three";
-import { group, box, cyl, ball, dark, type Obj } from "./models";
-import { axle } from "./content";
-import { tracks, type AxleChoice, sizes } from "./runningGear";
+import { group, box, cyl, ball, dark, type Obj } from "./models.ts";
+import { axle } from "./content.ts";
+import { tracks, type AxleChoice, sizes } from "./runningGear.ts";
+
+// Bake repeated rigid details in wheel-local space. Keep the steering
+// pivot and each wheel independent so mixed equipment still articulates.
+function combine(parent: Obj, parts: T.Mesh[]) {
+  const mesh = new T.InstancedMesh(
+    parts[0].geometry,
+    parts[0].material,
+    parts.length,
+  );
+  const sync = () => {
+    let count = 0;
+    for (const part of parts)
+      if (part.visible) {
+        part.updateMatrix();
+        mesh.setMatrixAt(count++, part.matrix);
+      }
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  parts.forEach((p) => p.removeFromParent());
+  parent.add(mesh);
+  mesh.frustumCulled = false;
+  sync();
+  return sync;
+}
 
 // Separate bogies keep mixed half-tracks clear of the steering wheels.
 export function tread(parent: Obj, wheel: Obj, id: number) {
@@ -26,7 +51,9 @@ export function tread(parent: Obj, wheel: Obj, id: number) {
   const shoes = Array.from({ length: 24 }, () =>
     box(pod, 0x344055, 0, 0, 0, 0.87, 0.12, 0.153),
   );
-  const tread = wheel.children.slice(3, 19);
+  const syncShoes = combine(pod, shoes);
+  const tread = wheel.children.slice(3, 19) as T.Mesh[];
+  const syncLugs = combine(wheel, tread);
   const studs = group(wheel),
     balloon = group(wheel);
   ball(balloon, 0x18202d, 0, 0, 0, 0.44, r * 1.03, r * 1.03);
@@ -43,6 +70,48 @@ export function tread(parent: Obj, wheel: Obj, id: number) {
         0.07,
       ).rotation.x = Math.PI / 2 - a;
   }
+  combine(studs, [...studs.children] as T.Mesh[]);
+  const vLugs = group(wheel);
+  const ring = new T.TorusGeometry(r * 0.691, 0.042, 6, 26);
+  box(wheel, 0x151b26, side * 0.341, 0, 0, 1, 1, 1, ring).rotation.y = 1.57;
+  const bolts = new T.InstancedMesh(
+    new T.CylinderGeometry(0.036, 0.036, 0.047, 6),
+    new T.MeshStandardMaterial({
+      color: 0xb6c4df,
+      metalness: 0.48,
+      roughness: 0.31,
+    }),
+    8,
+  );
+  const dummy = new T.Object3D();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    dummy.position.set(
+      side * 0.425,
+      r * 0.395 * Math.cos(a),
+      r * 0.395 * Math.sin(a),
+    );
+    dummy.rotation.z = 1.57;
+    dummy.updateMatrix();
+    bolts.setMatrixAt(i, dummy.matrix);
+  }
+  wheel.add(bolts);
+  for (let j = 0; j < 16; j++) {
+    const lug = group(vLugs);
+    lug.rotation.x = (Math.PI * j) / 8;
+    for (const dir of [-1, 1])
+      box(lug, 0x273141, dir * 0.181, r, 0.01, 0.415, 0.136, 0.116).rotation.y =
+        0.49 * dir;
+  }
+  const chevrons = vLugs.children.flatMap((g) => {
+    g.updateMatrix();
+    return g.children.map((lug) => {
+      lug.applyMatrix4(g.matrix);
+      return lug as T.Mesh;
+    });
+  });
+  vLugs.clear();
+  combine(vLugs, chevrons);
   let previous = -1;
   function fit(a: AxleChoice) {
     const t = a.tyre;
@@ -53,6 +122,7 @@ export function tread(parent: Obj, wheel: Obj, id: number) {
     previous = t;
     balloon.visible = t === 4;
     studs.visible = t === 3;
+    vLugs.visible = t === 0;
     tread.forEach((lug, j) => {
       lug.rotation.order = "XYZ";
       lug.rotation.y = t === 2 || t === 5 ? (j % 2 ? 0.52 : -0.52) : 0;
@@ -61,8 +131,9 @@ export function tread(parent: Obj, wheel: Obj, id: number) {
         t === 1 ? 0.043 : t === 5 ? 0.21 : 0.16,
         t === 2 ? 0.156 : 0.098,
       );
-      lug.visible = t !== 4 || j % 2 === 0;
+      lug.visible = t !== 0 && (t !== 4 || j % 2 === 0);
     });
+    syncLugs();
   }
   function pose(radius: number, compression: number) {
     if (!pod.visible) return;
@@ -84,6 +155,7 @@ export function tread(parent: Obj, wheel: Obj, id: number) {
       );
       shoe.rotation.x = a;
     });
+    syncShoes();
   }
   return { fit, pose, pod };
 }

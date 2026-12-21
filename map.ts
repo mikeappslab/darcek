@@ -101,6 +101,23 @@ export function mapView(
       '" d="' +
       road +
       '"/>';
+  art = art.replace(
+    "#b3daff",
+    ["#b3daff", "#96e2ed", "#b7b3e8", "#608ac8"][chapter],
+  );
+  if (chapter === 1)
+    art +=
+      '<g fill="none"><path stroke="#633c35" stroke-width="18" stroke-dasharray="4 6" d="M0 275 Q150 202 315 264 T600 270"/><path stroke="#1e334b" stroke-width="9" d="M0 275 Q150 202 315 264 T600 270"/></g>';
+  if (chapter === 3)
+    art +=
+      '<path d="M0 38 Q90 2 179 28 T337 17 T595 15" stroke="#92ffdd" stroke-width="16" fill="none" opacity=".53"/>';
+  const [tx, ty] = nodes[[0, 2, 3, 5][index % 4]];
+  art +=
+    '<g transform="translate(' +
+    tx +
+    " " +
+    (ty - 59) +
+    ')" stroke="#182d50" stroke-width="2.5"><ellipse cy="14" rx="33" ry="6" fill="#5887b9" stroke="none"/><path d="M-23 4V-15H-7V-7H22V6Z" fill="#e73136"/><path d="M15-8V-22" stroke-width="4"/><circle cx="-16" cy="5" r="13" fill="#203047"/><circle cx="-16" cy="5" r="7" fill="#ffb02c"/><circle cx="18" cy="8" r="9" fill="#203047"/><circle cx="18" cy="8" r="5" fill="#ffb02c"/><circle cx="-15" cy="-21" r="7" fill="#ffd7a3"/><path d="M-25-24L-16-36L-7-24Z" fill="#ed253e"/></g>';
   if (!trial)
     art +=
       '<g transform="translate(477 235) rotate(9)"><ellipse rx="39" ry="9" cy="27" fill="#6997bf"/><circle r="30" fill="#fff"/><path fill="#423164" d="M-36 -16H36V-24H21V-49H-21V-24H-36Z"/><path stroke="#acf777" stroke-width="6" d="M-21 -31H21"/><g stroke="#203556" stroke-width="5" fill="#acff5c"><circle cx="-11" cy="-2" r="8"/><circle cx="11" cy="-2" r="8"/></g><path fill="#ff8527" d="M-4 3L-24 13L4 10Z"/><path d="M-10 15Q0 24 11 14" stroke="#1b3257" fill="none" stroke-width="4"/></g>';

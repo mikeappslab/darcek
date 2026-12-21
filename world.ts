@@ -1,3 +1,13 @@
+import { verges } from "./verges.ts";
+import { RoadSpray } from "./roadSpray.ts";
+import { snowDepth } from "./roadSurface.ts";
+import { fitEntrances, entranceTime } from "./swarms.ts";
+import { pickupScale } from "./pickup.ts";
+import { seats } from "./cockpit.ts";
+import { chassis } from "./content.ts";
+import { crowd } from "./crowd.ts";
+import { branches, farBranches, grove } from "./environment.ts";
+import { SnowSystem } from "./snow.ts";
 import { blackout, powerAt } from "./lighting.ts";
 import { landmarks, deer, star } from "./landmarks.ts";
 import type { Run } from "./rally.ts";
@@ -43,6 +53,10 @@ function pine(a: Obj, s: number, lit = false) {
       radius * (0.84 + 0.045 * variation),
       3.12,
     );
+    const style = Math.floor((variation + 1) * 4.49);
+    needles.geometry = cap.geometry = branches[style];
+    needles.rotation.y = cap.rotation.y = i * 1.15;
+    if (style >= 6) cap.scale.y *= 1.11;
     cap.rotation.z = needles.rotation.z = variation * (i % 2 ? -0.067 : 0.045);
     if (lit)
       for (let k = 0; k < 11; k++) {
@@ -93,6 +107,19 @@ function house(a: Obj, color: number, big = false) {
     }
   }
   for (let i = -9; i <= 9; i++) {
+    const x = i * 0.49,
+      y = h + 2.37 - abs(x) * 0.586;
+    peak(a, 0xc0e2ff, x, y, 4.35, 0.098, 0.46 + 0.32 * sin(i * 7)).rotation.z =
+      PI;
+    if (i % 2 === 0) box(a, brown, x, h * 0.5, 3.54, 0.064, h, 0.065);
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++)
+      box(a, 0x5e3432, side * 3.93, 0.77 + i * 0.62, 3.57, 0.48, 0.21, 0.23);
+    ball(a, white, side * 2.62, 0.45, 3.64, 1.34, 0.58, 0.67);
+    if (big) ball(a, -0xffac42, side * 2.05, 2.02, 3.764, 0.068, 0.125, 0.038);
+  }
+  for (let i = -9; i <= 9; i++) {
     let x = i * 0.51;
     ball(a, lamps[(i + 9) % 4], x, h + 2.12 - abs(x) * 0.586, 4.39, 0.133);
   }
@@ -136,18 +163,20 @@ function gate(a: Obj, w: number, end: boolean) {
 }
 const bulb = new T.IcosahedronGeometry(1, 0),
   boulder = new T.IcosahedronGeometry(1, 1);
-const solidMaterial = new T.MeshLambertMaterial(),
-  emissiveMaterial = new T.MeshBasicMaterial();
+const batchMaterials = new Map<string, T.Material>();
 export function batch(root: Obj, scene: Obj) {
   root.updateMatrixWorld(true);
   const sets = new Map<string, T.Mesh[]>();
   root.traverse((m) => {
     if (m instanceof T.Mesh) {
-      if (m.geometry.type === "SphereGeometry")
+      if (m.geometry.type === "SphereGeometry" && m.material.userData.family)
         m.geometry = m.scale.x < 0.36 ? bulb : boulder;
       let key =
         m.geometry.uuid +
-        m.material.type +
+        (m.material.userData.family ?? m.material.uuid) +
+        ":" +
+        (m.userData.detail ?? 0) +
+        ":" +
         Math.floor(m.matrixWorld.elements[12] / 128) +
         ":" +
         Math.floor(m.matrixWorld.elements[14] / 96);
@@ -156,17 +185,24 @@ export function batch(root: Obj, scene: Obj) {
     }
   });
   for (let ms of sets.values()) {
-    let a = new T.InstancedMesh(
-      ms[0].geometry,
-      ms[0].material instanceof T.MeshBasicMaterial
-        ? emissiveMaterial
-        : solidMaterial,
-      ms.length,
-    );
+    const source = ms[0].material as T.MeshStandardMaterial,
+      family = source.userData.family;
+    let material: T.Material = source;
+    if (family) {
+      if (!batchMaterials.has(family)) {
+        const shared = source.clone();
+        shared.color.setScalar(1);
+        batchMaterials.set(family, shared);
+      }
+      material = batchMaterials.get(family)!;
+    }
+    const a = new T.InstancedMesh(ms[0].geometry, material, ms.length);
     ms.forEach((m, i) => {
       a.setMatrixAt(i, m.matrixWorld);
-      a.setColorAt(i, (m.material as T.MeshBasicMaterial).color);
+      if (family) a.setColorAt(i, (m.material as T.MeshBasicMaterial).color);
     });
+    if (branches.includes(ms[0].geometry)) a.userData.branch = ms[0].geometry;
+    if (ms[0].userData.detail) a.userData.detail = ms[0].userData.detail;
     a.castShadow = !(a.material instanceof T.MeshBasicMaterial);
     a.receiveShadow = true;
     scene.add(a);
@@ -176,7 +212,10 @@ export function batch(root: Obj, scene: Obj) {
 const colors = [
   0x495367, 0xb0cbe1, 0x948774, 0x65c9f4, 0x855739, 0xe5f2ff, 0xa16942,
 ];
-function terrain(track: Track, root: Obj) {
+function terrain(track: Track, root: Obj, mask: SnowSystem) {
+  const samples: number[] = [],
+    cover: number[] = [];
+  const surface = mask.material();
   const vertices: number[] = [],
     rgb: number[] = [],
     faces: number[] = [];
@@ -344,6 +383,8 @@ function terrain(track: Track, root: Obj) {
       for (let j = 0; j < 4; j++) {
         let p = (j < 2 ? last : row)[i + (j % 2)];
         vertices.push(p.x, p.y, p.z);
+        samples.push(p.across, p.d, mat);
+        cover.push(snowDepth(track, p.across, p.d, p.c));
         if (track.inJunction(d, 6) && !exterior) {
           const trackMark = abs(abs(p.across) - 1.2) < 0.6;
           const margin = p.divider
@@ -373,7 +414,31 @@ function terrain(track: Track, root: Obj) {
           rgb.push(woodsColor.r, woodsColor.g, woodsColor.b);
         } else rgb.push(color.r, color.g, color.b);
       }
-      faces.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+      // Resolve the moving ridges around tyres and the V blade without
+      // increasing the tessellation of the distant mountains or the verges.
+      // Keep identical edge vertices on successive rows, even where the
+      // road widens near a fork. Otherwise the height offset opens cracks.
+      const slices = [2, 2, 2, 6, 2, 6, 2, 2, 2][i - 8] ?? 1;
+      let left = n,
+        back = n + 2;
+      for (let k = 1; k <= slices; k++) {
+        const end = k >= slices;
+        const right = end ? n + 1 : vertices.length / 3,
+          front = end ? n + 3 : right + 1;
+        if (!end)
+          for (const vi of [n, n + 2]) {
+            const u = k / slices;
+            for (const data of [vertices, samples, rgb])
+              for (let ch = 0; ch < 3; ch++) {
+                const start = vi * 3 + ch;
+                data.push(data[start] * (1 - u) + data[start + 3] * u);
+              }
+            cover.push(cover[vi] * (1 - u) + cover[vi + 1] * u);
+          }
+        faces.push(left, right, back, right, front, back);
+        left = right;
+        back = front;
+      }
     }
     previous = d;
     last =
@@ -382,23 +447,23 @@ function terrain(track: Track, root: Obj) {
         : row;
     if (d % 96 === 0 || d === to) {
       flush();
-      vertices.length = rgb.length = faces.length = 0;
+      cover.length =
+        samples.length =
+        vertices.length =
+        rgb.length =
+        faces.length =
+          0;
     }
   }
   function flush() {
     let g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
+    g.setAttribute("station", new T.Float32BufferAttribute(samples, 3));
+    g.setAttribute("snowCover", new T.Float32BufferAttribute(cover, 1));
     g.setIndex(faces);
     g.computeVertexNormals();
-    let a = new T.Mesh(
-      g,
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 0.8,
-        side: T.DoubleSide,
-      }),
-    );
+    let a = new T.Mesh(g, surface);
     a.receiveShadow = true;
     a.userData.unique = true;
     root.add(a);
@@ -429,7 +494,8 @@ export function landscape(track: Track) {
       type,
       swing: 0,
     });
-  terrain(track, root);
+  const masks = [new SnowSystem(track), new SnowSystem(track.shortcut!)];
+  terrain(track, root, masks[0]);
   for (const o of track.hazards) {
     if (o.type !== "pine") continue;
     const tree = place(o.d, o.x, -0.23);
@@ -600,6 +666,13 @@ export function landscape(track: Track) {
         if (id === 4) a.position.x += side * 11;
         a.position.y -= 1.4;
         pine(a, 1 + rand() * 2.1);
+        const density = (((d + side * 7) % 97) + 97) % 97;
+        a.traverse(
+          (o) =>
+            (o.userData.detail =
+              density < 40 ? 1 : density < 65 ? 2 : density < 85 ? 3 : 4),
+        );
+        if (d % 48 === 0) grove(place(d, side * (w + 5.25)), Math.abs(d / 48));
       }
       if (town && d % 24 === 0) {
         let a = place(d, side * (w + 1.5));
@@ -754,7 +827,7 @@ export function landscape(track: Track) {
       box(a, plank, 0, 0, 0, track.limit(d) * 2, 0.41, 1.06);
     }
   const alt = track.shortcut!;
-  terrain(alt, root);
+  terrain(alt, root, masks[1]);
   for (let j of [-1, 1]) {
     const post = place(track.fork - 6, j * (track.width(track.fork - 6) + 2.5));
     const shortcut = j === track.side;
@@ -979,6 +1052,7 @@ export function landscape(track: Track) {
   }
   const animate = landmarks(track, root, fixed);
   track.indexHazards();
+  for (const g of track.swarms) if (g.forest) fitEntrances(track, g);
   // Place each authored roadside object in the same frame as the road mesh.
   function bend(o: Obj) {
     let pt = (o.userData.lane ?? track).point(o.position.x, -o.position.z);
@@ -991,7 +1065,12 @@ export function landscape(track: Track) {
   const chunks = root.children.filter((o) => o instanceof T.InstancedMesh);
   for (let o of chunks) o.computeBoundingSphere();
   root.add(startArch);
+  const roadChunks = root.children.filter(
+    (m): m is T.Mesh => m instanceof T.Mesh && m.userData.unique,
+  );
+  for (const m of roadChunks) m.geometry.computeBoundingSphere();
   const lanes = [track, alt];
+  const people = crowd(root);
   const objects = lanes.flatMap((lane) =>
     lane.hazards
       .filter((o) => !["pine", "house", "outcrop"].includes(o.type))
@@ -1057,9 +1136,95 @@ export function landscape(track: Track) {
           q: m.quaternion.clone(),
           s: m.scale.clone(),
         }));
-        return { a, o, lane, parts, initial, dirty: false };
+        let distant: Obj | undefined;
+        if (o.type === "snowman") {
+          distant = group(a);
+          ball(distant, white, 0, 0.8, 0, 1).geometry = boulder;
+          ball(distant, white, 0, 2, 0, 0.68).geometry = boulder;
+          cyl(
+            distant,
+            o.kind === "friend" ? red : 0x342456,
+            0,
+            2.77,
+            0,
+            0.51,
+            0.63,
+          );
+          if (o.kind !== "friend")
+            box(distant, -0x96ff55, 0, 2.1, 0.64, 0.65, 0.18, 0.12);
+        }
+        // The animated snow rigs feed the instanced batches, never the main scene.
+        if (distant) root.remove(a);
+        const nearBatch = distant ? people.register(a.children[0]) : undefined;
+        const farBatch = distant ? people.register(distant) : undefined;
+        return {
+          a,
+          o,
+          lane,
+          parts,
+          initial,
+          distant,
+          nearBatch,
+          farBatch,
+          dirty: false,
+        };
       }),
   );
+  people.build();
+  // A low snow-laden bough conceals each entrance even at minimum tree density.
+  const cover = objects.flatMap(({ o, lane }) => {
+    const gate = o.member?.entrance;
+    if (!gate) return [];
+    const x = gate.side * (gate.origin + 0.68),
+      pt = lane.point(x, o.d + 0.68);
+    const tree = group(root, pt.x, lane.ground(x, o.d) + 0.67, pt.z);
+    const bough = group(tree);
+    for (const layer of [0, 1]) {
+      const m = box(
+        bough,
+        layer ? white : 0x155755,
+        0,
+        0.33 * layer,
+        0,
+        1.56 - 0.18 * layer,
+        1.54,
+        1.45,
+        branches[4],
+      );
+      m.castShadow = false;
+    }
+    const eyes = group(tree, -gate.side * 0.57, 1.37, 0.32);
+    tree.rotation.y = -pt.a;
+    for (const j of [-1, 1])
+      ball(eyes, -0x96ff44, j * 0.21, 0, 0, 0.141, 0.174, 0.14);
+    return [{ tree, bough, eyes, o, gate }];
+  });
+  const foot = new T.Object3D();
+  const prints = new T.InstancedMesh(
+    boulder,
+    new T.MeshBasicMaterial({
+      color: 0x6888ae,
+      transparent: true,
+      opacity: 0.43,
+      depthWrite: false,
+    }),
+    64,
+  );
+  const puffs = new T.InstancedMesh(
+    boulder,
+    new T.MeshBasicMaterial({
+      color: 0xe9f9ff,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+    }),
+    64,
+  );
+  for (const cloud of [prints, puffs]) {
+    cloud.frustumCulled = false;
+    cloud.count = 0;
+    root.add(cloud);
+  }
   const pickups = lanes.flatMap((lane) =>
     lane.prizes.map((p) => {
       const a = group(root, p.x, lane.ground(p.x, p.d) + 1, -p.d);
@@ -1090,20 +1255,53 @@ export function landscape(track: Track) {
           peak(a, -gold, 0, k * 0.59, 0, 0.82, 1.22).rotation.x =
             k > 0 ? 0 : PI;
       } else star(a, 0.96);
-      return { a, p, lane };
+      return { a, p, lane, authored: a.scale.x };
     }),
   );
+  const spray = new RoadSpray(root),
+    updateVerges = verges(root);
   return {
     root,
-    update(r: Run, t: number) {
-      let d = r.d,
-        eye = r.track.point(r.x, d);
+    spray,
+    masks,
+    update(
+      r: Run,
+      t: number,
+      density = 1,
+      reduced = false,
+      replaying = false,
+      d = r.d,
+      lateral = r.x,
+      cockpit = false,
+    ) {
+      updateVerges(r.track, d, density);
+      spray.draw(r, masks[Number(r.track.fast)], d, replaying, reduced);
+      const eye = r.track.point(lateral, d);
       startArch.visible = d < 12;
       animate(r, t);
+      const reach =
+        ((root.parent as T.Scene | null)?.fog as T.Fog | null)?.far || 220;
+      for (const m of roadChunks) {
+        const b = m.geometry.boundingSphere!;
+        m.visible =
+          Math.hypot(b.center.x - eye.x, b.center.z - eye.z) <
+          reach + 26 + b.radius;
+      }
       for (let o of chunks) {
         let b = o.boundingSphere!,
           delta = Math.hypot(b.center.x - eye.x, b.center.z - eye.z);
-        o.visible = delta < b.radius + 202;
+        o.visible =
+          delta < b.radius + Math.min(reach + 26, 202) &&
+          (!o.userData.detail ||
+            o.userData.detail <=
+              (density === 1 ? 4 : density > 0.8 ? 3 : density > 0.6 ? 2 : 1));
+        if (o.userData.branch) {
+          o.geometry =
+            delta - b.radius > 30 * density || density < 0.5
+              ? farBranches
+              : o.userData.branch;
+          o.position.x = reduced ? 0 : 0.043 * sin(t * 1.3 + b.center.z);
+        }
       }
       chimneySmoke.forEach(({ cloud, x, y }, i) => {
         const u = (i / 3 + t * 0.29) % 1;
@@ -1111,12 +1309,76 @@ export function landscape(track: Track) {
         cloud.position.x = x + u * u * 2.7;
         cloud.scale.setScalar(0.54 * sin(u * PI));
       });
+      prints.count = puffs.count = 0;
+      for (const { tree, bough, eyes, o, gate } of cover) {
+        tree.visible = Math.abs(o.d - d) < 130;
+        if (!tree.visible) continue;
+        const m = o.member!,
+          f = m.group.forest!;
+        const age =
+          (t * r.profile.pace - m.group.wake) / f.pace - gate.delay * 0.46;
+        const u = entranceTime(m, t * r.profile.pace);
+        eyes.visible = age >= 0 && u < 0;
+        bough.rotation.z =
+          reduced || age < 0 || u > 0.68
+            ? 0
+            : 0.15 *
+              sin((Math.min(1, age * 3) * PI) / 2) *
+              sin(19 * age) *
+              Math.min(1, (0.68 - u) * 4);
+        if (!reduced && age > 0 && age < 1)
+          for (let k = 0; k < 4 && puffs.count < 64; k++) {
+            const a = (age + 0.25 * k) % 1;
+            foot.position.copy(tree.position);
+            foot.position.x -= gate.side * (0.53 + a * k * 0.39);
+            foot.position.y += 1.09 - 1.6 * a * a;
+            foot.scale.setScalar(0.24 * sin(PI * a));
+            foot.updateMatrix();
+            puffs.setMatrixAt(puffs.count++, foot.matrix);
+          }
+      }
+      people.begin(density);
       for (const item of objects) {
         const { a, o, lane, parts, initial } = item;
+        const hit = o.contact;
+        const age = hit ? t - hit.time : Infinity;
+        const broken = o.broken && age >= 0;
+        if (
+          (broken && age >= (o.member ? 1.75 : 3.2)) ||
+          (o.kind &&
+            lane === r.track &&
+            (abs(o.d - d) * lane.scale > 216 ||
+              (!replaying &&
+                density < 0.8 &&
+                o.d < d - 19 &&
+                abs(r.yaw) < 1 &&
+                !broken)))
+        ) {
+          a.visible = false;
+          continue;
+        }
+        if (
+          o.member?.entrance &&
+          entranceTime(o.member, t * r.profile.pace) < 0
+        ) {
+          a.visible = false;
+          continue;
+        }
         const x = obstacleX(o, t * r.profile.pace),
           pt = lane.point(x, o.d);
-        a.visible = Math.hypot(pt.x - eye.x, pt.z - eye.z) < 145;
+        const distance = Math.hypot(pt.x - eye.x, pt.z - eye.z);
+        a.visible = distance < 145;
         if (!a.visible) continue;
+        if (item.distant) {
+          const far = !broken && distance > 21 + density * 29;
+          item.distant.visible = far;
+          a.children[0].visible = !far;
+          if (far) {
+            a.position.set(pt.x, lane.ground(x, o.d), pt.z);
+            item.farBatch!();
+            continue;
+          }
+        }
         if (o.swing) {
           a.position.set(
             pt.x,
@@ -1125,34 +1387,7 @@ export function landscape(track: Track) {
           );
           a.rotation.z = -x / (o.type === "log" ? 0.85 : 1.48);
         }
-        const hit = o.contact;
-        const age = hit ? t - hit.time : Infinity;
-        if (o.kind) {
-          const across = o.broken && hit ? hit.x : x;
-          const origin = lane.point(across, o.d);
-          a.position.set(origin.x, lane.ground(across, o.d), origin.z);
-          const man = a.children[0],
-            bounce = o.kind === "friend" && age < 1 ? sin(PI * age) : 0;
-          man.rotation.z = o.broken
-            ? 0
-            : bounce * 0.36 +
-              sin(t * 3 + o.d) * (o.kind === "friend" ? 0.025 : 0.1);
-          man.scale.set(
-            1 + 0.28 * bounce,
-            1 - 0.44 * bounce,
-            1 + 0.28 * bounce,
-          );
-          for (const part of parts) {
-            if (part.name === "hat" && o.kind === "friend")
-              part.position.y = 2.55 + 2.6 * bounce;
-            if (part.name === "mitten" && !o.broken)
-              part.rotation.x =
-                o.kind === "friend"
-                  ? 0.14 + 0.55 * sin(t * 4 + o.d)
-                  : 1.14 + 0.24 * cos(t * 5);
-          }
-        }
-        if (!o.broken && item.dirty) {
+        if (!broken && item.dirty) {
           parts.forEach((m, k) => {
             m.position.copy(initial[k].p);
             m.quaternion.copy(initial[k].q);
@@ -1160,13 +1395,111 @@ export function landscape(track: Track) {
           });
           item.dirty = false;
         }
-        if (o.broken && hit) {
+        if (o.kind) {
+          if (o.kind !== "friend" && !broken && distance < 32) {
+            const cadence = o.member?.entrance
+              ? 4
+              : o.kind === "sleepy"
+                ? 1.5
+                : 3.1;
+            const cycle = t * cadence;
+            const phaseOffset = o.member ? o.member.index * 0.19 : 0;
+            for (let k = 0; k < 4 && prints.count < 64; k++) {
+              const phase = Math.floor(cycle + phaseOffset) - k;
+              const d = o.d + (phase % 2 ? 0.34 : -0.34);
+              if (
+                o.member?.entrance &&
+                entranceTime(
+                  o.member,
+                  ((phase - phaseOffset) * r.profile.pace) / cadence,
+                ) < 0
+              )
+                continue;
+              const px = obstacleX(
+                o,
+                ((phase - phaseOffset) * r.profile.pace) / cadence,
+              );
+              const p = lane.point(px, d),
+                y = lane.ground(px, d);
+              foot.position.set(p.x, y + 0.056, p.z);
+              foot.rotation.set(Math.atan(lane.grade(d)), -p.a, 0, "YXZ");
+              foot.scale.set(0.22, 0.044, 0.14);
+              foot.updateMatrix();
+              prints.setMatrixAt(prints.count++, foot.matrix);
+              if (!k && !reduced) {
+                const u = cycle + phaseOffset - phase;
+                foot.position.y += 0.31 * u;
+                foot.position.x += 0.34 * u;
+                foot.scale.set(0.26, 0.26, 0.23).multiplyScalar(sin(u * PI));
+                foot.updateMatrix();
+                puffs.setMatrixAt(puffs.count++, foot.matrix);
+              }
+            }
+          }
+          const across = broken && hit ? hit.x : x;
+          const origin = broken ? lane.point(across, o.d) : pt;
+          a.position.set(origin.x, lane.ground(across, o.d), origin.z);
+          const man = a.children[0],
+            bounce =
+              o.kind === "friend" && age >= 0 && age < 1 ? sin(PI * age) : 0;
+          const beat = t * r.profile.pace * 5.4 - (o.member?.index ?? 0) * 0.62;
+          const reaction =
+            o.member && !broken && !reduced
+              ? Math.max(
+                  0,
+                  1 -
+                    Math.abs(
+                      t * r.profile.pace -
+                        o.member.group.wake -
+                        o.member.index * 0.085 -
+                        0.36,
+                    ) *
+                      2.7,
+                )
+              : 0;
+          man.position.y =
+            o.member && !broken && !reduced
+              ? 0.085 * abs(sin(beat)) + reaction * 0.27
+              : 0;
+          man.rotation.z = broken
+            ? 0
+            : bounce * 0.36 +
+              sin(o.member ? beat : t * 3 + o.d) *
+                (o.kind === "friend" || reduced ? 0.025 : 0.1);
+          man.scale.set(
+            1 + 0.28 * bounce,
+            1 - 0.44 * bounce,
+            1 + 0.28 * bounce,
+          );
+          for (const part of parts) {
+            if (part.name === "eye" && !broken) {
+              const near = Math.max(0, 1 - Math.abs(d - o.d) / 14);
+              part.scale.y = (t + o.d) % 3.5 < 0.14 ? 0.12 : 1 + near * 0.27;
+              part.rotation.y = 0.23 * Math.sin(t * 2 + o.d);
+            }
+            if (part.name === "hat" && o.kind === "friend")
+              part.position.y = 2.55 + 2.6 * bounce;
+            if (part.name === "mitten" && !broken)
+              part.rotation.x =
+                o.kind === "friend"
+                  ? 0.14 + 0.55 * sin(t * 4 + o.d)
+                  : 1.14 +
+                    (reduced ? 0.08 : 0.24) * cos(beat) +
+                    reaction * 0.67;
+          }
+        }
+        if (broken && hit) {
           item.dirty = true;
           a.visible = age >= 0 && age < 3.2;
           if (!a.visible) continue;
           parts.forEach((m, k) => {
-            // Snow body is replaced by the powder and chunk emitters.
-            if (o.kind && k < 2) {
+            // Powder replaces the body. Tiny buttons need no individual
+            // ground queries on the low and medium presets.
+            if (
+              o.kind &&
+              (k < 2 ||
+                (density < 0.8 && !m.name && initial[k].s.length() < 0.32))
+            ) {
               m.scale.setScalar(0);
               return;
             }
@@ -1200,17 +1533,45 @@ export function landscape(track: Track) {
             m.quaternion.copy(u.q);
             m.rotateX(drift * spin * 11);
             m.rotateY(drift * seed * 14);
-            m.scale.copy(u.s).multiplyScalar(min(1, (3.2 - age) * 1.8));
+            const fade = o.member
+              ? min(1, (1.75 - age) * 1.5) *
+                max(0.28, 1 - age * (m.name === "hat" ? 0.92 : 1.55))
+              : min(1, (3.2 - age) * 1.8);
+            m.scale.copy(u.s).multiplyScalar(fade);
           });
         }
+        item.nearBatch?.();
       }
-      for (const { a, p, lane } of pickups) {
+      people.flush();
+      prints.instanceMatrix.needsUpdate =
+        puffs.instanceMatrix.needsUpdate = true;
+      const heading = eye.a + r.yaw,
+        sn = sin(heading),
+        cs = cos(heading);
+      for (const { a, p, lane, authored } of pickups) {
         a.visible =
           !p.taken &&
           (p.d > d - 1.6 ||
             (lane !== r.track && p.d > lane.fork && p.d < lane.merge)) &&
           Math.hypot(a.position.x - eye.x, a.position.z - eye.z) < 125;
         if (a.visible) {
+          const dx = a.position.x - eye.x,
+            dz = a.position.z - eye.z;
+          const size = cockpit
+            ? pickupScale(
+                dx * sn - dz * cs,
+                dx * cs + dz * sn,
+                p.type,
+                chassis[r.vehicle].scale,
+                seats[r.vehicle].z,
+                r.gear,
+              )
+            : 1;
+          a.scale.setScalar(authored * size);
+          if (size === 0) {
+            a.visible = false;
+            continue;
+          }
           const ramp = lane.ramps.find(
             (j) =>
               p.d > j.at && (p.d - j.at) * lane.metric(j.at) <= j.gap + 1.1,
@@ -1235,6 +1596,11 @@ export function landscape(track: Track) {
       }
     },
     dispose() {
+      spray.dispose();
+      people.dispose();
+      prints.material.dispose();
+      puffs.material.dispose();
+      masks.forEach((m) => m.dispose());
       root.traverse((o) => {
         if (o instanceof T.InstancedMesh) o.dispose();
         if (o instanceof T.Mesh && o.userData.unique) {

@@ -120,7 +120,7 @@ try {
   await click("garage");
   await click("tab4");
   const save = await saved();
-  assert.equal(save.version, 6);
+  assert.equal(save.version, 7);
   assert.equal(save.required, undefined);
   assert.deepEqual(save.setups[0], [
     { tyre: 5, size: 2 },
