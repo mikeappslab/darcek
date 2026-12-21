@@ -1,3 +1,12 @@
+import { wagon, loadingBays } from "./wagon.ts";
+import {
+  towPose,
+  blendTow,
+  prepareJob,
+  trailers,
+  type Tow,
+} from "./trailers.ts";
+import { hydraulic, roadsideSound } from "./sound";
 import { snowfall, visibility } from "./weather.ts";
 import { RenderPose, Ring, stepSeconds } from "./motion.ts";
 import { EnvironmentSystem } from "./environment";
@@ -64,6 +73,17 @@ export function create(
   const film = director(scene, rig, camera);
   const powderFX = powder(scene, rig);
   let bay: ReturnType<typeof garage> | undefined;
+  let trailer: ReturnType<typeof wagon> | undefined,
+    bays: ReturnType<typeof loadingBays> | undefined;
+  const hitch = towPose(),
+    replayHitch = towPose(),
+    pin = new V(),
+    loadingEye = new V(),
+    loadingTarget = new V();
+  function hitchSetup(opt?: Tow) {
+    trailer?.dispose();
+    trailer = opt ? wagon(scene, opt) : undefined;
+  }
   let azimuth = 0.17,
     zoom = 1,
     spin = true,
@@ -176,6 +196,7 @@ export function create(
     paused = true,
     preview = false,
     lamps = false,
+    idleTime = 0,
     ending = 0,
     notified = false,
     settings: Options;
@@ -197,6 +218,8 @@ export function create(
     damage: 0,
     braking: false,
     plough: 0,
+    tow: towPose(),
+    towAir: false,
   });
   const approach = new Ring(48, newPose),
     poses = new Ring(600, newPose);
@@ -277,6 +300,40 @@ export function create(
     clear();
     if (value) motor(-1);
   }
+  function horn() {
+    if (paused || movie || replay >= 0 || run.outcome || run.job?.phase) return;
+    level.life.honk(run.time + idleTime);
+    tone(settings.mods.includes(5) ? 412 : 195, 0.33, 0.23, "sawtooth");
+  }
+  function blade() {
+    if (
+      paused ||
+      movie ||
+      replay >= 0 ||
+      !run.equippedBlade ||
+      run.outcome ||
+      run.recover ||
+      run.job?.phase
+    )
+      return;
+    run.toggleBlade();
+    hydraulic(!run.lowering);
+  }
+  function transfer() {
+    const job = run.job;
+    if (
+      paused ||
+      movie ||
+      replay >= 0 ||
+      !job ||
+      (!job.phase && !job.canPark(run))
+    )
+      return;
+    if (!job.phase) hydraulic(!job.loaded);
+    job.action(run);
+    clear();
+    instant = true;
+  }
   window.addEventListener("keydown", (e) => {
     if (!paused && movie === "end" && ["KeyW", "ArrowUp"].includes(e.code)) {
       keys.add(e.code);
@@ -284,6 +341,12 @@ export function create(
       return;
     }
     if (paused || movie || run.outcome) return;
+    if (e.code === "KeyP" || e.code === "KeyE") {
+      e.preventDefault();
+      if (!e.repeat) (e.code === "KeyP" ? blade : transfer)();
+      return;
+    }
+    if (run.job?.phase) return;
     if (e.code === "KeyV" && !e.repeat) {
       toggleReplay();
       return;
@@ -304,8 +367,7 @@ export function create(
     if (e.code === "ShiftLeft" || e.code === "ShiftRight")
       boostRequested = true;
     if (e.code === "KeyL") lamps = !lamps;
-    if (e.code === "KeyH")
-      tone(settings.mods.includes(5) ? 412 : 195, 0.33, 0.23, "sawtooth");
+    if (e.code === "KeyH") horn();
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
   window.addEventListener("pointerdown", (e) => {
@@ -345,6 +407,16 @@ export function create(
   const { car, lamp, driver } = rig;
   function paintPreview(canvas: HTMLCanvasElement) {
     car.a.rotation.y = azimuth;
+    const offset = trailer ? 3.22 : 0;
+    car.a.position.set(-sin(azimuth) * offset, 0, -cos(azimuth) * offset);
+    bay!.shadow.position.set(car.a.position.x, 0.009, car.a.position.z);
+    if (trailer) {
+      car.pivot.localToWorld(pin.set(0, 0.76, 2.31));
+      trailer.draw(
+        { ...towPose(), x: pin.x, y: pin.y, z: pin.z, yaw: -azimuth },
+        trailer.option.loaded,
+      );
+    }
     bay!.animate(rotatePreview ? performance.now() * 0.001 : 0);
     bay!.shadow.rotation.z = azimuth;
     pipeline.render(scene, camera, 8.6);
@@ -369,12 +441,18 @@ export function create(
     contact.visible = false;
     bay ??= garage(scene);
     bay.room.visible = true;
+    bay.extend(!!s.tow);
     powderFX.reset();
     preview = true;
     garageCanvas = canvas;
     film.hide();
     renderer.domElement.hidden = true;
     rig.configure(s);
+    if (s.tow && (!trailer || trailer.option.index !== s.tow.index)) {
+      azimuth = -0.55;
+      zoom = 1;
+    }
+    hitchSetup(s.tow);
     car.a.position.set(0, 0, 0);
     car.a.rotation.set(0, 0.17, 0);
     driver.head.rotation.set(0, 0, 0);
@@ -413,6 +491,10 @@ export function create(
       if (s.setups?.[s.vehicle]?.some((a) => a.size === 2 || a.tyre === 5))
         fov += 3;
       camera.position.set(-5.65, 4.36, -6.47);
+      if (s.tow) {
+        camera.position.set(-10.2, 6.6, -10.65);
+        fov = 42 * max(1, 1.42 / camera.aspect);
+      }
       camera.lookAt(0, s.vehicle >= 4 ? 1.99 : 1.62, 0);
       repaint();
     };
@@ -492,7 +574,14 @@ export function create(
     focus = new V(),
     instant = true,
     sky = 0;
-  function start(id: number, s: Options, intro = false, practice = false) {
+  function start(
+    id: number,
+    s: Options,
+    intro = false,
+    practice = false,
+    job = -1,
+    drive?: import("./kykula").Drive,
+  ) {
     if (bay) bay.room.visible = false;
     powderFX.reset();
     movie = intro ? "intro" : "";
@@ -519,13 +608,17 @@ export function create(
     let tr: Track;
     if (
       !level ||
+      job >= 0 ||
+      run.job ||
       run.track.id !== id ||
+      run.track.drive?.style !== drive ||
       run.track.practice !== practice ||
       (!practice && run.trial !== s.trial)
     ) {
       level?.dispose();
-      tr = new Track(id, undefined, practice);
+      tr = new Track(id, undefined, practice, drive);
       tr.layout(s.trial);
+      if (job >= 0) prepareJob(tr);
       level = landscape(tr);
       scene.add(level.root);
     } else tr = run.track.main;
@@ -537,7 +630,12 @@ export function create(
       practice || s.trial,
       s.gear,
       s.setups?.[s.vehicle],
+      s.tow,
+      job,
     );
+    level.life.reset(roadsideSound);
+    hitchSetup(run.tow?.config);
+    bays = run.job ? loadingBays(level.root, run) : undefined;
     replay = -1;
     motionPose = new RenderPose(run);
     impactClip = false;
@@ -548,6 +646,7 @@ export function create(
     flash = 0;
     level.root.visible = true;
     instant = true;
+    idleTime = 0;
     ending = 0;
     notified = false;
     for (let p of parts) p.life = 0;
@@ -682,8 +781,9 @@ export function create(
   function advance(dt: number) {
     if (run.outcome) {
       run.impacts.length = 0;
-      if (run.outcome === "win" && run.track.id === finalStage && !run.trial) {
+      if (run.outcome === "win" && run.track.drive && !run.trial && !notified) {
         movie = "end";
+        if (trailer) trailer.root.visible = false;
         powderFX.reset();
         filmTime = 0;
         car.flames.visible = false;
@@ -711,6 +811,8 @@ export function create(
     const boosting = run.boost,
       air = run.air,
       recover = run.recover;
+    const transferring = run.job?.phase,
+      previousLane = run.track;
     let event = run.eventTime;
     motionPose.capture();
     run.step(
@@ -724,7 +826,36 @@ export function create(
     );
     boostRequested = false;
     const terrain = level.masks[Number(run.track.fast)];
-    terrain.step(run);
+    if (transferring && run.job?.phase) {
+      const count = [3, 2, 3, 1][run.job.index];
+      const u = run.job.progress * count;
+      if (Math.floor(u + 0.12) !== Math.floor(u + 0.12 - (dt * count) / 3.6))
+        effect("shift", 0.36);
+    }
+    if (transferring && !run.job?.phase) {
+      instant = true;
+      tone(880, 0.22, 0.11);
+      clear();
+    }
+    for (let i = 0; i < level.masks.length; i++) {
+      const mask = level.masks[i],
+        lane = i ? run.track.main.shortcut! : run.track.main;
+      if (previousLane !== run.track || recover || run.recover)
+        mask.disconnect();
+      if (
+        !transferring &&
+        !recover &&
+        !run.recover &&
+        run.time > 0 &&
+        !run.outcome
+      )
+        mask.age(lane, run.d);
+      if (!transferring && !recover && !run.recover) {
+        if (mask === terrain) mask.step(run);
+        else mask.trail(run, lane);
+      }
+      mask.flush();
+    }
     level.spray.step(run, terrain, settings.reduced);
     if (gear !== run.driveGear) effect("shift", 0.25);
     if (!boosting && run.boost) effect("ignition");
@@ -743,7 +874,10 @@ export function create(
       }
     }
     for (const cue of run.warnings) forestCue(cue.side, cue.step);
-    for (const hit of run.contacts) contactSound(hit);
+    for (const hit of run.contacts) {
+      contactSound(hit);
+      level.life.hit(hit, run.track, run.time + idleTime);
+    }
     for (const hit of run.impacts) {
       if (
         hit.o.kind &&
@@ -858,7 +992,8 @@ export function create(
     }
   }
   const nightFog = new T.Color(0x485a76),
-    dayFog = new T.Color(0xc9deec);
+    dayFog = new T.Color(0xc9deec),
+    summitFog = new T.Color(0x9eb7d1);
   const trunk = new V(),
     offsetSun = new V(-48, 68, 31);
   function draw(dt: number, alpha = 1) {
@@ -870,7 +1005,8 @@ export function create(
       h = r.yaw;
     const pt = tr.point(r.x, r.d),
       worldYaw = h + pt.a;
-    const cockpit = settings.cockpit && !r.outcome && !movie;
+    const cockpit = settings.cockpit && !r.outcome && !movie && !r.job?.phase;
+    if (!r.time) idleTime += dt;
     level.update(
       r,
       r.time + ending,
@@ -880,6 +1016,7 @@ export function create(
       r.d,
       r.x,
       cockpit,
+      r.time + idleTime,
     );
     const body = car.a;
     const motion = settings.reduced || r.air ? 0 : 1;
@@ -950,6 +1087,25 @@ export function create(
       vibration * 0.6,
     );
 
+    if (r.equippedBlade)
+      rig.liftBlade(0.72 * r.bladeLift + max(0, r.land * 0.35));
+    if (trailer && r.tow) {
+      const z = r.tow;
+      blendTow(hitch, z.prev, z.current, instant || r === run ? 1 : alpha);
+      car.pivot.localToWorld(pin.set(0, 0.76, 2.31));
+      hitch.x = pin.x;
+      hitch.y = pin.y;
+      hitch.z = pin.z;
+      trailer.root.visible = !movie;
+      trailer.draw(
+        hitch,
+        z.config.loaded,
+        r.job?.phase,
+        r.job?.progress,
+        z.air,
+      );
+      bays?.(r.time, settings.reduced);
+    }
     driver.express(
       r.time,
       r.air || r.boost || win || powderFX.surprise
@@ -978,7 +1134,9 @@ export function create(
     );
     car.flames.visible = r.boost > 0;
     car.flames.children.forEach(
-      (o, i) => (o.scale.z = 0.98 + sin(34 * r.time + i) * 0.22),
+      (o, i) =>
+        (o.scale.z =
+          (trailer ? 0.62 : 1) * (0.98 + sin(34 * r.time + i) * 0.22)),
     );
     const fog = scene.fog as T.Fog,
       storm = tr.weather(r.d);
@@ -989,7 +1147,9 @@ export function create(
     const lightning = tr.id === 11 && storm > 0.37 && r.time % 11 < 0.19;
     if (lightning && !flash) tone(54, 0.97, 0.34, "triangle");
     flash = lightning ? 1 : 0;
-    hemi.intensity = palette[sky][4] + (!settings.reduced ? flash * 1.15 : 0);
+    hemi.intensity =
+      palette[sky][4] * (tr.adventure ? 1 - front.storm * 0.18 : 1) +
+      (!settings.reduced ? flash * 1.15 : 0);
     const forkView = max(
       0,
       min(
@@ -1002,7 +1162,10 @@ export function create(
     fog.near = front.near;
     fog.color
       .copy(uniforms.low.value)
-      .lerp(sky === 3 ? nightFog : dayFog, front.storm * 0.82);
+      .lerp(
+        sky === 3 ? nightFog : tr.adventure ? summitFog : dayFog,
+        front.storm * 0.82,
+      );
     uniforms.whiteout.value = front.storm;
     uniforms.mist.value.copy(fog.color);
     for (const mask of level.masks)
@@ -1072,7 +1235,11 @@ export function create(
     const lift =
       (settings.reduced ? 0.6 : 1) * max(rampView * 1.65, forkView * 1.35);
     let dist =
-        9.55 + lift * 0.54 + (r.vehicle >= 4 ? 1.35 : 0) + min(2, v * 0.083),
+        9.55 +
+        (trailer ? 6.75 : 0) +
+        lift * 0.54 +
+        (r.vehicle >= 4 ? 1.35 : 0) +
+        min(2, v * 0.083),
       look =
         worldYaw +
         (win && !settings.reduced && tr.id !== finalStage ? ending * 1.45 : 0);
@@ -1090,7 +1257,14 @@ export function create(
       ) +
       min(1.7, crest * 3) +
       lift;
-    eye.set(pt.x - dist * sin(look), y, pt.z + dist * cos(look));
+    eye.set(
+      pt.x - dist * sin(look),
+      y + (trailer ? 3.0 : 0),
+      pt.z + dist * cos(look),
+    );
+    const lateral = trailer ? min(3.35, 2.4 * camera.aspect) : 0;
+    eye.x += lateral * cos(look);
+    eye.z += lateral * sin(look);
     for (const o of tr.obstaclesAt(r.d)) {
       if (abs(o.d - r.d) > 20 || (o.type !== "pine" && o.type !== "house"))
         continue;
@@ -1099,11 +1273,15 @@ export function create(
       if (
         along > 1.8 &&
         along < dist + o.r &&
-        abs((center.x - pt.x) * cos(look) + (center.z - pt.z) * sin(look)) <
+        abs(
+          (center.x - pt.x) * cos(look) +
+            (center.z - pt.z) * sin(look) -
+            (lateral * along) / dist,
+        ) <
           o.r + 1.6
       ) {
-        eye.lerp(body.position, 0.65);
-        eye.y = r.y + 10;
+        eye.lerp(body.position, trailer ? 0.22 : 0.65);
+        eye.y = r.y + (trailer ? 13 : 10);
         break;
       }
     }
@@ -1119,6 +1297,11 @@ export function create(
         min(0.8, max(0, r.y - tr.elevationAt(r.d)) * 0.26),
       pt.z - cos(worldYaw) * 4,
     );
+    if (trailer) {
+      focus.x -= sin(worldYaw) * 3;
+      focus.z += cos(worldYaw) * 3;
+      focus.y -= rise * 3 + 0.6;
+    }
     const smooth = instant ? 1 : 1 - Math.exp(-dt * 14);
     viewpoint.follow(eye, target, body.position, dt, instant);
     target.lerp(focus, smooth);
@@ -1140,10 +1323,27 @@ export function create(
         powderFX.surprise,
       );
     else viewpoint.set(false);
+    if (trailer && r.job?.phase && !settings.reduced) {
+      const orbit = r.job.progress;
+      camera.position.copy(
+        trailer.root.localToWorld(
+          loadingEye.set(6.7 - orbit * 1.6, 5.25, 12.25 + orbit),
+        ),
+      );
+      camera.lookAt(
+        trailer.root.localToWorld(
+          loadingTarget.set(1, r.job.index === 2 ? 2.06 : 1.28, 3.8),
+        ),
+      );
+      camera.fov = camera.aspect < 1 ? 79 : 53;
+    }
     instant = false;
     camera.updateProjectionMatrix();
     dome.position.copy(camera.position);
-    snowfallFX.uniforms.height.value = renderer.domElement.height;
+    // Larger near-camera streaks against the pale sky on the last ascent.
+    snowfallFX.uniforms.height.value =
+      renderer.domElement.height *
+      (tr.adventure && !settings.reduced ? 1 + 0.55 * front.storm : 1);
     snowfallFX.update(
       dt,
       r.time,
@@ -1159,6 +1359,7 @@ export function create(
     if (
       !settings.reduced &&
       !r.trial &&
+      !r.job &&
       !r.recover &&
       !r.outcome &&
       dt > 0 &&
@@ -1191,6 +1392,10 @@ export function create(
         sample.damage = r.dent;
         sample.braking = car.braking.visible;
         sample.plough = car.plough.position.y;
+        if (r.tow) {
+          Object.assign(sample.tow, hitch);
+          sample.towAir = r.tow.air;
+        }
         for (let i = 0; i < 4; i++) {
           sample.wheels[i].y = car.wheels[i].position.y;
           sample.wheels[i].rotation.copy(car.wheels[i].rotation);
@@ -1242,7 +1447,8 @@ export function create(
     el("progress").style.width =
       min(100, max(0, (r.d / tr.length) * 100)) + "%";
     el("meters").textContent = Math.round(max(0, dist)) + " m";
-    el("clock").textContent = r.time.toFixed(1) + " s";
+    el("clock").textContent =
+      tr.drive?.style === "quiet" ? "" : r.time.toFixed(1) + " s";
     el("total").textContent = String(r.score);
     el("loot").textContent =
       "🪙 " + r.coins + "   🎁 " + r.gifts + "   ⭐ " + r.stars;
@@ -1309,7 +1515,9 @@ export function create(
               : "↰"
             : "";
     if (r.eventTime >= 0 && r.eventTime < 5 && !r.trial)
-      warning = t(events[tr.id][0]);
+      warning = tr.adventure
+        ? t("Les lampášov|Lantern Woods")
+        : t(events[tr.id][0]);
     if (r.train) warning = t(events[6][0]);
     if (
       tr.id === 13 &&
@@ -1325,10 +1533,11 @@ export function create(
       tr.branchDistance(r.d) < tr.junctionLength &&
       !r.train
     ) {
-      const main = t("Hlavná|Main");
-      const fast =
-        t("Skratka|Shortcut") +
-        (tr.main.shortcut!.ramps.some((j) => j.rocket) ? " 🚀" : " 🔔");
+      const main = tr.adventure ? t("Most|Bridge") : t("Hlavná|Main");
+      const fast = tr.adventure
+        ? t("Skok|Jump")
+        : t("Skratka|Shortcut") +
+          (tr.main.shortcut!.ramps.some((j) => j.rocket) ? " 🚀" : " 🔔");
       warning =
         "↖ " +
         (tr.side > 0 ? main + "   •   " + fast : fast + "   •   " + main) +
@@ -1351,7 +1560,7 @@ export function create(
       warning = "❄ " + t(surfaces[3]);
     if (r.track.id === 0 && r.time > 4 && r.time < 9)
       warning = t("Spomaľ pred zákrutou • ↓|Brake before the turn • ↓");
-    if (r.track.practice) {
+    if (r.track.practice && !tr.drive) {
       if (r.d < 5)
         warning = t("Skús jazdu • Bez odmien|Test drive • No rewards");
       el("meters").textContent = Math.max(0, Math.ceil(226 - r.d)) + " m";
@@ -1363,6 +1572,67 @@ export function create(
     if (!r.trial && r.zombieCoins)
       el("loot").textContent += " ⛄ +" + r.zombieCoins + " 🪙";
     if (r.bell) el("loot").textContent += " 🔔";
+    const bladeButton = el("blade"),
+      job = r.job;
+    if (bladeButton) {
+      bladeButton.textContent =
+        "P · " + (r.lowering ? "▼ " : "▲ ") + t("Radlica|Plough");
+      bladeButton.classList.toggle("gold", r.workingBlade);
+      bladeButton.setAttribute("aria-pressed", String(r.lowering));
+      bladeButton.title = t(
+        r.lowering
+          ? "Zdvihnúť radlicu|Raise plough"
+          : "Spustiť radlicu|Lower plough",
+      );
+      bladeButton.setAttribute("aria-label", bladeButton.title);
+      (bladeButton as HTMLButtonElement).disabled = !!(
+        r.recover ||
+        r.outcome ||
+        job?.phase ||
+        replay >= 0
+      );
+    }
+    if (job) {
+      const btn = el("transfer"),
+        gap = job.stop - r.d;
+      btn.hidden = !job.phase && !job.canPark(r);
+      btn.textContent =
+        "E · " +
+        t(
+          job.phase
+            ? "Preskočiť|Skip"
+            : job.loaded
+              ? "Vyložiť|Unload"
+              : "Naložiť|Load",
+        );
+      el("clock").textContent = job.spec.icon;
+      el("loot").textContent = t(
+        r.tow?.config.loaded ? job.spec.cargo : "Prázdny|Empty",
+      );
+      el("meters").textContent =
+        t(job.loaded ? job.spec.destination : job.spec.origin) +
+        " · " +
+        Math.ceil(max(0, gap)) +
+        " m";
+      el("progress").style.width =
+        min(
+          100,
+          max(0, (100 * (r.d - job.spec.from)) / (job.spec.to - job.spec.from)),
+        ) + "%";
+      warning = job.phase
+        ? t(job.loaded ? "Vykladáme…|Unloading…" : "Nakladáme…|Loading…")
+        : job.canPark(r)
+          ? ""
+          : gap < 6
+            ? t("Zastav v zóne|Stop inside the bay")
+            : gap < max(19, r.speed * 2)
+              ? t("Spomaľ pri šípke|Slow down at the arrow")
+              : t("Choď k šípke|Drive to the arrow");
+    } else if (r.tow)
+      el("loot").textContent +=
+        " · " +
+        trailers[r.tow.config.index].icon +
+        (r.tow.config.loaded ? " ✓" : " ○");
     hint.textContent =
       r.outcome === "win"
         ? t("Cieľ!|Finish!")
@@ -1371,7 +1641,7 @@ export function create(
           : r.stuck > 1
             ? t("Cúvaj!|Reverse!")
             : warning ||
-              (!r.time && !matchMedia("(pointer:coarse)").matches
+              (!r.job && !r.time && !matchMedia("(pointer:coarse)").matches
                 ? t(
                     "↑ Plyn    ↓ Brzda    ← → Riadenie|↑ Gas    ↓ Brake    ← → Steer",
                   )
@@ -1446,7 +1716,15 @@ export function create(
       rig.wheels();
       car.steering.rotation.y = pose.steering;
       car.braking.visible = pose.braking;
-      car.plough.position.y = pose.plough;
+      rig.liftBlade(mix(pose.plough, next.plough));
+      if (trailer && run.tow)
+        trailer.draw(
+          blendTow(replayHitch, pose.tow, next.tow, u),
+          run.tow.config.loaded,
+          0,
+          0,
+          pose.towAir,
+        );
       rig.damage(pose.damage, 0, pose.pitch);
       level.update(
         run,
@@ -1466,17 +1744,18 @@ export function create(
         .copy(
           trunk
             .set(
-              impactClip ? -8.3 : -6,
+              trailer ? -10 : impactClip ? -8.3 : -6,
               impactClip ? 1.35 + travel * 0.6 : 1.12 + travel * 1.6,
-              impactClip ? 2.8 - 5.6 * travel : 4 - 4 * travel,
+              (trailer ? 3 : 0) +
+                (impactClip ? 2.8 - 5.6 * travel : 4 - 4 * travel),
             )
             .applyEuler(car.a.rotation),
         )
         .add(car.a.position);
       camera.lookAt(
-        car.a.position.x,
+        trailer ? replayHitch.x : car.a.position.x,
         car.a.position.y + 1.12,
-        car.a.position.z,
+        trailer ? replayHitch.z : car.a.position.z,
       );
       pipeline.render(scene, camera, 7);
       document.getElementById("feat")!.textContent = t(
@@ -1517,6 +1796,9 @@ export function create(
   return {
     assets,
     start,
+    blade,
+    horn,
+    transfer,
     skip,
     pause,
     perspective(value: boolean) {

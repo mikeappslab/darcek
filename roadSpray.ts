@@ -236,17 +236,15 @@ export class RoadSpray {
     for (const p of this.mounds) {
       if (!p.life || abs(p.d - d) > 39 || !p.lane || p.lane !== r.track)
         continue;
-      if (!mask.hasBank(p.x, p.d)) {
-        p.life = 0;
-        continue;
-      }
+      const bank = mask.bankHeight(p.x, p.d);
+      if (bank < 0.04) continue;
       const q = p.lane.point(p.x, p.d);
       this.put(
         q.x,
         p.y,
         q.z,
         p.size * 1.18,
-        p.size * 0.69,
+        p.size * 0.72 * Math.min(1, bank * 2),
         p.size * 2.08,
         0.12 * sin(p.d * 13),
         q.a,

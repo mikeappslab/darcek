@@ -111,4 +111,30 @@ export function foley(
       Math.sin((Math.PI * t) / 0.56) ** 2
     );
   });
+
+  make("bark", 0.31, (t, n, l) => {
+    const phase = 146 * t + 12 * (1 - Math.exp(-27 * t)) + 0.04 * n;
+    return (
+      (sin(phase) + 0.61 * sin(phase * 2) + 0.32 * sin(phase * 3) + 0.64 * l) *
+      Math.min(1, 60 * t) *
+      Math.exp(-10 * t)
+    );
+  });
+  make("chirrup", 0.39, (t) => {
+    const f = t % 0.19;
+    return (
+      sin(2060 * f + 390 * f * f + 8 * sin(f * 6)) *
+      Math.sin((Math.PI * f) / 0.19) ** 4
+    );
+  });
+  make(
+    "powder",
+    0.78,
+    (t, n, l) => (0.14 * n + 0.94 * l) * Math.min(1, t * 13) * Math.exp(-4 * t),
+  );
+  make(
+    "hoof",
+    0.19,
+    (t, n, l) => Math.exp(-25 * t) * (0.77 * sin(t * 106) + l + 0.18 * n),
+  );
 }

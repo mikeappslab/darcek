@@ -44,6 +44,11 @@ const lastContact = new WeakMap<object, number>();
 let lastBurst = -Infinity,
   lastStep = -Infinity,
   starterAt = -Infinity;
+export function hydraulic(up = true) {
+  if (!ctx) return;
+  voice("pump", false, 0.27, 0, up ? 1.26 : 0.87, 0.44);
+  voice("shift", false, 0.18, 0, 0.92, 0.19, 0.38);
+}
 function voice(
   name: string,
   loop: boolean,
@@ -473,4 +478,35 @@ export function pickupCue(type: number) {
   if (type)
     tone(root * (type === 4 ? 1.25 : 1.5), 0.31, 0.062, "sine", false, 0.085);
   if (type === 6) tone(root * 2, 0.52, 0.056, "sine", false, 0.17);
+}
+
+// Short positional calls share the effects volume, voice cap and mute state.
+export function roadsideSound(
+  kind: import("./roadside").Cue,
+  pan: number,
+  distance: number,
+) {
+  if (!ctx) return;
+  const gain = 0.37 / (1 + (distance / 19) ** 2);
+  if (kind === "dog") {
+    voice("bark", false, gain, pan, 0.93);
+    voice("bark", false, gain * 0.78, pan, 1.14, 0, 0.29);
+  } else if (kind === "birds") voice("chirrup", false, gain * 0.51, pan);
+  else if (kind === "plough") {
+    voice("0-load", false, gain * 0.73, pan, 0.84, 1.5);
+    voice("powder", false, gain * 0.7, pan);
+  } else if (kind === "family")
+    voice("bells", false, gain * 0.39, pan, 1.14, 0.55);
+  else if (kind === "deer") {
+    for (let i = 0; i < 5; i++)
+      voice(
+        "hoof",
+        false,
+        gain * 0.78,
+        pan * (1 - i * 0.48),
+        1 + 0.13 * (i % 2),
+        0,
+        i * 0.16,
+      );
+  } else voice("powder", false, gain, pan, kind === "rabbit" ? 1.8 : 1);
 }

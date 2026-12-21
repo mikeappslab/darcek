@@ -1,101 +1,6 @@
 import * as T from "three";
-import type { Track } from "./rally.ts";
-
-// Wind deposits on otherwise bare roads. Stations are route coordinates.
-// The road and wheel solver keep their original surface classifications.
-const drifts: Record<number, number[][]> = {
-  0: [
-    [54, 145],
-    [299, 335],
-    [754, 828],
-  ],
-  1: [
-    [28, 81],
-    [350, 371],
-    [990, 1027],
-  ],
-  2: [
-    [153, 216],
-    [898, 919],
-  ],
-  3: [
-    [232, 343],
-    [699, 803],
-  ],
-  5: [
-    [48, 82],
-    [903, 978],
-  ],
-  6: [
-    [77, 154],
-    [311, 384],
-    [761, 846],
-  ],
-  7: [
-    [118, 199],
-    [302, 370],
-    [456, 519],
-    [1069, 1158],
-    [1325, 1416],
-  ],
-  8: [
-    [94, 185],
-    [426, 493],
-    [995, 1014],
-  ],
-  10: [
-    [33, 84],
-    [304, 411],
-    [600, 677],
-    [1060, 1164],
-  ],
-  11: [[491, 530]],
-  13: [
-    [292, 323],
-    [944, 978],
-  ],
-  14: [[93, 136]],
-  15: [[565, 609]],
-};
-const smooth = (t: number) => {
-  const u = Math.max(0, Math.min(1, t));
-  return u * u * (3 - 2 * u);
-};
-export function snowDepth(
-  lane: Track,
-  x: number,
-  d: number,
-  kind = lane.road(d),
-) {
-  if (kind === 5) return 1;
-  if (kind === 1)
-    return (
-      0.65 +
-      0.12 * Math.sin(0.28 * d + 0.76 * x) +
-      0.07 * Math.sin(0.76 * d - 0.37 * x)
-    );
-  if (kind !== 0 && kind !== 2) return 0;
-  let amount = 0;
-  if (lane.practice) amount = smooth((d - 6) / 8) * smooth((49 - d) / 9);
-  else if (lane.fast) {
-    const u = (d - lane.fork) / (lane.merge - lane.fork);
-    amount = smooth((u - 0.35) * 17) * smooth((0.62 - u) * 17);
-  } else {
-    for (const [a, b] of drifts[lane.id] ?? []) {
-      if (d < a - 6 || d > b + 6) continue;
-      const u = d + Math.sin(0.64 * x + d * 0.13) * 2.1 + x * 0.51;
-      amount = Math.max(amount, smooth((u - a) / 10) * smooth((b - u) / 14));
-    }
-  }
-  if (!amount) return 0;
-  return (
-    amount *
-    (0.64 +
-      0.17 * Math.sin(d * 0.27 + x * 0.91) +
-      0.1 * Math.sin(d * 0.71 - x * 1.21))
-  );
-}
-
+export { snowDepth } from "./drifts.ts";
+import { smooth } from "./drifts.ts";
 // One shared tile with fine grit, rounded clods, coarse mottling and sparkle.
 // Mipmaps filter the grain at oblique angles rather than shimmering in motion.
 let grain: T.DataTexture | undefined;
@@ -151,11 +56,11 @@ varying vec3 roadUV,terrainPos;
 varying float cover;
 vec4 imprint(vec2 p){
  float res=grid.z;
- float d=(p.y-grid.w)*res;
- if(abs(p.x)>=8.||d<0.||d>=grid.y*8.)return vec4(0.);
+ float d=(p.y-grid.w)*res;float cols=grid.x/(16.*res);
+ if(abs(p.x)>=8.||d<0.||d>=grid.y*cols)return vec4(0.);
  float tile=floor(d/(32.*res));
- vec2 at=vec2(mod(tile,8.)*16.*res+clamp((8.+p.x)*res+.5,.5,16.*res-.5),
-  floor(tile/8.)*32.*res+min(mod(d,32.*res)+.5,32.*res-.5));
+ vec2 at=vec2(mod(tile,cols)*16.*res+clamp((8.+p.x)*res+.5,.5,16.*res-.5),
+  floor(tile/cols)*32.*res+min(mod(d,32.*res)+.5,32.*res-.5));
  return texture2D(marks,at/grid.xy);
 }
 float relief(vec4 tr,float depth){

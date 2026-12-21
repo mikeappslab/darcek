@@ -10,6 +10,7 @@ import { chassis } from "./content.ts";
 import * as T from "three";
 import { tractor, boy, paints, gold, group } from "./models.ts";
 export type Equipment = {
+  tow?: import("./trailers.ts").Tow;
   vehicle: number;
   quality?: Quality;
   mods: number[];
@@ -161,7 +162,16 @@ export function machine(scene: T.Scene) {
   car.a.traverse((o) => {
     if (o instanceof T.Mesh) o.castShadow = true;
   });
+  function liftBlade(height: number) {
+    car.plough.position.y = height;
+    for (const ram of hydraulics) {
+      ram.position.y = 1.16 - height;
+      ram.rotation.x = Math.atan2(0.92, 0.9 - height);
+      ram.scale.y = Math.hypot(0.92, 0.9 - height) / 1.13;
+    }
+  }
   return {
+    liftBlade,
     car,
     finish,
     beams,
@@ -181,9 +191,7 @@ export function machine(scene: T.Scene) {
       beacon.rotation.y = active ? t * 5 : 0;
       reverse.visible = speed < -0.1;
       driver.a.position.y = 0.92 - land * 0.14;
-      car.plough.position.y = Math.max(0, land * 0.35);
-      for (const ram of hydraulics)
-        ram.rotation.x = 1.08 + car.plough.position.y * 0.5;
+      liftBlade(Math.max(0, land * 0.35));
     },
     suspension,
     pods,
@@ -249,8 +257,7 @@ export function machine(scene: T.Scene) {
       fan.visible = v === 0;
       fan.position.y = 1.3;
       engines.forEach((e) => (e.position.y = 0));
-      car.plough.position.y = 0;
-      hydraulics.forEach((o) => (o.rotation.x = 1.08));
+      liftBlade(0);
       if (!engines.has(v)) {
         const shell = assets.clone("engine" + v);
         if (shell) {

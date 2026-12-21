@@ -1,3 +1,6 @@
+import { adventureObjects, buildDrive, type Drive } from "./kykula.ts";
+import { Delivery, Hitch, type Tow } from "./trailers.ts";
+import { startsInSnow } from "./drifts.ts";
 import {
   Combo,
   SnowResistance,
@@ -9,7 +12,7 @@ import {
   type Member,
 } from "./swarms.ts";
 import { runningGear, traction, type Setup } from "./runningGear.ts";
-import { routes } from "./routes.ts";
+import { routes, kykulaAdventure } from "./routes.ts";
 import { profiles, lengths, cashPrize } from "./journey.ts";
 import {
   fleet,
@@ -91,7 +94,7 @@ export type Controls = {
 // d is distance along the route, x is lateral displacement. Integrate the
 // heading at metre intervals so bends can turn through 180 degrees.
 export class Track {
-  spec;
+  spec: (typeof stages)[number];
   length;
   bridge;
   jump;
@@ -134,7 +137,7 @@ export class Track {
     return u >= -padding && u <= this.junctionLength + padding;
   }
   // Recover lane coordinates from a world point without changing the world pose.
-  project(point: { x: number; z: number }, seed: number) {
+  project(point: { x: number; z: number }, seed: number, branchOnly = true) {
     let d = seed;
     for (let i = 0; i < 6; i++) {
       const c = this.point(0, d),
@@ -145,8 +148,8 @@ export class Track {
       const x = dx * cos(c.a) + dz * sin(c.a);
       d = clamp(
         d + along / (this.metric(d) * max(0.45, 1 - x * this.bend(d))),
-        this.fork,
-        this.merge,
+        branchOnly ? this.fork : -38,
+        branchOnly ? this.merge : this.length + 38,
       );
     }
     const c = this.point(0, d);
@@ -187,6 +190,11 @@ export class Track {
   elevation: Float64Array;
   woods: Uint8Array;
   frames: { x: number; z: number; a: number }[] = [];
+  mappedDrive?: ReturnType<typeof buildDrive>;
+  drive?: { style: Drive };
+  get adventure() {
+    return !!this.drive && !this.mappedDrive;
+  }
   practice = false;
   swarms: Swarm[] = [];
   private originals: Obstacle[] = [];
@@ -195,6 +203,7 @@ export class Track {
   timed = false;
   // A single track can be reused by sequential practice, adventure or record attempts.
   layout(timed: boolean) {
+    if (this.drive) return;
     for (const lane of [this.main, this.main.shortcut!]) {
       if (lane.practice || timed === lane.timed) continue;
       lane.timed = timed;
@@ -208,7 +217,7 @@ export class Track {
       lane.indexHazards();
     }
   }
-  constructor(id: number, main?: Track, practice = false) {
+  constructor(id: number, main?: Track, practice = false, drive?: Drive) {
     this.practice = practice;
     this.id = id;
     this.main = main ?? this;
@@ -216,11 +225,30 @@ export class Track {
     const s = (this.spec = stages[id]);
     this.length = lengths[id];
     this.side = id % 2 ? -1 : 1;
-    const route = routes[id];
+    if (drive && (practice || drive === "quiet")) {
+      this.fork = this.bridge = this.merge = this.jump = this.event = 0;
+      this.woods = new Uint8Array();
+      this.elevation = new Float64Array();
+      this.drive = this.mappedDrive = buildDrive(this, practice, drive);
+      return;
+    }
+    if (drive) {
+      this.drive = { style: drive };
+      this.length = 3110;
+      this.spec = {
+        ...s,
+        name: "Chocholná → Kykula",
+        base: 0,
+        width: 5.5,
+        sky: 1,
+        storm: 0.23,
+      };
+    }
+    const route = drive ? kykulaAdventure : routes[id];
     const [fork, q, arm, cross, degrees, offset] = route.fork;
     this.fork = fork;
     this.event = route.event;
-    this.jump = route.jumps.at(-1)![0];
+    this.jump = route.jumps.at(-1)?.[0] ?? this.length;
     this.merge = fork + 4 * q + arm * 2 + cross;
     this.bridge = (fork + this.merge) / 2;
     const sweep = degrees * this.side;
@@ -233,7 +261,10 @@ export class Track {
     ];
     this.elevation = new Float64Array(this.length + 1);
     this.woods = new Uint8Array(this.length + 1);
-    if ([2, 3, 5, 6, 9, 11, 12, 13, 14, 15].includes(id)) {
+    if (drive) {
+      this.woods.fill(1, 370, this.fork - 72);
+      this.woods.fill(1, this.merge + 62, 2170);
+    } else if ([2, 3, 5, 6, 9, 11, 12, 13, 14, 15].includes(id)) {
       this.woods.fill(1, 28, this.event - 54);
       this.woods.fill(1, this.fork - 36, this.merge + 12);
       if (id === 2 || id === 5 || id === 9 || id >= 14)
@@ -313,6 +344,14 @@ export class Track {
       for (const [at, gap] of route.jumps) ramp(at, gap);
     } else if (route.bypass)
       ramp(this.bridge, route.bypass, route.bypass >= 30);
+    if (drive) {
+      adventureObjects(this);
+      if (!main) {
+        this.shortcut = new Track(id, this, practice, drive);
+        this.connect();
+      }
+      return;
+    }
     this.checkpoints = [
       this.event - 28,
       this.fork - 42,
@@ -564,6 +603,8 @@ export class Track {
     );
   }
   cliff(d: number) {
+    if (this.adventure)
+      return !this.fast && ((d > 2420 && d < 2600) || (d > 2810 && d < 2960));
     return (
       [3, 8, 11, 12, 13, 15].includes(this.id) &&
       (this.fast
@@ -572,8 +613,9 @@ export class Track {
     );
   }
   limit(d: number) {
+    if (this.mappedDrive) return this.width(d) + 1.55;
     return this.deck(d)
-      ? this.width(d) * 0.8
+      ? this.width(d) * (this.adventure ? 1 : 0.8)
       : this.fast
         ? this.width(d) + 2.6
         : this.width(d) + 8;
@@ -611,7 +653,14 @@ export class Track {
     }
     return this.elevationAt(d);
   }
+  // Both approaches are clear through the merge. Snow starts with the
+  // sustained ascent, including when restarting or reversing on the hill.
+  get climbStart() {
+    return this.merge + 28;
+  }
   weather(d: number) {
+    if (this.adventure)
+      return 0.14 + 0.86 * smooth((d - this.climbStart + 24) / 125);
     const u = d / this.length;
     return (
       this.spec.storm *
@@ -638,6 +687,15 @@ export class Track {
       max(0, 1 - abs((d % 137) - 68) / 2.3) *
       max(0, 1 - abs(x - 2.6 * sin(d * 0.006)) / 1.8);
     const base = this.height(d);
+    if (this.mappedDrive) {
+      const curb = smooth(over / 1.65) * (0.29 + 0.085 * sin(d * 0.45 + x));
+      return (
+        base +
+        clamp(bank, -0.034, 0.034) * clamp(x, -w, w) +
+        curb +
+        this.mappedDrive.shoulder(d, x)
+      );
+    }
     const junction = this.branchDistance(d);
     let detail =
       junction < 0
@@ -666,6 +724,8 @@ export class Track {
     return base + (y - base) * detail;
   }
   road(d: number) {
+    if (this.mappedDrive) return 0;
+    if (this.adventure && d >= this.climbStart) return 1;
     if (this.practice && d > 52 && d < 92) return 3;
     if (this.deck(d)) return 6;
     if (this.inJunction(d)) return this.spec.base;
@@ -673,7 +733,10 @@ export class Track {
       return this.id === 7 ? 0 : 1;
     if (this.fast)
       return [2, 4, 1, 2, 3, 4, 6, 2, 2, 5, 0, 2, 3, 1, 1, 2][this.id];
-    for (const [start, end, surface] of routes[this.id].surfaces)
+    for (const [start, end, surface] of (this.adventure
+      ? kykulaAdventure
+      : routes[this.id]
+    ).surfaces)
       if (d >= start && d < end) return surface;
     return this.spec.base;
   }
@@ -699,6 +762,21 @@ export function obstacleX(o: Obstacle, time: number) {
   return o.swing ? o.x + o.swing * (sin(time * 1.65 + o.d) - 1) : o.x;
 }
 export class Run {
+  tow?: Hitch;
+  job?: Delivery;
+  bladeLift = 1;
+  lowering = false;
+  get equippedBlade() {
+    return this.gear.includes(0) || this.gear.includes(3);
+  }
+  get workingBlade() {
+    return this.equippedBlade && this.lowering && this.bladeLift === 0;
+  }
+  toggleBlade() {
+    if (!this.equippedBlade || this.outcome || this.recover || this.job?.phase)
+      return;
+    this.lowering = !this.lowering;
+  }
   x = 0;
   d = 0;
   y = 0;
@@ -920,6 +998,8 @@ export class Run {
     trial = false,
     gear: number[] = [],
     setup?: Setup,
+    tow?: Tow,
+    delivery = -1,
   ) {
     this.difficulty = difficulty;
     this.gear = gear;
@@ -933,6 +1013,16 @@ export class Run {
     this.y = track.height(0);
     this.road = track.road(0);
     this.track = track.main;
+    if (delivery >= 0 && tow && delivery === tow.index && !trial) {
+      this.job = new Delivery(delivery);
+      this.d = this.checkpoint = this.job.spec.from;
+      this.road = track.road(this.d);
+      this.y = track.ground(0, this.d);
+      this.pitch = Math.atan(track.grade(this.d));
+    }
+    this.lowering = this.equippedBlade && startsInSnow(track, this.d);
+    this.bladeLift = this.lowering ? 0 : 1;
+    if (tow && (!trial || track.practice)) this.tow = new Hitch(this, tow);
     track.layout(trial);
     for (const lane of [track.main, track.main.shortcut!]) {
       for (const swarm of lane.swarms) {
@@ -1091,10 +1181,14 @@ export class Run {
       : Math.round(this.rating * 12 * [0.95, 1.08, 1.21][this.difficulty]);
   }
   get reward() {
-    return this.stageReward + this.cashBonus + this.snowReward;
+    if (this.track.drive)
+      return this.trial
+        ? 0
+        : this.coins + this.gifts * 2 + this.stars * 2 + this.snowReward;
+    return this.job ? 0 : this.stageReward + this.cashBonus + this.snowReward;
   }
   claim() {
-    if (this.trial || this.paid || this.outcome !== "win") return 0;
+    if (this.job || this.trial || this.paid || this.outcome !== "win") return 0;
     this.paid = true;
     return this.reward;
   }
@@ -1147,7 +1241,37 @@ export class Run {
   get train() {
     return this.track.id === 6 && this.eventTime >= 0 && this.eventTime < 7;
   }
-  step({ turn, gas, brake, boost = false }: Controls, dt = 1 / 60) {
+  step(input: Controls, dt = 1 / 60) {
+    if (this.outcome) return;
+    const job = this.job,
+      recovering = this.recover > 0;
+    if (!recovering)
+      this.bladeLift = clamp(
+        this.bladeLift + (this.lowering ? -1 : 1) * dt * 2.15,
+        0,
+        1,
+      );
+    if (job?.phase) {
+      this.impacts.length =
+        this.contacts.length =
+        this.warnings.length =
+        this.collected.length =
+          0;
+      job.advance(this, dt);
+      return;
+    }
+    this.integrate(input, dt);
+    if (this.tow && !this.recover) this.tow.update(this, dt, recovering);
+  }
+  private integrate({ turn, gas, brake, boost = false }: Controls, dt: number) {
+    const job = this.job;
+    if (job) {
+      boost = false;
+      if (job.canPark(this) && gas === 0) {
+        this.vd = this.vx = 0;
+        brake = true;
+      }
+    }
     if (this.outcome) return;
     this.impacts.length =
       this.contacts.length =
@@ -1330,7 +1454,7 @@ export class Run {
       const stop = brake || gas * forward < -0.4;
       const drive = has(5);
       const power =
-        (car.power / Math.sqrt(spec.mass)) *
+        (car.power / Math.sqrt(spec.mass) / (1 + (job?.mass ?? 0))) *
         (this.boost ? 1.8 : 1) *
         (has(2) ? 1.35 : 1) *
         (1 - rough * (drive ? 0.04 : 0.36));
@@ -1365,7 +1489,7 @@ export class Run {
       if (v > 0.25 || gas) forward -= gravity * dt;
       if (stop || !gas) {
         const braking =
-          ((car.brake * 0.56) / spec.mass) *
+          ((car.brake * 0.56) / spec.mass / (1 + (job?.mass ?? 0) * 0.62)) *
           (has(3) ? 1.35 : 1) *
           p.brake *
           (0.28 + 0.72 * grip) *
@@ -1396,11 +1520,27 @@ export class Run {
       if (v < 0.35 && abs(hill) > 0.1 && gas * forward < 0 && abs(old) < 0.2)
         forward = 0;
       if (v > 0.4 && !tr.gap(this.d + half / metric)) side -= camber * dt * 9;
-      if (v > 4) side += tr.weather(this.d) * dt * sin(this.d * 0.043) * 1.3;
+      if (v > 4) {
+        const wind = tr.weather(this.d);
+        side +=
+          (tr.adventure ? min(0.29, wind) : wind) *
+          dt *
+          sin(this.d * 0.043) *
+          1.3;
+      }
       const lateral = side * (1 - Math.exp(-dt * grip * (brake ? 4.1 : 12)));
       side -= clamp(lateral, -dt * tractionLimit, dt * tractionLimit);
       this.vx = sin(this.yaw) * forward + cos(this.yaw) * side;
       this.vd = cos(this.yaw) * forward - sin(this.yaw) * side;
+      if (job) {
+        // Ease into the marked area even if the driver holds the pedal.
+        const ahead = max(0, (job.stop + 1 - this.d) * metric);
+        this.vd = clamp(
+          this.vd,
+          -Math.sqrt(9 * max(0, this.d - job.spec.from + 2)),
+          Math.sqrt((11 - 7 * job.mass) * ahead),
+        );
+      }
     }
     const weight = this.air
       ? 0
@@ -1607,6 +1747,15 @@ export class Run {
       this.fail("fall");
       return;
     }
+    if (job) {
+      if (this.d < job.spec.from - 2 || this.d > job.stop + 4) {
+        this.d = clamp(this.d, job.spec.from - 2, job.stop + 4);
+        this.vx = this.vd = 0;
+      }
+      if (Math.abs(this.d - job.stop) < 5 && this.speed < 0.85 && gas === 0)
+        this.vd = this.vx = 0;
+      return;
+    }
     if (!tr.fast)
       for (const d of tr.checkpoints)
         if (d <= this.d && d > this.checkpoint && !this.air)
@@ -1701,9 +1850,7 @@ export class Run {
         const away = o.x >= this.x ? 1 : -1;
         o.dodge = clamp((o.dodge ?? 0) + away * dt * 1.7, -1.15, 1.15);
       }
-      const blade =
-        (this.gear.includes(0) || this.gear.includes(3)) &&
-        (!!o.kind || o.type === "wall");
+      const blade = this.workingBlade && (!!o.kind || o.type === "wall");
       if (abs(this.d - o.d) * metric > o.r + 4) continue;
       let dx = this.x - obstacleX(o, this.time * p.pace),
         dd = (this.d - o.d) * metric;
@@ -1899,7 +2046,7 @@ export class Run {
                     : 1,
         });
       }
-    if (tr.practice && this.d >= 226) this.outcome = "win";
+    if (tr.practice && !tr.drive && this.d >= 226) this.outcome = "win";
     this.furthest = clamp(max(this.d, this.furthest), 0, tr.length);
     if (
       this.d >= tr.length &&

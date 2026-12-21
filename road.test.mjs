@@ -11,6 +11,8 @@ const village = new Track(0),
 const cleared = new SnowSystem(village);
 const setUp = (t, gear) => {
   const r = new Run(t, 0, [], 1, false, gear);
+  r.lowering = true;
+  r.bladeLift = 0;
   r.wheels.forEach((w) => (w.contact = true));
   r.air = false;
   r.vd = 14;
@@ -85,10 +87,17 @@ for (let rank = 0; rank < 4; rank++) {
     for (const blade of [0, 3]) {
       cleared.reset(rank);
       const r = new Run(village, vehicle, [], 1, false, [blade]);
+      r.lowering = true;
+      r.bladeLift = 0;
       r.wheels.forEach((w) => (w.contact = true));
       r.vd = 14;
       assert.ok(drive(cleared, r).every((n) => n > 40));
       assert.deepEqual(drive(cleared, r), [0, 0]);
+      cleared.reset(rank);
+      r.toggleBlade();
+      assert.deepEqual(drive(cleared, r), [0, 0]);
+      assert.ok(cleared.remaining(village, 0, 100) > 0.5);
+      assert.equal(cleared.flow, 0);
     }
 }
 cleared.reset();

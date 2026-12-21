@@ -50,7 +50,7 @@ const shortcuts = [
   616, 648, 687, 0, 656, 691, 0, 847, 0, 636, 731, 0, 0, 0, 0, 0,
 ];
 
-export function createSwarms(lane: Track): Swarm[] {
+export function createSwarms(lane: Track, custom?: Wave[]): Swarm[] {
   const alt = shortcuts[lane.id];
   const layout: Wave[] = lane.practice
     ? lane.fast
@@ -61,7 +61,7 @@ export function createSwarms(lane: Track): Swarm[] {
         ? [[alt, "patrol", 4]]
         : []
       : waves[lane.id];
-  return layout.map(([at, formation, count], number) => {
+  return (custom ?? layout).map(([at, formation, count], number) => {
     const side = lane.cliff(at) ? 1 : (number + lane.id) % 2 ? -1 : 1;
     const final = lane.id === 15;
     const group: Swarm = {

@@ -1,6 +1,6 @@
 // Distances in world metres along and across the interpolated tractor.
 // Pure visual mask, reversible on a miss, also valid on curved split roads.
-const radii = [0.74, 1.08, 1.02, 1.2, 1.13, 0.58, 0.84];
+const radii = [0.76, 1.16, 1.16, 1.01, 1.13, 0.78, 0.94];
 function ease(v: number) {
   const u = Math.max(0, Math.min(1, v));
   return u * u * (3 - 2 * u);

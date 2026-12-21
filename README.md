@@ -2,11 +2,15 @@
 
 Open **Jurko.html** in a browser with WebGL 2 for the standalone gift. The game also runs as a static website. For phones and tablets, use the hosted page in landscape orientation. Test in a fresh browser profile if you want to leave the surprise untouched.
 
+## Along the road
+
+Press **H** or tap the horn beside the camera controls. Watch for villagers waving, children piling snow, dogs behind fences, deer, hares, flocks and snowploughs. Encounters change between drives. The wildlife clears the way automatically and carries no score or damage penalty. Decorative lights come on as dusk settles. Sound effects follow the effects volume setting.
+
 ## How to play
 
 **Hrať / Play** opens the journey map. Choose Easy, Normal or Hard before starting. Normal is selected by default. Choose a numbered destination, use the tractor button to customize your ride, then choose **Štart / Start**. The first stage begins with a 42-second story. Use Skip, Escape or Space to take control immediately. Use Story on the map to replay the opening and start at the village.
 
-The clock starts when you press the accelerator, reverse or fire the rockets. Follow clues through 16 stages in four chapters. Allow about half an hour of driving on the main roads, plus time for the story, shopping and retries. Every finish unlocks the next race. After races 1, 3, 5, 7, 9, 11, 13 and 15, choose an optional coin challenge or skip it and keep driving. The last rescue leads to a Christmas card.
+The clock starts when you press the accelerator, reverse or fire the rockets. Follow clues through 16 stages in four chapters, then complete the [Kykula finale](KYKULA.md). Allow about half an hour of driving on the main roads, plus time for the story, shopping and retries. Every finish unlocks the next race. After races 1, 3, 5, 7, 9, 11, 13 and 15, choose an optional coin challenge or skip it and keep driving. The last rescue leads to a Christmas card. Stage 17 on the fourth chapter map starts the Kykula Christmas Adventure.
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
@@ -14,6 +18,8 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 | Brake, then reverse | S or ↓ | Red ▼ |
 | Steer | A and D or ← and → | Left pair of arrows |
 | Brake without reversing | Space | Release red ▼ at a stop |
+| Raise or lower the plough | P | Plough button |
+| Load, unload or skip a transfer | E | Gold button at the bay |
 | Fire equipped rockets | Shift | Rocket button |
 | Chase or cockpit | C | Camera button |
 | Replay a long jump or heavy zombie impact | V when offered | Replay button |
@@ -21,6 +27,12 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 | Pause | Esc | Pause button |
 | Restart | R | Pause then Restart |
 | Horn | H | Keyboard only |
+
+### Winter deliveries
+
+Open stages **1, 2, 6 or 14** and choose the green delivery button. Each job is optional and untimed. Borrow a trailer for free or bring your matching trailer. Stop in the marked bay under the gold arrow and press **E** to load. Follow the destination on the dashboard and repeat to unload. Press **E** again to skip the animation. First deliveries pay 80, 100, 120 and 140 coins respectively.
+
+Open **Garage → Trailers** for a test drive, a purchase or a change of paint, rims, lights and decorations. Choose an empty or loaded trailer for ordinary races. Save and hitch to keep those choices. Time trials and the sleigh scene automatically park the trailer.
 
 ### On the trail
 
@@ -46,7 +58,7 @@ Drag the tractor to rotate it, use the viewpoint and zoom buttons, or focus the 
 Classic and Sport tyres are free. Mud tyres cost 120 coins, Studded 180, Balloon 220, Monster 320 and Tank tracks 420. Snow Beast comes with tracks. Fitting rear tracks temporarily disables twin wheels. **Test drive** takes the preview, including unpurchased parts, onto a short practice road with ice, a jump and respawning snow zombies. Return with the garage button or finish the run. Practice never changes coins, records or progress.
 
 
-Choose among six tractors, eight permanent upgrades, cosmetic parts and six removable attachments. A light or heavy plough helps push through snowmen and snow walls. The protective bumper uses the same front mount. Dual rear wheels improve grip and expedition lights improve visibility. Rockets cost 260 coins, add 55% to top speed and 80% to engine power for five seconds, then need 20 seconds to recharge. Braking cancels the boost.
+Choose among six tractors, eight permanent upgrades, cosmetic parts and six removable attachments. A lowered light or heavy plough helps push through snowmen and snow walls. Lift it with **P** to leave loose snow between your tracks. The protective bumper uses the same front mount. Dual rear wheels improve grip and expedition lights improve visibility. Rockets cost 260 coins, add 55% to top speed and 80% to engine power for five seconds, then need 20 seconds to recharge. Braking cancels the boost.
 
 Each stage offers a separate cash challenge worth 30, 45, 60 or 75 coins depending on the chapter. The map shows the task and the dashboard tracks it. Complete the stage to bank the bonus once per attempt. Repairs never erase damage history.
 
@@ -54,7 +66,7 @@ Coins, presents, stars and a star fragment increase the payout when you finish. 
 
 Slovak is the default. Use SK / EN on the title screen or in paused settings. Open **Settings → Graphics** to select Automatic, Low, Medium, High or Ultra. New saves use Automatic. It starts at Medium on laptops and Low on touch devices, adapts resolution from frame times and can drop expensive effects under sustained load. Manual profiles stay fixed. Bloom, shadows, focus, light shafts, ambient occlusion and replay controls are subject to the selected profile and reduced motion. Cinematic focus is limited to previews, films and replays.
 
-Snow and mud marks stay on each route until a restart. A plough leaves a cleared path with raised edges. Choose Wheels, Engine, Cab, Blade or Rear for a closer look in the garage. Use **C** during driving to switch cameras. High and Ultra include extra vehicle trim and a live rear view in wide cockpit layouts. Settings include reduced motion, music volume and effects volume.
+Snowfall gradually fills tyre marks and cleared lanes. Marks last in clear weather. Restarting resets both routes. A plough leaves a cleared path with raised edges. Choose Wheels, Engine, Cab, Blade or Rear for a closer look in the garage. Use **C** during driving to switch cameras. High and Ultra include extra vehicle trim and a live rear view in wide cockpit layouts. Settings include reduced motion, music volume and effects volume.
 
 ## Saves
 
@@ -128,4 +140,4 @@ node scripts/winter-gallery.mjs /tmp/j-win-before /tmp/j-win-after Jurko-winter.
 
 ## Interactive terrain
 
-Preview either plough in the garage test drive. The first stretch of gravel is covered in snow. Compare a fresh pass, a repeat pass and a pass offset to one side. [Terrain and cargo research](TERRAIN.md) covers the road materials, storm visibility, visual limits, gallery workflow and proposed future trailer missions.
+Preview either plough in the garage test drive. The first stretch of gravel is covered in snow. Compare a fresh pass, a repeat pass and a pass offset to one side. [Terrain and cargo research](TERRAIN.md) covers the road materials, storm visibility, visual limits, gallery workflow and attachment references. See [Winter deliveries](HAULING.md) for the routes and release checks.

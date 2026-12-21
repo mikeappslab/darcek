@@ -37,7 +37,11 @@ export function visibility(
     protectedArea = max(protectedArea, smooth((96 - abs(d - tr.event)) / 36));
   const clear = horizon * (1 - 0.58 * weather);
   const far =
-    max(clear * (1 - storm) + storm * (reduced ? 57 : 37), 97 * protectedArea) +
+    max(
+      clear * (1 - storm) +
+        storm * (tr.adventure ? (reduced ? 77 : 61) : reduced ? 57 : 37),
+      97 * protectedArea,
+    ) +
     lightBonus * (1 - storm) ** 2;
   return {
     storm,

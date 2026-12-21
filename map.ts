@@ -2,7 +2,7 @@ import { missions, remaining, type Book } from "./learning";
 import { landmarks } from "./journey";
 import { stages } from "./content";
 // Coordinates in the painted map are shared by the road and accessible HTML stage buttons.
-const nodes = [
+const chapterNodes = [
   [90, 390],
   [292, 375],
   [502, 350],
@@ -21,7 +21,13 @@ export function mapView(
   done: number[],
   trial: boolean,
   book: Book,
+  kykulaDone: boolean,
 ) {
+  const hasFinale = chapter === 3 && !trial;
+  const nodes = hasFinale
+    ? [...chapterNodes.slice(0, 3), [510, 126], [365, 102], [220, 90], [75, 90]]
+    : chapterNodes;
+
   const road = nodes
     .map(([x, y], i) =>
       i === 0
@@ -127,12 +133,15 @@ export function mapView(
     "</svg>" +
     nodes
       .map(([x, y], j) => {
-        const race = chapter * 4 + [0, 0, 1, 2, 2, 3][j];
+        const race = chapter * 4 + [0, 0, 1, 2, 2, 3, 4][j];
+        const isFinale = race === stages.length;
         const isMission = j === 1 || j === 4;
         if (isMission && trial) return "";
         const m = race / 2;
         const locked = isMission ? level <= race : race > level;
-        const name = t(isMission ? missions[m][1] : stages[race].name);
+        const name = isFinale
+          ? "17 · Kykula"
+          : t(isMission ? missions[m][1] : stages[race].name);
         const active = isMission ? stop === m : stop < 0 && index === race;
         return (
           '<button data-id="' +
@@ -151,7 +160,7 @@ export function mapView(
           '" ' +
           (locked ? "disabled" : "") +
           "><span>" +
-          (isMission ? missions[m][0] : landmarks[race]) +
+          (isFinale ? "🎅" : isMission ? missions[m][0] : landmarks[race]) +
           "</span><b>" +
           (locked
             ? "🔒"
@@ -163,8 +172,12 @@ export function mapView(
           "</b><small>" +
           (isMission
             ? ""
-            : (bells.includes(race) ? "🔔" : "") +
-              "★".repeat(stars[race] || 0)) +
+            : isFinale
+              ? kykulaDone
+                ? "✓"
+                : ""
+              : (bells.includes(race) ? "🔔" : "") +
+                "★".repeat(stars[race] || 0)) +
           "</small></button>"
         );
       })

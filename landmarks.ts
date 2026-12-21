@@ -69,12 +69,18 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
     group(p, x, track.ground(x, d), -d);
   const active = create(root, 0);
   const anchors: [Obj, number][] = [[active, D]];
+  let horn = false;
   const actions: ((t: number, r: Run) => void)[] = [];
-  const light = star(active, 1.35);
-  light.position.y = 5;
-  actions.push((t) => {
-    light.rotation.y = t * 1.6;
-    light.position.y = 5 + 0.5 * sin(t * 3);
+  // A single fragment silhouette, with a small trail of guiding sparks.
+  const fragment = track.prizes.find((p) => p.type === 6);
+  const trail = group(active);
+  for (let i = 0; i < 5; i++) ball(trail, -gold, 0, 0, 0, 0.098 - i * 0.01);
+  actions.push((t, r) => {
+    trail.visible = !!fragment && !fragment.taken && D - r.d > 6;
+    trail.children.forEach((m, i) => {
+      const f = (t * 0.46 + i * 0.2) % 1;
+      m.position.set(0.35 * sin(8 * f), 2.6 + f * 1.9, 0.2 * cos(8 * f));
+    });
   });
   const sign = create(
     fixed,
@@ -141,8 +147,12 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
       ball(hen, white, s * 0.45, 0.68, 0, 0.16, 0.28, 0.46);
     }
     actions.push((t, r) => {
-      hen.position.x =
-        sin(t * 1.6) * 4 + min(1, max(0, (22 - abs(r.d - D)) / 12)) * 11;
+      const range = abs(r.d - D);
+      const flee = min(
+        1,
+        max(0, (22 + min(18, r.speed) + (horn ? 14 : 0) - range) / 12),
+      );
+      hen.position.x = sin(t * 1.6) * 4 * (1 - flee) + flee * max(11, r.x + 6);
       hen.position.y = abs(sin(t * 11)) * 0.47;
       hen.rotation.y = cos(t * 1.6) * 1.5;
     });
@@ -161,7 +171,11 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
     friend.a.position.x = -7;
     friend.a.rotation.y = PI * 0.77;
     actions.push((t, r) => {
-      friend.a.position.x = -6 - max(0, 1 - abs(r.d - D) / 20) * 4;
+      const watch = max(
+        0,
+        1 - abs(r.d - D) / (20 + min(16, r.speed) + (horn ? 24 : 0)),
+      );
+      friend.a.position.x = -6 - watch * max(6, 5 - r.x);
       friend.a.position.y = r.helped ? abs(sin(t * 5)) * 0.46 : 0;
       friend.a.rotation.z = r.helped ? 0 : 0.14;
     });
@@ -556,9 +570,20 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
   }
   if (id === 14) {
     for (const j of [-1, 1]) {
-      const watch = deer(create(fixed, j * 8, track.jump - 11));
+      const bank = create(root, j * 8, track.jump - 11);
+      anchors.push([bank, track.jump - 11]);
+      const watch = deer(bank);
       watch.a.rotation.y = -j * 1.45;
-      actions.push((t) => (watch.a.rotation.x = 0.15 * sin(t * 3)));
+      actions.push((t, r) => {
+        const avoid = max(
+          0,
+          1 -
+            abs(r.d - track.jump + 11) /
+              (26 + min(20, r.speed) + (horn ? 18 : 0)),
+        );
+        watch.a.rotation.x = 0.15 * sin(t * 3);
+        watch.a.position.x = j * avoid * max(5, j * r.x);
+      });
     }
     for (let i = 0; i < 35; i++)
       star(create(fixed, 6 * sin(i * 0.4), D - 68 + 4 * i), 0.32).position.y =
@@ -573,7 +598,8 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
         cyl(toy, brown, x, 0.75, z, z > 0 ? 0.87 : 0.55, 0.5).rotation.z =
           PI / 2;
   }
-  return (r: Run, t: number) => {
+  return (r: Run, t: number, sounding = false) => {
+    horn = sounding;
     for (let [o, d] of anchors) o.visible = abs(r.d - d) < 185;
     for (let run of actions) run(t, r);
   };

@@ -1,6 +1,7 @@
 import type { Run } from "./rally.ts";
 
 const continuous = [
+  "bladeLift",
   "d",
   "x",
   "y",

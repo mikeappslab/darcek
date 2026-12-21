@@ -54,19 +54,25 @@ try {
       .replace(
         /(run = new Run\([^;]+;)/,
         `$1
-window.capture=async([key,id,station,blade,view,v,quality])=>{
+window.capture=async([key,id,station,blade,view,v,quality,profile])=>{
+ const started=performance.now();
  await assets.prepare(v,quality);
  start(id,{...settings,quality,mode:1,vehicle:v,kit:[],gear:blade<0?[]:[blade],mods:[],setups:{},reduced:view==="reduced",cockpit:view==="cab"});
  const r=run,tr=r.track;
+ if("bladeLift" in r){r.lowering=true;r.bladeLift=0;}
  r.time=2.7;r.vd=14;r.rpm=2650;r.driveGear=3;
  const pass=()=>{for(let i=0;i<=105;i++){
   r.d=station-(105-i)*14/60;
+  if(key==="gap"&&i===78&&"bladeLift" in r){r.lowering=false;r.bladeLift=0}
+  if(key==="gap"&&i>=78&&"bladeLift" in r)r.bladeLift=Math.min(1,(i-78)/27);
   r.time+=1/60;r.road=tr.road(r.d);r.y=tr.ground(0,r.d);r.pitch=Math.atan(tr.grade(r.d));
   r.wheels.forEach(w=>{w.contact=true;w.spin+=.16});
   level.masks[0].step(r);level.spray?.step(r,level.masks[0],settings.reduced);
  }};
  if(key==="second")pass();
  pass();
+ if(key==="refill")level.masks[0].age?.(tr,station,60*90);
+ level.masks[0].flush?.();
  instant=true;draw(.016);
  if(view==="angle"||view==="back"){
   const face=view==="angle";
@@ -75,7 +81,18 @@ window.capture=async([key,id,station,blade,view,v,quality])=>{
   camera.fov=52;camera.updateProjectionMatrix();dome.position.copy(camera.position);snow.position.copy(camera.position);
   pipeline.render(scene,camera,0,id);
  }
- return [renderer.domElement.toDataURL('image/jpeg',.92),renderer.info.render.calls,scene.fog.far]
+ const capture=[renderer.domElement.toDataURL('image/jpeg',.92),renderer.info.render.calls,scene.fog.far];
+ if(profile){
+   const times=[],gl=renderer.getContext(),pixel=new Uint8Array(4),load=performance.now()-started;
+   for(let j=0;j<7;j++){
+    const start=performance.now();
+    advance(1/60);draw(1/60,1);
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    if(j)times.push(+(performance.now()-start).toFixed(1))
+   }
+   capture.push({load:Math.round(load),times,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,...renderer.info.memory});
+ }
+ return capture
 }`,
       );
     await route.fulfill({ response, body });
@@ -88,6 +105,11 @@ window.capture=async([key,id,station,blade,view,v,quality])=>{
       .click();
   await p.locator("#km").waitFor();
   for (const [key, id, d, blade, view, v = 0, q = "medium"] of [
+    ["gap", 0, 103, 3, "back"],
+    ["refill", 13, 745, 3, "back", 0, "high"],
+    ["quarry", 8, 146, -1, "chase", 0, "high"],
+    ["quarryCab", 8, 146, -1, "cab", 0, "high"],
+    ["villageCab", 0, 103, 0, "cab", 0, "high"],
     ["untouched", 0, 103, -1, "back"],
     ["light", 0, 103, 0, "back"],
     ["heavy", 0, 103, 3, "back"],
@@ -107,15 +129,24 @@ window.capture=async([key,id,station,blade,view,v,quality])=>{
   ]) {
     if (process.env.ONLY && !process.env.ONLY.split(",").includes(key))
       continue;
-    const [jpeg, calls, far] = await p.evaluate(
+    const [jpeg, calls, far, stats] = await p.evaluate(
       (params) => window.capture(params),
-      [key, id, d, blade, view, v, process.env.QUALITY || q],
+      [
+        key,
+        id,
+        d,
+        blade,
+        view,
+        v,
+        process.env.QUALITY || q,
+        !!process.env.PROFILE,
+      ],
     );
     writeFileSync(
       out + "/" + key + ".jpg",
       Buffer.from(jpeg.split(",")[1], "base64"),
     );
-    console.log(key, calls, far.toFixed(1));
+    console.log(key, calls, far.toFixed(1), stats ? JSON.stringify(stats) : "");
   }
   assert.deepEqual(errors, []);
 } finally {

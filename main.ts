@@ -47,11 +47,20 @@ import {
 } from "./content";
 import { audio, tone, theme } from "./sound";
 import type { Game } from "./game";
+import {
+  trailers,
+  locker,
+  paints,
+  equipment,
+  claimDelivery,
+  type Tow,
+} from "./trailers.ts";
 import type { Run } from "./rally";
 type RecordTime = { score: number; time: number; stars: number; gifts: number };
 let s = {
   en: false,
   version: 7,
+  haul: locker(),
   quality: "auto" as Quality,
   cockpit: false,
   visual: {} as Preferences["visual"],
@@ -81,6 +90,9 @@ let s = {
   vehicle: 0,
   money: 0,
   level: 0,
+  unlockAllMaps: false,
+  kykulaDone: false,
+  pendingRescue: 0,
   garage: [0],
   tyres: [0, 1],
   setups: {} as Record<number, Setup>,
@@ -95,6 +107,8 @@ try {
     const old = JSON.parse(current);
     delete old.required;
     Object.assign(s, old);
+    if (old.kykulaDone === undefined && old.level === stages.length)
+      s.kykulaDone = true;
     if (old.version !== 7 && typeof old.low === "boolean")
       s.quality = old.low ? "low" : "high";
     if (
@@ -151,10 +165,13 @@ try {
   }
 } catch {}
 s.version = 7;
+s.haul = locker(s.haul);
 s.low = preset(s.quality, matchMedia("(pointer:coarse)").matches).rank === 0;
 s.trial = false;
+s.unlockAllMaps = s.unlockAllMaps === true;
+const accessibleLevel = () => (s.unlockAllMaps ? stages.length : s.level);
 s.records = s.boards[s.mode];
-if (s.level === stages.length) medal(0);
+if (s.kykulaDone) medal(0);
 if (s.garage.length === fleet.length) medal(5);
 function medal(i: number) {
   if (!s.won.includes(i)) s.won.push(i);
@@ -234,13 +251,20 @@ let stopIndex = -1,
 function render(page: string) {
   quitSchool?.();
   quitSchool = undefined;
+  if (page === "play" || page === "trophy") {
+    if (accessibleLevel() < stages.length) s.trial = false;
+    selected = Math.min(selected, finale, accessibleLevel());
+    if (stopIndex >= 0 && accessibleLevel() <= stopIndex * 2) stopIndex = -1;
+  }
   if (page === "play" && stopIndex < 0) chapter = Math.floor(selected / 4);
   screen = page;
 
   document.documentElement.lang = s.en ? "en" : "sk";
   document.title = t("Jurko zachraňuje Vianoce|Jurko Saves Christmas");
   inGame =
-    ["drive", "movie", "pause", "result", "fail", "card"].includes(page) ||
+    ["drive", "movie", "pause", "result", "fail", "card", "delivered"].includes(
+      page,
+    ) ||
     (["graphics", "gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
   cover.classList.toggle("animated", page === "home" && !s.reduced);
@@ -279,7 +303,7 @@ function render(page: string) {
   if (page === "journal") {
     panel(
       "Jurkov denník|Jurko’s Journal",
-      journal(s.learning, t, s.level) +
+      journal(s.learning, t, accessibleLevel()) +
         b("play", "Mapa|Map") +
         b("home", "Menu"),
     );
@@ -380,6 +404,12 @@ function render(page: string) {
           "reduced",
           t("Menej pohybu|Reduced motion") + (s.reduced ? " ✓" : " ×"),
         ) +
+        b(
+          "unlockMaps",
+          t("Odomknúť všetky trate|Unlock all maps") +
+            (s.unlockAllMaps ? " ✓" : " ×"),
+          s.unlockAllMaps ? "active" : "",
+        ) +
         b("hat", t("Čiapka|Hat") + (s.hat ? " ✓" : " ×")) +
         b("full", "Celá obrazovka|Fullscreen") +
         '</div><div class="mix">' +
@@ -397,7 +427,7 @@ function render(page: string) {
           .join("") +
         "</div><p>" +
         t(
-          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>C • kamera　L • svetlá　H • klaksón　Esc • pauza<br>R • nová jazda　V • záznam<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>C • camera　L • lights　H • horn　Esc • pause<br>R • restart　V • replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
+          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>C • kamera　L • svetlá　H • klaksón　Esc • pauza<br>P • radlica　E • náklad<br>R • nová jazda　V • záznam<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>C • camera　L • lights　H • horn　Esc • pause<br>P • plough　E • load or unload<br>R • restart　V • replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
         ) +
         "</p><small>" +
         t(
@@ -408,27 +438,87 @@ function render(page: string) {
     );
   else if (page === "play" || page === "trophy") routePage(page === "trophy");
   else if (page === "garage") garagePage();
-  else if (page === "drive") {
+  else if (page === "job" || page === "delivered") {
+    const i = trailers.findIndex((j) => j.stage === selected),
+      spec = trailers[i],
+      done = page === "delivered";
+    const reward = done ? paid : s.haul.claimed.includes(i) ? 0 : spec.reward;
+    panel(
+      spec.icon + " " + t(done ? "Doručené!|Delivered!" : spec.job),
+      '<div class="dispatch"><div class="big">' +
+        t(spec.origin) +
+        "  →  " +
+        t(spec.destination) +
+        "</div><p>" +
+        t(spec.cargo) +
+        " · " +
+        t(spec.name) +
+        " · " +
+        t(
+          s.haul.owned.includes(i)
+            ? "Vlastný príves|Your trailer"
+            : "Bezplatná výpožička|Free loan",
+        ) +
+        "</p><strong>" +
+        (reward
+          ? "+" +
+            reward +
+            " 🪙 " +
+            t(
+              done
+                ? "za doručenie|earned"
+                : "za prvé doručenie|on first delivery",
+            )
+          : t("✓ Odmena získaná|✓ Reward collected")) +
+        "</strong><p>" +
+        t(
+          done
+            ? "Ďakujeme za pomoc, Jurko!|Thanks for helping, Jurko!"
+            : "Jazdi bez časového limitu. Zastav pri zlatej šípke a stlač E alebo ťukni na tlačidlo pre náklad.|Take your time. Stop by each gold arrow and press E or tap the cargo button to load or unload.",
+        ) +
+        '</p><div class="row">' +
+        b("play", "← Trate|← Tracks", done ? "gold" : "") +
+        b(
+          "dispatch",
+          done ? "Znova|Again" : "Vyraziť|Start delivery",
+          done ? "" : "gold",
+        ) +
+        "</div></div>",
+    );
+  } else if (page === "drive") {
     const tr = game.run.track;
     ui.innerHTML =
       '<div id="damage"></div><button id="replayJump" hidden>▶ ' +
       t("Záznam • V|Replay • V") +
       '</button><div id="burst"></div><div id="feat"></div><div id="combo"></div>' +
+      (game.run.equippedBlade
+        ? '<button id="blade" data-id="blade"></button>'
+        : "") +
+      (game.run.job
+        ? '<button id="transfer" data-id="transfer" class="gold" hidden></button>'
+        : "") +
       (game.run.gear.includes(1)
         ? '<button id="boost" data-key="ShiftLeft" aria-label="Turbo">🚀 Shift</button>'
         : "") +
       '<div class="ribbon"><div class="stageName">' +
-      (tr.practice
-        ? t("Skúšobná jazda|Test drive")
-        : selected + 1 + " · " + t(tr.spec.name)) +
+      (tr.drive
+        ? "17 · " + tr.spec.name
+        : game.run.job
+          ? t(game.run.job.spec.job)
+          : tr.practice
+            ? t("Skúšobná jazda|Test drive")
+            : selected + 1 + " · " + t(tr.spec.name)) +
       '<span id="clock">0 s</span></div><div class="bar"><i id="progress"></i></div><div class="split"><span id="loot">🪙 0　🎁 0　⭐ 0</span><span id="meters">' +
       tr.length +
       " m</span></div>" +
-      (game.run.trial ? "" : '<div id="challenge"></div>') +
+      (tr.drive || game.run.trial || game.run.job
+        ? ""
+        : '<div id="challenge"></div>') +
       '</div><div class="raceTools">' +
       (tr.practice ? b("endTest", icon("garage")) : "") +
       b("camera", s.cockpit ? "🚜" : "📷") +
       b("lights", "☀") +
+      b("horn", "📯") +
       b("pause", icon("pause")) +
       '</div><div id="hint"></div><div class="meter"><div><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div id="health">♥ 100%</div><div class="bar"><i id="condition"></i></div></div><div class="points">' +
       t("Body|Score") +
@@ -457,6 +547,7 @@ function render(page: string) {
     full: "Celá obrazovka|Fullscreen",
     pause: "Pauza|Pause",
     lang: "Jazyk|Language",
+    horn: "Klaksón|Horn",
     camera: "Prepnúť kameru|Switch camera",
     lights: "Svetlá|Lights",
     endTest: "Späť do garáže|Return to garage",
@@ -475,6 +566,7 @@ const starRow = (n: number) =>
   "★".repeat(3 - n) +
   "</em></span>";
 function routePage(records: boolean) {
+  const job = trailers.findIndex((j) => j.stage === selected);
   const spec = stages[selected];
   chapter = Math.floor((stopIndex >= 0 ? stopIndex * 2 : selected) / 4);
   const modesHTML =
@@ -527,6 +619,18 @@ function routePage(records: boolean) {
       icon("play") + t(s.trial ? "Časovka|Time trial" : "Štart|Start"),
       "gold",
     ) +
+    (job >= 0 && !records && !s.trial && selected <= accessibleLevel()
+      ? b(
+          "job",
+          trailers[job].icon +
+            " " +
+            t(trailers[job].job) +
+            (s.haul.claimed.includes(job)
+              ? " ✓"
+              : " · +" + trailers[job].reward + " 🪙"),
+          "haulJob",
+        )
+      : "") +
     "</div>";
   if (stopIndex >= 0 && !records && !s.trial) {
     const [icon, name, intro] = missions[stopIndex];
@@ -581,7 +685,7 @@ function routePage(records: boolean) {
           '<button data-id="track' +
           i +
           '" ' +
-          (i > s.level ? "disabled" : "") +
+          (i > accessibleLevel() ? "disabled" : "") +
           "><i>" +
           (i + 1) +
           "</i><span>" +
@@ -599,7 +703,7 @@ function routePage(records: boolean) {
             : "") +
           (trial ? "<small>⏱ " + trial.toFixed(1) + " s</small>" : "") +
           "</span>" +
-          (i > s.level ? "🔒" : starRow(r?.stars || 0)) +
+          (i > accessibleLevel() ? "🔒" : starRow(r?.stars || 0)) +
           "</button>"
         );
       })
@@ -642,7 +746,7 @@ function routePage(records: boolean) {
       (records
         ? list + achievements
         : mapView(
-            s.level,
+            accessibleLevel(),
             selected,
             t,
             s.bells,
@@ -652,14 +756,15 @@ function routePage(records: boolean) {
             s.learning.done,
             s.trial,
             s.learning,
+            s.kykulaDone,
           ) + details) +
       '</div><div class="row bottom">' +
       b("home", "← Menu") +
-      (records && s.level === stages.length ? b("card", "💌") : "") +
+      (records && s.kykulaDone ? b("card", "💌") : "") +
       (!records
         ? b("journal", "📖") + b("replay", "▶ " + t("Príbeh|Story"))
         : "") +
-      (s.level === stages.length && !records
+      (accessibleLevel() === stages.length && !records
         ? b("trial", s.trial ? "Dobrodružstvo|Adventure" : "Časovka|Time trial")
         : "") +
       "<span>✦ " +
@@ -697,10 +802,17 @@ function fitPart(state: typeof s, id: string) {
     state.mods.push(i);
   }
 }
+let draftTow: Tow | undefined,
+  paid = 0;
+function previewTow(index: number, loaded: boolean) {
+  return { index, loaded, style: { ...s.haul.styles[index] } };
+}
 function previewState() {
   const state = {
     ...s,
     vehicle: view,
+    trial: false,
+    tow: tab === 5 ? draftTow : equipment(s.haul),
     kit: [...s.kit],
     gear: [...s.gear],
     mods: [...s.mods],
@@ -876,6 +988,81 @@ function garagePage() {
       ) +
       "</div>";
   }
+  if (tab === 5 && draftTow) {
+    const { index, loaded, style } = draftTow,
+      spec = trailers[index],
+      mine = s.haul.owned.includes(index);
+    const colors = [
+      "Červená|Red",
+      "Modrá|Blue",
+      "Zelená|Green",
+      "Oranžová|Orange",
+      "Fialová|Purple",
+      "Biela|White",
+    ];
+    rows =
+      '<div class="haulOptions"><div class="haulFleet">' +
+      trailers
+        .map((j, i) =>
+          b(
+            "wagon" + i,
+            j.icon +
+              " " +
+              t(j.name) +
+              "<small>" +
+              (s.haul.selected === i
+                ? t("Pripojený ✓|Hitched ✓")
+                : s.haul.owned.includes(i)
+                  ? t("Vlastný|Owned")
+                  : j.price + " 🪙") +
+              "</small>",
+            i === index ? "active" : "",
+          ),
+        )
+        .join("") +
+      '</div><div class="swatches">' +
+      paints
+        .map(
+          (n, i) =>
+            '<button data-id="paint' +
+            i +
+            '" aria-label="' +
+            t(colors[i]) +
+            '" aria-pressed="' +
+            (i === style.paint) +
+            '" style="--finish:#' +
+            n.toString(16).padStart(6, "0") +
+            '">' +
+            (i === style.paint ? "✓" : "") +
+            "</button>",
+        )
+        .join("") +
+      '</div><div class="fitControls">' +
+      b("rim", t("Disky|Rims") + " · " + (style.rim + 1)) +
+      b("festive", "🎄 " + t("Ozdoby|Trim"), style.festive ? "active" : "") +
+      b("lamps", "💡 " + t("Svetlá|Lights"), style.lights ? "active" : "") +
+      "</div>" +
+      b(
+        "loadout",
+        (loaded ? "✓ " : "○ ") +
+          t(spec.cargo) +
+          " · " +
+          t(loaded ? "Vyprázdniť|Empty trailer" : "Naložiť|Load"),
+        "cargo",
+      ) +
+      "</div>";
+    checkout =
+      '<div class="fitControls">' +
+      (s.haul.selected >= 0 ? b("park", "Odpojiť|Detach") : "") +
+      b(
+        "hitch",
+        mine
+          ? "Uložiť a pripojiť|Save and hitch"
+          : t("Kúpiť a pripojiť|Buy and hitch") + " · " + spec.price + " 🪙",
+        "gold",
+      ) +
+      "</div>";
+  }
   const views = [
     ["front", "Spredu|Front"],
     ["side", "Zboku|Side"],
@@ -955,6 +1142,7 @@ function garagePage() {
         "Štýl|Style",
         "Výbava|Gear",
         "Kolesá|Wheels",
+        "Prívesy|Trailers",
       ]
         .map((name, i) => b("tab" + i, name, tab === i ? "active" : ""))
         .join("") +
@@ -966,13 +1154,15 @@ function garagePage() {
       checkout +
       "<small>" +
       t(
-        tab === 1
-          ? "Diely platia pre všetky traktory.|Parts work on every tractor."
-          : tab === 3
-            ? "✓ nasadené • + nasadiť|✓ fitted • + fit part"
-            : tab === 0
-              ? m.detail
-              : "",
+        tab === 5
+          ? "Na rozvoz požičiame príves zadarmo. V časovke ostane v garáži.|Free loans on deliveries. Trailers stay parked for time trials."
+          : tab === 1
+            ? "Diely platia pre všetky traktory.|Parts work on every tractor."
+            : tab === 3
+              ? "✓ nasadené • + nasadiť|✓ fitted • + fit part"
+              : tab === 0
+                ? m.detail
+                : "",
       ) +
       '</small></div></div><div class="row">' +
       back() +
@@ -983,12 +1173,27 @@ function garagePage() {
 }
 let best = false;
 function finish(r: Run) {
+  if (r.job && r.outcome === "win") {
+    paid = claimDelivery(s.haul, r.job.index);
+    s.money += paid;
+    save();
+    render("delivered");
+    return;
+  }
   if (r.track.practice) {
     render("garage");
     return;
   }
   if (r.outcome !== "win") {
     render("fail");
+    return;
+  }
+  if (r.track.drive) {
+    s.pendingRescue = 0;
+    s.kykulaDone = true;
+    medal(0);
+    save();
+    render("card");
     return;
   }
   if (r.trial) {
@@ -1019,8 +1224,10 @@ function finish(r: Run) {
     stars: Math.max(old?.stars || 0, r.rating),
     gifts: Math.max(old?.gifts || 0, r.gifts),
   };
-  s.level = Math.max(s.level, selected + 1);
-  if (s.level === stages.length) medal(0);
+  // Advance ordinary story progress only through completed stages.
+  while (s.level < stages.length && s.boards.some((board) => board[s.level]))
+    s.level++;
+  if (s.kykulaDone) medal(0);
   if (s.mode === 2 && s.records.filter(Boolean).length === stages.length)
     medal(6);
   s.money += r.claim();
@@ -1040,7 +1247,7 @@ function results(r: Run) {
     win
       ? t(
           selected === finale && !r.trial
-            ? "Santa je v bezpečí!|Santa is safe!"
+            ? "Posledná cesta na Kykulu!|One last drive to Kykula!"
             : "V cieli!|Finish!",
         )
       : t("Skús to znova!|Try again!"),
@@ -1102,7 +1309,7 @@ function results(r: Run) {
       '<div class="row">' +
       (win && !r.trial
         ? selected === finale
-          ? b("card", "💌 " + t("Pre Jurka|For Jurko"), "gold")
+          ? b("track" + stages.length, "17 · Kykula →", "gold")
           : b("next", "Ďalšia trať|Next stage", "gold")
         : "") +
       b("start", "Znova|Retry", win ? "" : "gold") +
@@ -1124,6 +1331,13 @@ async function click(id: string) {
   if (busy) return;
   audio(s.sound, s.music, s.effects);
   tone(660, 0.09, 0.07);
+  if (
+    screen === "drive" &&
+    (id === "blade" || id === "transfer" || id === "horn")
+  ) {
+    game[id]();
+    return;
+  }
   if (id === "skip") {
     game.skip();
     return;
@@ -1135,7 +1349,7 @@ async function click(id: string) {
   }
   if (id.startsWith("learn")) {
     const m = +id.slice(5);
-    if (!s.trial && s.level > 2 * m && missions[m]) {
+    if (!s.trial && accessibleLevel() > 2 * m && missions[m]) {
       stopIndex = m;
       chapter = Math.floor(m / 2);
       render("lesson");
@@ -1150,7 +1364,7 @@ async function click(id: string) {
   }
   if (id.startsWith("chapter")) {
     chapter = +id.slice(7);
-    selected = Math.min(s.level, chapter * 4);
+    selected = Math.min(accessibleLevel(), chapter * 4);
     stopIndex = -1;
 
     render("play");
@@ -1178,6 +1392,17 @@ async function click(id: string) {
     selected = 0;
     s.trial = false;
   }
+  const restart = id === "start" && ["drive", "pause", "fail"].includes(screen);
+  const finaleSelected = id === "track" + stages.length;
+  const resume =
+    s.pendingRescue !== 0 &&
+    (finaleSelected || (id === "play" && screen === "home"));
+  if (finaleSelected && (s.trial || accessibleLevel() !== stages.length))
+    return;
+  const drive =
+    finaleSelected || resume || (restart && game.run.track.drive)
+      ? "festive"
+      : undefined;
   if (id === "endTest") {
     render("garage");
     return;
@@ -1188,12 +1413,27 @@ async function click(id: string) {
       ["pause", "drive"].includes(screen) &&
       game.run.track.practice)
   ) {
-    game.start(1, previewState(), false, true);
+    game.start(1, previewState(), false, true, -1);
     render("drive");
     return;
   }
   if (id === "pause" && game.run.outcome) return;
-  if (id === "garage" || id === "start" || id === "replay") {
+  if (
+    drive ||
+    id === "garage" ||
+    id === "start" ||
+    id === "replay" ||
+    id === "dispatch"
+  ) {
+    const job =
+      id === "dispatch"
+        ? trailers.findIndex(
+            (j) => j.stage === selected && selected <= accessibleLevel(),
+          )
+        : id === "start" && ["drive", "pause"].includes(screen)
+          ? (game.run.job?.index ?? -1)
+          : -1;
+    if (id === "dispatch" && (job < 0 || s.trial)) return;
     busy = true;
     try {
       if (!game) {
@@ -1208,15 +1448,52 @@ async function click(id: string) {
             save();
             render("drive");
           },
-          () => render("movie"),
+          () => {
+            if (!s.pendingRescue) {
+              s.money += game.run.claim();
+              s.pendingRescue = 1;
+              save();
+            }
+            render("movie");
+          },
         );
       } else if (!game.assets.ready(s.vehicle, s.quality))
         await game.assets.prepare(s.vehicle, s.quality);
       if (id !== "garage") {
         const intro =
-          selected === 0 && !s.trial && (!s.seen || id === "replay");
-        game.start(selected, s, intro);
-        render(intro ? "movie" : "drive");
+          job < 0 && selected === 0 && !s.trial && (!s.seen || id === "replay");
+        if (drive) {
+          selected = finale;
+          game.start(
+            2,
+            { ...s, trial: false, tow: equipment(s.haul) },
+            false,
+            false,
+            -1,
+            drive,
+          );
+          if (resume) game.run.outcome = "win";
+        } else if (job >= 0)
+          game.start(
+            trailers[job].map,
+            {
+              ...s,
+              mode: 0,
+              trial: false,
+              gear: s.gear.filter((i) => i !== 1),
+              tow: equipment(s.haul, job),
+            },
+            false,
+            false,
+            job,
+          );
+        else
+          game.start(
+            selected,
+            { ...s, tow: s.trial ? undefined : equipment(s.haul) },
+            intro,
+          );
+        render(!drive && intro ? "movie" : "drive");
       } else {
         fromGarage = screen === "home" ? "home" : "play";
         view = s.vehicle;
@@ -1277,7 +1554,9 @@ async function click(id: string) {
     }
     return;
   }
-  if (id.startsWith("quality-")) {
+  if (id === "unlockMaps") {
+    s.unlockAllMaps = !s.unlockAllMaps;
+  } else if (id.startsWith("quality-")) {
     s.quality = id.slice(8) as Quality;
     s.low =
       preset(s.quality, matchMedia("(pointer:coarse)").matches).rank === 0;
@@ -1312,7 +1591,7 @@ async function click(id: string) {
     return;
   } else if (id.startsWith("track")) {
     let i = Number(id.slice(5));
-    if (i <= s.level) {
+    if (i <= accessibleLevel()) {
       selected = i;
       stopIndex = -1;
     }
@@ -1320,8 +1599,37 @@ async function click(id: string) {
     return;
   } else if (id.startsWith("tab")) {
     tab = +id[3];
+    draftTow =
+      tab === 5 ? (equipment(s.haul) ?? previewTow(0, true)) : undefined;
     previewPart = "";
     draft = undefined;
+  } else if (
+    tab === 5 &&
+    draftTow &&
+    screen === "garage" &&
+    /^(wagon[0-3]|paint[0-5]|rim|festive|lamps|loadout|hitch|park)$/.test(id)
+  ) {
+    const { index, style, loaded } = draftTow;
+    if (id.startsWith("wagon")) draftTow = previewTow(+id[5], loaded);
+    else if (id.startsWith("paint")) style.paint = +id[5];
+    else if (id === "rim") style.rim = (style.rim + 1) % 3;
+    else if (id === "festive") style.festive = !style.festive;
+    else if (id === "lamps") style.lights = !style.lights;
+    else if (id === "loadout") draftTow.loaded = !loaded;
+    else if (id === "park") {
+      s.haul.selected = -1;
+      draftTow = undefined;
+      tab = 0;
+    } else {
+      if (!s.haul.owned.includes(index)) {
+        if (!money(trailers[index].price)) return;
+        s.haul.owned.push(index);
+      }
+      s.haul.selected = index;
+      s.haul.styles[index] = { ...style };
+      s.haul.loaded = loaded;
+      notify("Príves pripojený|Trailer hitched");
+    }
   } else if (id.startsWith("try")) {
     previewPart = previewPart === id.slice(3) ? "" : id.slice(3);
   } else if (id.startsWith("axle")) axleIndex = +id[4];
@@ -1420,7 +1728,8 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "Escape") {
-    if (screen === "lesson") click("leave");
+    if (screen === "job" || screen === "delivered") click("play");
+    else if (screen === "lesson") click("leave");
     else if (screen === "journal") click("play");
     else if (screen === "drive" && !game.run.outcome) click("pause");
     else if (screen === "pause") click("resume");

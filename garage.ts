@@ -171,7 +171,12 @@ export function garage(scene: T.Scene) {
       (f, i) => (f.position.y = 5.28 - ((i * 0.31 + t * 0.59) % 2.88)),
     );
   }
-  batch(parts, room);
+  const workshop = group(room);
+  batch(parts, workshop);
+  function extend(long: boolean) {
+    workshop.scale.set(long ? 1.48 : 1, 1, long ? 1.48 : 1);
+    for (const f of flakes) f.position.z = long ? 10.37 : 7.01;
+  }
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 32),
     new T.MeshBasicMaterial({
@@ -188,5 +193,5 @@ export function garage(scene: T.Scene) {
   light.position.set(1, 4.8, 4);
   room.add(light);
   room.visible = false;
-  return { room, shadow, animate };
+  return { room, shadow, animate, extend };
 }

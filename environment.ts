@@ -29,6 +29,7 @@ function skirt(style: number, segments: number) {
   return g;
 }
 export const branches = Array.from({ length: 9 }, (_, i) => skirt(i, 32));
+export const midBranches = skirt(3, 17);
 export const farBranches = skirt(1, 9);
 export function grove(o: Obj, variant: number) {
   if (variant % 4 === 0) {
@@ -72,6 +73,7 @@ export class EnvironmentSystem {
     whiteout: { value: 0 },
     mist: { value: new T.Color() },
     clock: { value: 0 },
+    ridgeSeed: { value: 0 },
     cloud: { value: 0 },
     aurora: { value: 0 },
   };
@@ -83,7 +85,7 @@ export class EnvironmentSystem {
       uniforms: this.uniforms,
       vertexShader:
         "varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `varying vec3 v;uniform vec3 high,low,mist;uniform float whiteout,night,clock,cloud,aurora;
+      fragmentShader: `varying vec3 v;uniform vec3 high,low,mist;uniform float whiteout,night,clock,cloud,aurora,ridgeSeed;
  float hash(vec2 p){return fract(sin(dot(p,vec2(613.,54.)))*4321.);}
  float noise(vec2 p){
  vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);
@@ -101,6 +103,11 @@ export class EnvironmentSystem {
  c=mix(c,mix(low,high,.38),smoothstep(.53-cloud*.28,.87,cover)*.73);
  float fold=sin(n.x*8.+sin(n.z*5.+clock*.13)*1.6)*.103+.38;
  c+=mix(vec3(.03,.61,.41),vec3(.39,.19,.61),smoothstep(.33,.56,n.y))*aurora*exp(-abs(n.y-fold)*12.)*(.76+.22*sin(n.x*188.+clock*.54));
+ vec2 spine=n.xz+vec2(ridgeSeed*.73,-ridgeSeed*.52);
+ float peak=.143+.094*noise(spine*5.)+.058*noise(spine*14.)+.024*noise(spine*41.);
+ float cap=smoothstep(.15,.193,n.y+.043*noise(spine*26.));
+ vec3 stone=mix(low,high,.38+.15*noise(spine*38.));
+ c=mix(c,mix(stone,low,cap*.74),1.-smoothstep(peak-.004,peak,n.y));
  float ridge=.056+.09*noise(n.xz*9.)+.036*noise(n.xz*29.);
  c=mix(c,mix(low,high,.31),1.-smoothstep(ridge-.008,ridge,n.y));
  c=mix(c,mist*(.9+.13*cover),whiteout*(1.-.18*smoothstep(.04,.64,n.y)));
@@ -121,6 +128,7 @@ export class EnvironmentSystem {
       p = Math.max(0, Math.min(1, r.d / r.track.length)),
       u = this.uniforms;
     u.clock.value = reduced ? 0 : r.time;
+    u.ridgeSeed.value = id + 1;
     u.cloud.value = weather;
     u.aurora.value = id === 14 || id === 15 ? 0.96 : 0.086 * u.night.value;
     const warmth = [

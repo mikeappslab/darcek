@@ -1,4 +1,14 @@
-# Snow, roads and future cargo missions
+# Snow, roads and cargo missions
+
+For the implemented controls, mission routes and tests, see [Winter deliveries](HAULING.md). The design research below records the original proposals.
+
+## Landscape checks for all 17 tracks
+
+The main road and shortcut share a continuous landscape built from both elevation profiles in `hills.ts`. The ground extends beyond the fog range. A height limit beneath nearby roads protects lower switchbacks. The original road mesh still defines the driving surface. Snow and rock faces descend from exposed edges, while bridges and jumps keep their original openings.
+
+Run `npm run terrain` to drive all 34 paths, check the junctions, and sample the ground under both tyre lines and 65 metres to either side. Run `npm run landscape:views` to capture the fork, bridge or main crossing, shortcut approach, shortcut exit, merge, jump approach, finish approach and event on each map. Each row reads left to right. Track 17 also includes forest, summit and clear weather checks.
+
+Use `QUALITY=high SHOTS=/tmp/high npm run landscape:views` to compare High with the default Low. Set `STAGES=4,9,12,13,14,16,17` for the exposed cliff routes. Each log entry gives the station in metres, draw calls and triangles. These counts describe the sampled views and do not measure frame rate.
 
 ## Try the changes
 
@@ -12,7 +22,7 @@ In **Garage → Test drive**, preview either plough and accelerate straight ahea
 | 8 · Christmas Highway | 118–199 m | Headlights illuminate the drift, banks and markings. |
 | 14 · Blizzard Pass | Around 745 m | Compare the chase view, cockpit and reduced motion. Gusts vary with race time. |
 
-Existing garage prices, rewards and handling apply. English and Slovak equipment descriptions now explain clearing. Tracks and banks last for the race and reset on restart. The visual snow layer does not change tyre grip, jump geometry, obstacle rewards, time trials or the original driving penalties.
+Existing garage prices, rewards and handling apply. English and Slovak equipment descriptions now explain clearing. Fresh snow gradually refills tracks and banks after five seconds. They persist in clear weather and reset on restart. The visual snow layer does not change tyre grip, jump geometry, obstacle rewards, time trials or the original driving penalties.
 
 ## How the terrain works
 
@@ -23,14 +33,14 @@ Existing garage prices, rewards and handling apply. English and Slovak equipment
 - **Storms.** Blowing snow reduces surface visibility. The game layers wind-driven snow near the ground, streaks in the beams, denser flakes, sky haze and a changing fog range. At 745 m and 4.47 s in the scripted Blizzard Pass capture the far fog distance changed from 70.3 m to 41.0 m, or 59.7 m with reduced motion. Visibility opens up around junctions, jumps and the rail crossing. These are game distances, not a meteorological simulation. [US National Weather Service](https://marine.weather.gov/glossary.php?word=Blowing+snow) and [Three.js fog](https://threejs.org/manual/pages/fog.html).
 - **Roadside scale.** Frosted tufts, reeds, capped rocks and gravel share two instanced batches. A rolling window changes every ten route metres. Seeds depend on stage and station so reversing restores the same props. Junctions, launch areas, bridges and cliff edges have exclusions. These details have no collision bodies. [Three.js instancing](https://threejs.org/docs/pages/InstancedMesh.html).
 
-### Further world detail in priority order
+### Original world detail priorities
 
 1. **Blend the banks into their surroundings.** Use slope, concavity and a wind direction field to make drifts thicker behind rocks, fences and cabin corners. Bake that information into static vertex data. Preserve visibility of route arrows and take-off lips. Compare a village, the quarry and the pass in the same lighting.
 2. **Give distant landmarks a clear silhouette.** Add a second ridge with a distinct outline for each mountain stage. Use simplified shared meshes for mid-distance pines and reserve branch geometry for nearby trees. Check for popping while driving in reverse and during jump replays. [Three.js levels of detail](https://threejs.org/docs/pages/LOD.html).
 3. **Let storms refill old tracks.** Store the last snowfall time per tile. Apply a small accumulation when revisiting a tile rather than updating the entire route every frame. Preserve recently cleared lanes long enough for children to see their work. This would change the current persistent-clearing rule, so it belongs in a separate playtest.
 4. **Profile on devices before raising budgets.** Compare frame times and memory in the village, dense forest, farm and pass. First reduce distant vegetation and soft particle overdraw if necessary. Keep wheel stamps, the road corridor and the number of physics steps constant.
 
-## Cargo attachments for a later story
+## Cargo attachment research
 
 **Recommendation — start with a short, single-axle gift trailer.** Its compact body can fit the village and its load is easy to count from the chase camera. A real single-axle three-way tipper supports a tractor drawbar and multiple unloading directions. Use that construction for an original rounded red trailer with wood slats, brass latches and a hinged tailgate. Keep presents upright and animate the elves unloading them. [PRONAR T654/2](https://pronar.pl/en/produkt/trailer-pronar-t654-2/).
 
@@ -42,7 +52,7 @@ Existing garage prices, rewards and handling apply. English and Slovak equipment
 
 ### First optional mission
 
-Give Jurko a loan trailer at the market. Load three colour-coded parcels and guide him to a lit stopping bay at the workshop. Show the three parcels as icons in the cockpit. Stop to unload and light one workshop window per parcel. Offer a skip in both languages and leave normal races and records alone. No cargo purchases or objectives have been added to this release.
+Give Jurko a loan trailer at the market. Load three colour-coded parcels and guide him to a lit stopping bay at the workshop. Show the three parcels as icons in the cockpit. Stop to unload and light one workshop window per parcel. Offer a skip in both languages and leave normal races and records alone. In the playable version, the cockpit reports the cargo count in words. The grit wagon tips through a rear gate.
 
 ### Implementation and acceptance checks for the trailer
 

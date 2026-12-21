@@ -322,8 +322,9 @@ export function tractor(p: Obj) {
       );
     box(a, 0xf5c78b, side * 0.42, 1.09, 1.855, 0.035, 0.16, 0.036);
   }
-  box(a, 0x47586d, 0, 0.69, 2.27, 1, 0.14, 0.16);
-  cyl(a, 0xcccccc, 0, 0.76, 2.31, 0.1, 0.23);
+  const hitch = group(a);
+  box(hitch, 0x47586d, 0, 0.69, 2.27, 1, 0.14, 0.16);
+  cyl(hitch, 0xcccccc, 0, 0.76, 2.31, 0.1, 0.23);
   const plate = label(a, "JURKO", 1.14, 1.83, 1.14);
   let jets = group(a),
     flames = group(jets);
@@ -340,6 +341,7 @@ export function tractor(p: Obj) {
     bumper = group(a),
     roof = group(a),
     pivot = group(a);
+  pivot.add(hitch);
   const dual: Obj[] = [];
   const shaft = group(a, 0, 0.74, 0);
   cyl(shaft, 0x8291a3, 0, 0, 0, 0.2, 2.2).rotation.x = Math.PI / 2;

@@ -31,15 +31,75 @@ export class SnowSystem {
   private last = new Map<number, [number, number]>();
   private fullUpload = true;
   private dirty = new Set<number>();
+  // Sparse half-metre patches, indexed by longitudinal metre. Preserve an
+  // unfaded copy for byte precision, so light snowfall can't round to zero.
+  private clock = 0;
+  private snowfall = new Map<
+    number,
+    Map<number, { t: number; row: number; fade: number; initial?: Uint8Array }>
+  >();
+  private previousD = NaN;
+  private remember(base: number, k: number, d: number) {
+    const res = this.grid.value.z;
+    if (k < 0 || k >= 16 * res) return;
+    const metre = Math.floor(Math.round(d * res) / res);
+    let spans = this.snowfall.get(metre);
+    if (!spans) this.snowfall.set(metre, (spans = new Map()));
+    const start = (base + Math.floor(k / (res / 2)) * (res / 2)) * 4;
+    const old = spans.get(start);
+    if (old) {
+      old.t = this.clock;
+      old.initial = undefined;
+      old.fade = 0;
+    } else spans.set(start, { t: this.clock, row: base, fade: 0 });
+  }
+  age(lane: Track, d: number, ticks = 1) {
+    this.clock += ticks;
+    const instant =
+      !Number.isFinite(this.previousD) ||
+      Math.abs(d - this.previousD) > 3 ||
+      ticks > 1;
+    this.previousD = d;
+    const n = this.grid.value.z * 2;
+    for (let i = Math.floor(d) - 48; i <= d + 95; i++) {
+      if (!instant && Math.abs(i - d) > 8 && (this.clock + i) % 30 !== 0)
+        continue;
+      const spans = this.snowfall.get(i);
+      if (!spans) continue;
+      const weather = lane.weather(i + 0.5);
+      if (weather < 0.04) continue;
+      const duration =
+        weather < 0.35
+          ? 360 - weather * 350
+          : Math.max(32, 152 - 128 * weather);
+      for (const [key, p] of spans) {
+        const elapsed = (this.clock - p.t) / 60 - 5;
+        if (elapsed <= 0) continue;
+        const fade = Math.min(255, Math.floor((elapsed / duration) * 255));
+        if (fade === p.fade) continue;
+        p.initial ??= this.data.slice(key, key + n);
+        p.fade = fade;
+        for (let j = 0; j < n; j++)
+          this.data[key + j] = Math.round((p.initial[j] * (255 - fade)) / 255);
+        this.dirty.add(p.row);
+        if (fade === 255) spans.delete(key);
+      }
+      if (!spans.size) this.snowfall.delete(i);
+    }
+  }
   constructor(lane?: Track) {
     this.start = lane?.fast ? Math.floor(lane.fork / 32) * 32 : 0;
     this.length = lane?.fast ? lane.merge - this.start : (lane?.length ?? 1536);
     this.reset(0);
   }
   reset(rank = this.detail.value) {
-    const res = [8, 12, 16, 16][rank],
-      width = 128 * res,
-      height = 32 * res * Math.ceil(this.length / 256);
+    const res = Math.min(
+        this.length > 6000 ? 6 : this.length > 2500 ? 10 : 16,
+        [8, 12, 16, 16][rank],
+      ),
+      columns = this.length > 2500 ? 24 : 8,
+      width = 16 * columns * res,
+      height = 32 * res * Math.ceil(this.length / (32 * columns));
     if (res !== this.grid.value.z) {
       this.texture?.dispose();
       const bytes = new Uint8Array(width * height * 4);
@@ -55,6 +115,9 @@ export class SnowSystem {
     };
     this.fullUpload = true;
     this.texture.needsUpdate = true;
+    this.clock = 0;
+    this.previousD = NaN;
+    this.snowfall.clear();
     this.last.clear();
     this.dirty.clear();
     this.lastBlade = undefined;
@@ -127,11 +190,12 @@ export class SnowSystem {
   }
   private row(v: number) {
     const { x: width, y: height, z: res } = this.grid.value;
-    if (v < 0 || v >= height * 8) return -1;
+    const columns = width / (16 * res);
+    if (v < 0 || v >= height * columns) return -1;
     const tile = Math.floor(v / (32 * res));
     return (
-      (Math.floor(tile / 8) * 32 * res + (v % (32 * res))) * width +
-      (tile % 8) * 16 * res
+      (Math.floor(tile / columns) * 32 * res + (v % (32 * res))) * width +
+      (tile % columns) * 16 * res
     );
   }
   private index(x: number, d: number, write = false) {
@@ -139,8 +203,15 @@ export class SnowSystem {
     const base = this.row(Math.round((d - this.start) * res));
     const k = Math.round((x + 8) * res);
     if (base < 0 || k < 0 || k >= 16 * res) return -1;
-    if (write) this.dirty.add(base);
+    if (write) {
+      this.dirty.add(base);
+      this.remember(base, k, d);
+    }
     return (base + k) * 4;
+  }
+  bankHeight(x: number, d: number) {
+    const i = this.index(x, d);
+    return i < 0 ? 0 : this.data[i + 1] / 255;
   }
   hasBank(x: number, d: number) {
     const i = this.index(x, d);
@@ -163,6 +234,7 @@ export class SnowSystem {
     tyre: number,
     strength: number,
     drift: number,
+    snowy: boolean,
   ) {
     const res = this.grid.value.z;
     const last = this.last.get(id);
@@ -214,6 +286,15 @@ export class SnowSystem {
             this.data[i + 2] = tread % 1 < 0.32 ? 221 : 0;
         }
       }
+      if (snowy) {
+        const step = res / 2;
+        for (
+          let k = Math.floor((u - rad - lip) / step) * step;
+          k <= u + rad + lip;
+          k += step
+        )
+          this.remember(base, k, v / res + this.start);
+      }
       this.dirty.add(base);
     }
     this.last.set(id, [x, d]);
@@ -223,7 +304,7 @@ export class SnowSystem {
       last = this.lastBlade,
       res = this.grid.value.z;
     if (
-      (!heavy && !r.gear.includes(0)) ||
+      !r.workingBlade ||
       r.vd < 0.15 ||
       (!r.wheels[0].contact && !r.wheels[2].contact)
     ) {
@@ -302,6 +383,42 @@ export class SnowSystem {
       }
     }
   }
+  trail(r: Run, lane: Track) {
+    const tow = r.tow;
+    if (!tow || tow.lane !== lane || tow.air || r.recover) {
+      this.last.delete(8);
+      this.last.delete(9);
+      return;
+    }
+    const h = tow.current.yaw - lane.heading(tow.d);
+    for (const side of [-1, 1]) {
+      const x = tow.x + side * 1.12 * Math.cos(h),
+        d = tow.d - (side * 1.12 * Math.sin(h)) / lane.metric(tow.d),
+        id = side < 0 ? 8 : 9;
+      const kind = lane.surface(x, d),
+        depth = this.remaining(lane, x, d);
+      if (kind === 3 || kind === 4 || depth > 0.01)
+        this.stamp(
+          id,
+          x,
+          d,
+          0.208,
+          2,
+          tow.config.loaded ? 132 : 80,
+          r.vx,
+          depth > 0,
+        );
+      else this.last.delete(id);
+    }
+  }
+  disconnect() {
+    this.lastBlade = undefined;
+    this.last.clear();
+    this.flow = 0;
+    this.spray.fill(0);
+    this.roll.fill(0);
+    this.tyreSnow.fill(0);
+  }
   step(r: Run) {
     this.spray.fill(0);
     this.tyreSnow.fill(0);
@@ -310,12 +427,15 @@ export class SnowSystem {
       this.lastBlade = undefined;
       this.flow = 0;
       this.roll.fill(0);
+      this.trail(r, r.track);
+      this.flush();
       return;
     }
     const scale = chassis[r.vehicle].scale,
       c = Math.cos(r.yaw) * scale,
       h = Math.sin(r.yaw) * scale,
       metric = r.track.metric(r.d);
+    if (!r.workingBlade) this.roll.fill(0);
     this.blade(r, scale, metric);
     for (let i = 0; i < 2; i++)
       this.roll[i] += 0.24 * (this.spray[i] - this.roll[i]);
@@ -360,9 +480,14 @@ export class SnowSystem {
               (kind === 4 ? Math.min(68, Math.abs(r.slip) * 12) : 0),
           ),
           r.vx,
+          depth > 0,
         );
       }
     }
+    this.trail(r, r.track);
+    this.flush();
+  }
+  flush() {
     if (this.dirty.size) {
       if (!this.fullUpload)
         for (const base of this.dirty)

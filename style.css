@@ -2036,32 +2036,187 @@ button[hidden] {
 }
 
 #combo:not(:empty) {
-  position:absolute;
-  z-index:2;
-  bottom:18%;
-  left:50%;
-  transform:translateX(-50%);
-  pointer-events:none;
-  text-align:center;
-  white-space:nowrap;
-  font-size:clamp(14px,2.4vmin,24px);
-  padding:.32em .85em;
-  border-radius:1.25em;
-  background:#102a51ee;
-  color:#d5fbff;
-  border:2px solid #96dcff;
-  box-shadow:0 3px 8px #081c435e;
+  position: absolute;
+  z-index: 2;
+  bottom: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+  font-size: clamp(14px, 2.4vmin, 24px);
+  padding: 0.32em 0.85em;
+  border-radius: 1.25em;
+  background: #102a51ee;
+  color: #d5fbff;
+  border: 2px solid #96dcff;
+  box-shadow: 0 3px 8px #081c435e;
 }
 #combo.gold {
-  text-shadow:none;
-  background:linear-gradient(#fff4a8,#ffbe36);
-  color:#502418;
-  border-color:#fff8ce;
+  text-shadow: none;
+  background: linear-gradient(#fff4a8, #ffbe36);
+  color: #502418;
+  border-color: #fff8ce;
 }
-@media (prefers-reduced-motion:no-preference) {
- .drive:not(.reduced) #combo.gold {animation:combo-pop .3s ease-out}
+@media (prefers-reduced-motion: no-preference) {
+  .drive:not(.reduced) #combo.gold {
+    animation: combo-pop 0.3s ease-out;
+  }
 }
 @keyframes combo-pop {
-  0% {transform:translateX(-50%) scale(.91)}
-  60% {transform:translateX(-50%) scale(1.09)}
+  0% {
+    transform: translateX(-50%) scale(0.91);
+  }
+  60% {
+    transform: translateX(-50%) scale(1.09);
+  }
+}
+.play .brief .haulJob {
+  background: linear-gradient(#13776a, #0c544f);
+  border-color: #83ebbf;
+  font-size: clamp(13px, 1.1vw, 18px);
+  padding: 0.48em;
+}
+.dispatch {
+  max-width: 34em;
+  margin: auto;
+  line-height: 1.45;
+}
+.dispatch strong {
+  color: #ffd86c;
+  font-size: 1.25em;
+}
+.garage .tabs button {
+  min-width: 0;
+  flex: auto;
+  font-size: clamp(11px, 1.01vw, 17px);
+  padding-inline: 2px;
+}
+.garage .stock:has(.haulOptions) {
+  display: block;
+  overflow: auto;
+}
+.haulOptions,
+.haulFleet,
+.swatches {
+  display: grid;
+  gap: 7px;
+}
+.haulFleet {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.garage .stock .haulOptions button {
+  padding: 7px 3px;
+  text-align: center;
+  line-height: 1.12;
+  font-size: clamp(13px, 1.09vw, 17px);
+}
+.garage .haulOptions button small {
+  color: #ffdc87;
+  font-size: 0.85em;
+  margin-top: 3px;
+}
+.swatches {
+  grid-template-columns: repeat(6, 1fr);
+  padding: 4px 0;
+}
+.garage .swatches button {
+  background: var(--finish);
+  height: 34px;
+  border-radius: 12px;
+  text-shadow: 0 1px 3px black;
+}
+.garage .swatches button[aria-pressed="true"] {
+  outline: 3px solid #ffdb66;
+}
+#blade,
+#transfer {
+  position: absolute;
+  z-index: 2;
+  touch-action: manipulation;
+  min-height: 42px;
+  padding: 8px 13px;
+  font-size: clamp(14px, 1.08vw, 19px);
+}
+#blade {
+  right: 2vw;
+  top: calc(3vh + 3.65em);
+}
+#transfer {
+  bottom: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(16px, 1.45vw, 22px);
+}
+.drive:has(#transfer) .points {
+  display: none;
+}
+@media (any-pointer: coarse), (max-width: 760px) {
+  #blade {
+    top: auto;
+    bottom: calc(5vh + clamp(58px, 16vh, 94px) + 10px);
+    right: 3vw;
+  }
+  #transfer {
+    bottom: calc(4vh + 102px);
+  }
+  .drive:has(#transfer) .ribbon {
+    font-size: 12px;
+  }
+}
+@media (max-width: 500px) {
+  .garage .tabs {
+    gap: 2px;
+  }
+  .drive .ribbon {
+    width: 58vw;
+    font-size: 11px;
+  }
+  .raceTools {
+    max-width: 38vw;
+    justify-content: end;
+    flex-wrap: wrap;
+  }
+  .drive .meter {
+    min-width: 0;
+    font-size: 10px;
+    padding: 3px;
+  }
+  .drive .pad {
+    gap: 4px;
+  }
+  .drive .pad button {
+    width: min(15vw, 58px);
+  }
+  #transfer {
+    bottom: calc(5vh + 150px);
+  }
+}
+@media (orientation: landscape) and (any-pointer: coarse),
+  (orientation: landscape) and (max-width: 760px) {
+  .drive:has(#blade) .meter {
+    max-width: 110px;
+  }
+  #blade {
+    right: calc(3vw + 118px);
+  }
+  #transfer {
+    bottom: max(4vh, env(safe-area-inset-bottom));
+  }
+}
+@media (orientation: landscape) and (max-height: 440px) {
+  .haulOptions,
+  .haulFleet,
+  .swatches {
+    gap: 4px;
+  }
+  .garage .stock .haulOptions button {
+    padding: 4px 3px;
+  }
+  .garage .swatches button {
+    height: 28px;
+  }
+  .swatches {
+    padding: 1px 3px;
+  }
 }
