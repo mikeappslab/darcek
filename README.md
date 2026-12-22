@@ -24,7 +24,7 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 | Fire equipped rockets | Shift | Rocket button |
 | Chase or cockpit | C | Camera button |
 | Recenter camera | X | ↺ button |
-| Look around | Hold the left mouse button and drag across the scenery. | Swipe across the scenery. Tap the scenery to centre the view. |
+| Look around | Hold the left mouse button and drag across the scenery. | Follow camera stays centred while using the touch controls. |
 | Replay a long jump or heavy zombie impact | V when offered | Replay button |
 | Lights | L | Sun button |
 | Pause | Esc | Pause button |

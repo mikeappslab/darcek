@@ -110,7 +110,42 @@ try {
       touchPoints: x ? [{ x, y: 280 }] : [],
     });
   const dragged = await position();
-  assert.ok(Math.hypot(centered[0] - dragged[0], centered[2] - dragged[2]) > 2);
+  assert.ok(
+    Math.hypot(centered[0] - dragged[0], centered[2] - dragged[2]) < 0.5,
+  );
+  // Driving with two fingers must retain both controls and never orbit or zoom.
+  const pedal = await p.locator('[data-key="ArrowUp"]').boundingBox();
+  const turn = await p.locator('[data-key="ArrowRight"]').boundingBox();
+  const touches = [
+    { x: pedal.x + pedal.width / 2, y: pedal.y + pedal.height / 2, id: 1 },
+    { x: turn.x + turn.width / 2, y: turn.y + turn.height / 2, id: 2 },
+  ];
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [touches[0]],
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: touches,
+  });
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: touches.map((point, i) => ({
+      ...point,
+      x: point.x + (i ? -30 : 30),
+    })),
+  });
+  assert.equal(await p.locator(".pad .held").count(), 2);
+  assert.equal(await p.evaluate(() => visualViewport.scale), 1);
+  assert.deepEqual(
+    await p.evaluate(() => [testRide.lookInput.yaw, testRide.lookInput.pitch]),
+    [0, 0],
+  );
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  assert.equal(await p.locator(".pad .held").count(), 0);
   await p.touchscreen.tap(540, 320);
   await position();
   await p.keyboard.press("b");

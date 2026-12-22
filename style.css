@@ -503,6 +503,12 @@ html[lang="en"] h1 div:nth-child(2) {
     opacity: 0.2;
   }
 }
+/* Keep the driving viewport fixed during simultaneous touch controls. */
+html:has(#ui.drive, #ui.free #rideOverlay[hidden]),
+body:has(#ui.drive, #ui.free #rideOverlay[hidden]) {
+  touch-action: none;
+  overscroll-behavior: none;
+}
 .drive {
   font-size: clamp(13px, 1.3vw, 19px);
   touch-action: none;
