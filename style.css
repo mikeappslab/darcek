@@ -2066,7 +2066,7 @@ button[hidden] {
 .garage .swatches button[aria-pressed="true"] {
   outline: 3px solid #ffdb66;
 }
-#blade,
+#ploughTools,
 #transfer {
   position: absolute;
   z-index: 2;
@@ -2075,7 +2075,11 @@ button[hidden] {
   padding: 8px 13px;
   font-size: clamp(14px, 1.08vw, 19px);
 }
-#blade {
+#ploughTools {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px;
+  padding: 0;
   right: 2vw;
   top: calc(3vh + 3.65em);
 }
@@ -2089,7 +2093,7 @@ button[hidden] {
   display: none;
 }
 @media (any-pointer: coarse), (max-width: 760px) {
-  #blade {
+  #ploughTools {
     top: auto;
     bottom: calc(5vh + clamp(58px, 16vh, 94px) + 10px);
     right: 3vw;
@@ -2129,12 +2133,17 @@ button[hidden] {
     bottom: calc(5vh + 150px);
   }
 }
+@media (orientation: portrait) and (max-width: 760px) {
+  .drive:has(#ploughTools) #transfer {
+    bottom: calc(5vh + clamp(58px, 16vh, 94px) + 99px);
+  }
+}
 @media (orientation: landscape) and (any-pointer: coarse),
   (orientation: landscape) and (max-width: 760px) {
   .drive:has(#blade) .meter {
     max-width: 110px;
   }
-  #blade {
+  #ploughTools {
     right: calc(3vw + 118px);
   }
   #transfer {
@@ -2425,5 +2434,36 @@ button[hidden] {
 @media (max-width: 500px) {
   .challengeOptions {
     grid-template-columns: 1fr;
+  }
+}
+
+#ploughTools button {
+  font-size: inherit;
+  min-height: 42px;
+  padding: 0.45em 0.65em;
+}
+.clearing {
+  color: #b4edff;
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+}
+#clearArea {
+  grid-column: span 2;
+  justify-self: end;
+  background: #0b2649eb;
+  border-radius: 12px;
+  padding: 4px 10px;
+}
+@media (max-width: 950px) {
+  .free .rideTools button {
+    font-size: 14px;
+    padding: 0.4em 0.55em;
+  }
+  .rideTools {
+    gap: 0.34em;
+  }
+  #trip {
+    font-size: 14px;
+    max-width: 32vw;
   }
 }

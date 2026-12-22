@@ -1,3 +1,5 @@
+import { clearingGoal } from "./plough";
+import { clearChime } from "./sound";
 import { freeRide } from "./freeRide";
 import { wagon, loadingBays } from "./wagon.ts";
 import {
@@ -226,6 +228,7 @@ export function create(
     damage: 0,
     braking: false,
     plough: 0,
+    bladeAngle: 0,
     tow: towPose(),
     towAir: false,
   });
@@ -313,7 +316,10 @@ export function create(
     level.life.honk(run.time + idleTime);
     tone(settings.mods.includes(5) ? 412 : 195, 0.33, 0.23, "sawtooth");
   }
-  function blade() {
+  function angle() {
+    blade(true);
+  }
+  function blade(changeAngle = false) {
     if (
       paused ||
       movie ||
@@ -324,7 +330,8 @@ export function create(
       run.job?.phase
     )
       return;
-    run.toggleBlade();
+    if (changeAngle) run.cycleAngle();
+    else run.toggleBlade();
     hydraulic(!run.lowering);
   }
   function transfer() {
@@ -355,9 +362,10 @@ export function create(
       return;
     }
     if (paused || movie || run.outcome) return;
-    if (e.code === "KeyP" || e.code === "KeyE") {
+    if (e.code === "KeyP" || e.code === "KeyB" || e.code === "KeyE") {
       e.preventDefault();
-      if (!e.repeat) (e.code === "KeyP" ? blade : transfer)();
+      if (!e.repeat)
+        (e.code === "KeyP" ? blade : e.code === "KeyB" ? angle : transfer)();
       return;
     }
     if (run.job?.phase) return;
@@ -840,6 +848,7 @@ export function create(
     );
     boostRequested = false;
     const terrain = level.masks[Number(run.track.fast)];
+    const before = clearedArea();
     if (transferring && run.job?.phase) {
       const count = [3, 2, 3, 1][run.job.index];
       const u = run.job.progress * count;
@@ -869,6 +878,13 @@ export function create(
         else mask.trail(run, lane);
       }
       mask.flush();
+    }
+    if (
+      Math.floor(before / clearingGoal) <
+      Math.floor(clearedArea() / clearingGoal)
+    ) {
+      run.award("Cesta odhrnutá! +100|Road cleared! +100", 100);
+      clearChime();
     }
     level.spray.step(run, terrain, settings.reduced);
     if (gear !== run.driveGear) effect("shift", 0.25);
@@ -1092,7 +1108,7 @@ export function create(
     );
 
     if (r.equippedBlade)
-      rig.liftBlade(0.72 * r.bladeLift + max(0, r.land * 0.35));
+      rig.liftBlade(0.72 * r.bladeLift + max(0, r.land * 0.35), r.bladeAngle);
     if (trailer && r.tow) {
       const z = r.tow;
       blendTow(hitch, z.prev, z.current, instant || r === run ? 1 : alpha);
@@ -1396,6 +1412,7 @@ export function create(
         sample.lean = rig.suspension.rotation.z;
         sample.damage = r.dent;
         sample.braking = car.braking.visible;
+        sample.bladeAngle = r.bladeAngle;
         sample.plough = car.plough.position.y;
         if (r.tow) {
           Object.assign(sample.tow, hitch);
@@ -1413,6 +1430,9 @@ export function create(
       }
     }
     pipeline.render(scene, camera, 0, tr.id);
+  }
+  function clearedArea() {
+    return level.masks.reduce((sum, m) => sum + m.area, 0);
   }
   function hud() {
     const el = (id: string) => document.getElementById(id)!;
@@ -1555,11 +1575,12 @@ export function create(
     );
     if (ramp && !r.air && r.vd >= 0 && cos(r.yaw) > 0) {
       const target = Math.ceil(ramp.minSpeed * 3.6);
-      const action = r.vd >= ramp.minSpeed
-        ? t("Drž smer|Hold steady")
-        : ramp.rocket && !r.boost
-          ? t("Treba turbo|Turbo needed")
-          : t("Pridaj|Speed up");
+      const action =
+        r.vd >= ramp.minSpeed
+          ? t("Drž smer|Hold steady")
+          : ramp.rocket && !r.boost
+            ? t("Treba turbo|Turbo needed")
+            : t("Pridaj|Speed up");
       warning = "↑ " + t("Skok|Jump") + " · " + target + " km/h · " + action;
     }
     if (!ramp && !r.train && split > 78 && abs(turn) > 0.6 && r.speed > 11)
@@ -1590,6 +1611,19 @@ export function create(
     const bladeButton = el("blade"),
       job = r.job;
     if (bladeButton) {
+      const direction = el("angle") as HTMLButtonElement;
+      direction.textContent = "B " + r.bladeArrow;
+      direction.title = t("Smer snehu|Snow direction");
+      direction.setAttribute(
+        "aria-label",
+        direction.title + " " + r.bladeArrow,
+      );
+      el("clearArea").textContent =
+        "❄ " +
+        Math.floor(clearedArea() % clearingGoal) +
+        " / " +
+        clearingGoal +
+        " m²";
       bladeButton.textContent =
         "P · " + (r.lowering ? "▼ " : "▲ ") + t("Radlica|Plough");
       bladeButton.classList.toggle("gold", r.workingBlade);
@@ -1600,7 +1634,7 @@ export function create(
           : "Spustiť radlicu|Lower plough",
       );
       bladeButton.setAttribute("aria-label", bladeButton.title);
-      (bladeButton as HTMLButtonElement).disabled = !!(
+      direction.disabled = (bladeButton as HTMLButtonElement).disabled = !!(
         r.recover ||
         r.outcome ||
         job?.phase ||
@@ -1736,7 +1770,10 @@ export function create(
       rig.wheels();
       car.steering.rotation.y = pose.steering;
       car.braking.visible = pose.braking;
-      rig.liftBlade(mix(pose.plough, next.plough));
+      rig.liftBlade(
+        mix(pose.plough, next.plough),
+        mix(pose.bladeAngle, next.bladeAngle),
+      );
       if (trailer && run.tow)
         trailer.draw(
           blendTow(replayHitch, pose.tow, next.tow, u),
@@ -1834,6 +1871,7 @@ export function create(
     },
     start,
     blade,
+    angle,
     horn,
     transfer,
     skip,

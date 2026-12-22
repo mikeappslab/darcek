@@ -166,8 +166,11 @@ try {
         if (id === 5 && r.trip.leg) {
           const { drifts } = await import("/trails.ts");
           for (const p of drifts) {
-            Object.assign(r, p);
-            step(0.01);
+            // The blade must now displace the drift to earn credit.
+            Object.assign(r, { x: p.x, z: p.z + 7, yaw: 0 });
+            driver().sample();
+            driver().v = 8;
+            for (let frame = 0; frame < 42; frame++) step(1 / 60);
           }
           Object.assign(r, { x: stops[n].x, z: stops[n].z });
         }

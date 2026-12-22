@@ -1,3 +1,4 @@
+import { Plough } from "./plough.ts";
 import { soilTyre } from "./runningGear.ts";
 import * as T from "three";
 import { axle, chassis } from "./content.ts";
@@ -13,23 +14,18 @@ import type { Track } from "./rally.ts";
 
 // Eight columns of 16 × 32 metre tiles. Channels store compaction, bank,
 // tread and the fraction removed by the blade. Only dirty rows are uploaded.
-export class SnowSystem {
+export class SnowSystem extends Plough {
   data!: Uint8Array;
   texture!: T.DataTexture;
   grid = { value: new T.Vector4() };
   private marks: { value: T.DataTexture } = { value: null! };
   private start: number;
   private length: number;
-  private lastBlade?: { d: number; x: number; yaw: number };
-  readonly spray = [0, 0];
-  readonly roll = [0, 0];
-  readonly tyreSnow = [0, 0];
-  flow = 0;
   detail = { value: 1 };
   beam = { value: new T.Vector4() };
   spindrift = { value: new T.Vector3() };
   reach = { value: 0 };
-  private last = new Map<number, [number, number]>();
+  private tyreLast = new Map<number, [number, number]>();
   private fullUpload = true;
   private dirty = new Set<number>();
   // Sparse half-metre patches, indexed by longitudinal metre. Preserve an
@@ -89,6 +85,7 @@ export class SnowSystem {
     }
   }
   constructor(lane?: Track) {
+    super();
     this.start = lane?.fast ? Math.floor(lane.fork / 32) * 32 : 0;
     this.length = lane?.fast ? lane.merge - this.start : (lane?.length ?? 1536);
     this.reset(0);
@@ -119,13 +116,8 @@ export class SnowSystem {
     this.clock = 0;
     this.previousD = NaN;
     this.snowfall.clear();
-    this.last.clear();
-    this.dirty.clear();
-    this.lastBlade = undefined;
-    this.flow = 0;
-    this.roll.fill(0);
-    this.spray.fill(0);
-    this.tyreSnow.fill(0);
+    this.disconnect();
+    this.area = 0;
   }
   dispose() {
     this.texture.dispose();
@@ -172,7 +164,7 @@ export class SnowSystem {
   remaining(lane: Track, x: number, d: number) {
     const i = this.index(x, d);
     const depth = snowDepth(lane, x, d, lane.surface(x, d));
-    if (i < 0 || !depth) return depth;
+    if (i < 0) return depth;
     return (
       depth * (1 - this.data[i + 3] / 255) * (1 - (0.55 * this.data[i]) / 255) +
       this.data[i + 1] / 255
@@ -189,7 +181,7 @@ export class SnowSystem {
     snowy: boolean,
   ) {
     const res = this.grid.value.z;
-    const last = this.last.get(id);
+    const last = this.tyreLast.get(id);
     x = (x + 8) * res;
     d = (d - this.start) * res;
     const dist = last ? Math.hypot(last[0] - x, last[1] - d) : 1;
@@ -208,7 +200,7 @@ export class SnowSystem {
           offset = k - u,
           edge = Math.abs(offset) - rad;
         if (edge > 0) {
-          if (this.detail.value > 0 && edge < lip) {
+          if (snowy && this.detail.value > 0 && edge < lip) {
             const ridge =
               (49 + Math.max(0, drift * Math.sign(offset)) * 14) *
               (1 - edge / lip) *
@@ -249,99 +241,39 @@ export class SnowSystem {
       }
       this.dirty.add(base);
     }
-    this.last.set(id, [x, d]);
+    this.tyreLast.set(id, [x, d]);
   }
-  private blade(r: Run, scale: number, metric: number) {
-    const blade = r.blade,
-      heavy = blade?.id === 3,
-      last = this.lastBlade,
-      res = this.grid.value.z;
-    if (
-      !blade ||
-      !r.workingBlade ||
-      r.vd < 0.15 ||
-      (!r.wheels[0].contact && !r.wheels[2].contact)
-    ) {
-      this.lastBlade = undefined;
-      return;
-    }
-    this.lastBlade = { x: r.x, d: r.d, yaw: r.yaw };
-    if (!last) return;
-    const travel = Math.hypot((r.d - last.d) * metric, r.x - last.x);
-    if (travel < 0.0001 || travel > 3) return;
-    const radius = blade.span * scale;
-    const steps = Math.ceil(
-      (travel + Math.abs(r.yaw - last.yaw) * 4) * res * 1.35,
-    );
-    const half = Math.ceil(radius * res * 1.35);
-    // Sweep each wing of the V from the last contact to this one. Measure
-    // displaced snow once per texel, including old banks under the new pass.
-    for (let j = 1; j <= steps; j++) {
-      const u = j / steps,
-        x = last.x + (r.x - last.x) * u,
-        d = last.d + (r.d - last.d) * u;
-      const yaw = last.yaw + (r.yaw - last.yaw) * u,
-        c = Math.cos(yaw),
-        h = Math.sin(yaw);
-      for (let k = -half; k <= half; k++) {
-        const w = (k / half) * radius,
-          z = 3.36 * scale - blade.sweep * Math.abs(w);
-        const px = x + c * w + h * z,
-          pd = d + (z * c - w * h) / metric;
-        const i = this.index(px, pd);
-        if (i < 0) continue;
-        const a = this.data[i + 3],
-          bank = this.data[i + 1];
-        if (a === 255 && !bank) continue;
-        const depth = snowDepth(r.track, px, pd, r.track.surface(px, pd));
-        if (!depth) continue;
-        const mass =
-          depth * (1 - a / 255) * (1 - (0.55 * this.data[i]) / 255) +
-          bank / 255;
-        this.spray[k < 0 ? 0 : 1] += mass;
-        this.data[i + 3] = 255;
-        this.data[i + 1] = 0;
-        this.index(px, pd, true);
-      }
-    }
-    for (let i = 0; i < 2; i++) {
-      const side = i * 2 - 1;
-      const load =
-        this.spray[i] / (res * res * radius * Math.max(travel, 1 / res));
-      this.spray[i] = Math.min(1.3, load);
-      if (!load) continue;
-      const bankWidth = heavy ? 0.64 : 0.48;
-      for (let j = 0; j < steps; j++) {
-        const f = j / steps;
-        for (let k = 0; k < bankWidth * res; k++) {
-          const w = (radius + Math.max(0.04, 1 / res) + k / res) * side,
-            z = 3.36 * scale - blade.sweep * radius;
-          const yaw = r.yaw + (last.yaw - r.yaw) * f;
-          const px =
-            r.x + (last.x - r.x) * f + Math.cos(yaw) * w + Math.sin(yaw) * z;
-          const pd =
-            r.d +
-            (last.d - r.d) * f +
-            (Math.cos(yaw) * z - Math.sin(yaw) * w) / metric;
-          const at = this.index(px, pd, true);
-          if (at < 0) continue;
-          const ridge =
-            Math.sin((Math.PI * (k + 0.5)) / (bankWidth * res)) ** 0.65;
-          const lip =
-            255 *
-            ridge *
-            Math.min(1, load * (heavy ? 1.4 : 1.12)) *
-            (0.91 + 0.09 * Math.sin(pd * 7 + side));
-          this.data[at + 1] = Math.max(this.data[at + 1], lip);
-        }
-      }
-    }
+  protected cut(r: Run, x: number, d: number) {
+    const i = this.index(x, d);
+    if (i < 0) return 0;
+    const a = this.data[i + 3],
+      bank = this.data[i + 1];
+    if (a === 255 && !bank) return 0;
+    const kind = r.track.surface(x, d);
+    if (kind === 4 || kind === 3 || kind === 6) return 0;
+    const fresh = snowDepth(r.track, x, d, kind) * (1 - a / 255);
+    if (!fresh && !bank) return 0;
+    if (!a && fresh > 0.04 && kind !== 5)
+      this.area += r.track.metric(d) / this.grid.value.z ** 2;
+    const mass = fresh * (1 - (0.55 * this.data[i]) / 255) + bank / 255;
+    this.index(x, d, true);
+    this.data[i + 3] = 255;
+    this.data[i] = this.data[i + 1] = this.data[i + 2] = 0;
+    return mass;
+  }
+  protected pile(x: number, d: number, height: number) {
+    const i = this.index(x, d, true);
+    if (i >= 0)
+      this.data[i + 1] = Math.min(
+        255,
+        Math.round(this.data[i + 1] + height * 255),
+      );
   }
   trail(r: Run, lane: Track) {
     const tow = r.tow;
     if (!tow || tow.lane !== lane || tow.air || r.recover) {
-      this.last.delete(8);
-      this.last.delete(9);
+      this.tyreLast.delete(8);
+      this.tyreLast.delete(9);
       return;
     }
     const h = tow.current.yaw - lane.heading(tow.d);
@@ -362,25 +294,18 @@ export class SnowSystem {
           r.vx,
           depth > 0,
         );
-      else this.last.delete(id);
+      else this.tyreLast.delete(id);
     }
   }
   disconnect() {
-    this.lastBlade = undefined;
-    this.last.clear();
-    this.flow = 0;
-    this.spray.fill(0);
-    this.roll.fill(0);
-    this.tyreSnow.fill(0);
+    super.disconnect();
+    this.tyreLast.clear();
   }
   step(r: Run) {
     this.spray.fill(0);
     this.tyreSnow.fill(0);
     if (r.air || r.recover || r.track.gap(r.d)) {
-      this.last.clear();
-      this.lastBlade = undefined;
-      this.flow = 0;
-      this.roll.fill(0);
+      this.disconnect();
       this.trail(r, r.track);
       this.flush();
       return;
@@ -389,15 +314,11 @@ export class SnowSystem {
       c = Math.cos(r.yaw) * scale,
       h = Math.sin(r.yaw) * scale,
       metric = r.track.metric(r.d);
-    if (!r.workingBlade) this.roll.fill(0);
-    this.blade(r, scale, metric);
-    for (let i = 0; i < 2; i++)
-      this.roll[i] += 0.24 * (this.spray[i] - this.roll[i]);
-    this.flow = (this.roll[0] + this.roll[1]) * 0.5;
+    this.sweep(r, this.grid.value.z);
     for (let i = 0; i < 4; i++) {
       if (!r.wheels[i].contact) {
-        this.last.delete(i);
-        this.last.delete(i + 4);
+        this.tyreLast.delete(i);
+        this.tyreLast.delete(i + 4);
         continue;
       }
       const side = i < 2 ? -1 : 1,
@@ -418,7 +339,7 @@ export class SnowSystem {
         if (i % 2)
           this.tyreSnow[i >> 1] = Math.max(this.tyreSnow[i >> 1], depth);
         if (kind !== 4 && kind !== 3 && !depth) {
-          this.last.delete(id);
+          this.tyreLast.delete(id);
           continue;
         }
         this.stamp(
@@ -485,11 +406,16 @@ export function snowMaterial(
  #ifdef VALLEY
  terrainPos=(modelMatrix*vec4(position,1.)).xyz;
  #endif
- if(detail>0.){vec4 tr=imprint(roadUV.xy);transformed.y+=relief(tr,cover);}`,
+ vec4 tracks=imprint(roadUV.xy);
+ float lift=relief(tracks,cover);
+ #ifdef VALLEY
+ lift*=1.-smoothstep(12.,17.8,length(terrainPos.xz-beam.xy));
+ #endif
+ transformed.y+=lift;`,
       );
     shader.fragmentShader =
       shared +
-      "uniform vec4 beam;uniform float reach;uniform sampler2D grainMap;uniform vec3 spindrift;\n" +
+      "uniform float reach;uniform sampler2D grainMap;uniform vec3 spindrift;\n" +
       shader.fragmentShader
         .replace("#include <color_fragment>", colour)
         .replace("#include <normal_fragment_maps>", normals)
@@ -498,11 +424,15 @@ export function snowMaterial(
           `#include <roughnessmap_fragment>
  if(abs(kind-3.)<.5)roughnessFactor=.18;else if(mud>.5)roughnessFactor=mix(.68,.16,poolWater);
  roughnessFactor=mix(roughnessFactor,.88,powder)-tr.r*.095;
- roughnessFactor=max(.11,roughnessFactor-.19*tr.a*(1.-powder));`,
+ roughnessFactor=max(.11,roughnessFactor-(.28+.14*noiseTile.b)*tr.a*(1.-powder));`,
         )
         .replace(
           "#include <opaque_fragment>",
           `
+ // Soft, grazing sky reflection on the wet road beneath broken slush.
+ float wet=tr.a*(1.-powder)*(1.-tr.g)*(1.-smoothstep(1.,2.,kind));
+ float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+ outgoingLight+=wet*grazing*grazing*(.5+noiseTile.b)*vec3(.047,.063,.078);
  // Wide dipped-beam spill. Preserve the underlying surface colour and ruts.
  if(reach>0.){
    vec2 delta=terrainPos.xz-beam.xy;

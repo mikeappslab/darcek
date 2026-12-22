@@ -66,7 +66,12 @@ try {
       d: 0,
       vd: 0,
       shift: 0,
-      gear: [],
+      gear: [0],
+      workingBlade: true,
+      wheels: [{ contact: true }],
+      get travelSpeed() {
+        return this.vd;
+      },
       rpm: 760,
       engineBrake: 0,
       throttle: 0,
@@ -118,6 +123,7 @@ try {
         0,
         run,
         false,
+        i > 90 && i < 180 ? 0.75 : 0,
       );
     };
     tick(0);

@@ -164,7 +164,15 @@ export function machine(scene: T.Scene) {
   car.a.traverse((o) => {
     if (o instanceof T.Mesh) o.castShadow = true;
   });
-  function liftBlade(height: number) {
+  function liftBlade(height: number, angle = 0) {
+    for (const part of [car.vee, car.heavy, car.compact, car.boxBlade]) {
+      part.rotation.y = -angle;
+      part.position.set(
+        -3.36 * Math.sin(angle),
+        0,
+        3.36 * (Math.cos(angle) - 1),
+      );
+    }
     car.plough.position.y = height;
     for (const ram of hydraulics) {
       ram.position.y = 1.16 - height;

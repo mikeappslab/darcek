@@ -1,8 +1,9 @@
+import { snowPatches } from "./snowPatches";
 import { mountain } from "./alpine.ts";
 import { details, garden } from "./valleyDetails";
 import { valleyForest, type Fir } from "./valleyForest";
 import { grove } from "./environment";
-import { ValleySnow } from "./valleySnow";
+import { ValleySnow, valleyDepth } from "./valleySnow";
 import * as T from "three";
 import { house, pine, batch } from "./world";
 import { family, hare, hound, snowplough } from "./roadside";
@@ -29,7 +30,6 @@ import {
   roads,
   dist,
   lake,
-  drifts,
   type Point,
   type Ride,
 } from "./trails";
@@ -58,14 +58,7 @@ function tile(X: number, Z: number, snow: ValleySnow) {
     const kind = roadKind(x, z, secret);
     const edge = min(12, d) - (secret ? 3 : 6);
     station.set([kind === 3 ? -6 : edge, min(d, 10), kind], i * 3);
-    const frost =
-      kind === 3 || kind === 6
-        ? 0
-        : kind === 1
-          ? 0.59
-          : kind === 2
-            ? 0.18
-            : 0.06;
+    const frost = valleyDepth(kind, x, z);
     cover[i] =
       frost +
       (kind === 3 ? 0 : max(0, min(1, (edge + 1.25) * 0.66)) * (1 - frost));
@@ -409,10 +402,8 @@ export function village(scene: T.Scene, t: (s: string) => string) {
     push = snowplough(plough);
   const rescue = place(-85, -380, true);
   snowplough(rescue);
-  const heaps = drifts.map(({ x, z }) =>
-    ball(scene, 0xf6fdff, x, height(x, z), z, 4, 1.27, 4),
-  );
   const tiles = new Map<number, ReturnType<typeof tile>>();
+  const refine = snowPatches(tiles);
   const pending: { i: number; j: number }[] = [];
   let lastX = Infinity,
     lastZ = Infinity,
@@ -476,6 +467,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       tiles.set(add.i * 100 + add.j, m);
       scene.add(m);
     }
+    refine(x, z);
     showTrees(r, rank);
     for (const { m, b } of chunks)
       m.visible = dist(b.center, r) < b.radius + 175 + rank * 32;
@@ -539,11 +531,6 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       push(6 + sin(u) * 5, time, reduced);
     }
     rescue.visible = r.trip?.id === 6 && dist(rescue.position, r) < 100;
-    heaps.forEach(
-      (m, i) =>
-        (m.visible =
-          r.trip?.id === 5 && r.trip.leg > 0 && !r.trip.cleared.includes(i)),
-    );
   }
   return { blocked, update, refreshSign, snow };
 }

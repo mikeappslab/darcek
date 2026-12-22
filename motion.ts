@@ -2,6 +2,7 @@ import type { Run } from "./rally.ts";
 
 const continuous = [
   "bladeLift",
+  "bladeAngle",
   "d",
   "x",
   "y",

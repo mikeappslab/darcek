@@ -509,7 +509,7 @@ function render(page: string) {
       t("Záznam • V|Replay • V") +
       '</button><div id="burst"></div><div id="feat"></div><div id="combo"></div>' +
       (game.run.equippedBlade
-        ? '<button id="blade" data-id="blade"></button>'
+        ? '<div id="ploughTools"><button id="blade" data-id="blade"></button><button id="angle" data-id="angle"></button><div class="clearing" id="clearArea"></div></div>'
         : "") +
       (game.run.job
         ? '<button id="transfer" data-id="transfer" class="gold" hidden></button>'
@@ -1391,7 +1391,7 @@ async function click(id: string) {
   tone(660, 0.09, 0.07);
   if (
     screen === "drive" &&
-    (id === "blade" || id === "transfer" || id === "horn")
+    (id === "angle" || id === "blade" || id === "transfer" || id === "horn")
   ) {
     game[id]();
     return;

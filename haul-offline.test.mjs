@@ -53,6 +53,7 @@ try {
   assert.equal((await saved()).money, 250);
   assert.equal((await saved()).haul.selected, -1);
   await press("wagon0", "paint5", "hitch", "confirmBuy");
+  await page.waitForSelector(".checkoutDialog", { state: "detached" });
   assert.equal((await saved()).money, 50);
   await page.reload();
   await press("garage", "tab5");
@@ -65,7 +66,16 @@ try {
   await shot("skCard");
   await press("dispatch");
   await page.waitForSelector("#km");
+  await page.waitForFunction(() =>
+    document.querySelector("#angle")?.textContent.includes("↑"),
+  );
+  // This delivery starts on dry asphalt with the plough raised.
+  await press("angle", "blade");
+  await page.waitForSelector('#blade[aria-pressed="true"]');
   await press("blade", "camera");
+  await page.waitForFunction(() =>
+    document.querySelector("#angle")?.textContent.includes("↗"),
+  );
   await page.waitForFunction(
     () =>
       document.querySelector("#blade")?.getAttribute("aria-pressed") ===
@@ -95,7 +105,13 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);
   await shot("skStop");
-  for (const id of ["camera", "transfer", "blade", "pause"]) {
+  const tools = await page.locator("#ploughTools").boundingBox();
+  const transfer = await page.locator("#transfer").boundingBox();
+  assert.ok(
+    transfer.y + transfer.height < tools.y,
+    "loading clears both plough controls",
+  );
+  for (const id of ["camera", "transfer", "blade", "angle", "pause"]) {
     const button = page.locator('[data-id="' + id + '"]');
     assert.equal(
       await button.evaluate((e) => {

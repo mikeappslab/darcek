@@ -51,13 +51,14 @@ export function roadNoise() {
 export const shared = `
 uniform sampler2D marks;
 uniform float detail;
-uniform vec4 grid;
+uniform vec4 grid,beam;
 varying vec3 roadUV,terrainPos;
 varying float cover;
-vec4 imprint(vec2 p){
+vec4 sampleField(vec2 p,vec2 offset){
  #ifdef VALLEY
- return texture2D(marks, (terrainPos.xz-grid.xy)*grid.z+grid.w);
+ return texture2D(marks, (terrainPos.xz+offset-grid.xy)*grid.z+grid.w);
  #else
+ p+=offset;
  float res=grid.z;
  float d=(p.y-grid.w)*res;float cols=grid.x/(16.*res);
  if(abs(p.x)>=8.||d<0.||d>=grid.y*cols)return vec4(0.);
@@ -67,8 +68,19 @@ vec4 imprint(vec2 p){
  return texture2D(marks,at/grid.xy);
  #endif
 }
+// Four bilinear taps soften diagonals without blurring the tyre centres.
+vec4 imprint(vec2 p){
+ #ifdef VALLEY
+ vec2 w=min(vec2(.09),max(vec2(0.),48.-abs(terrainPos.xz-grid.xy-48.)));
+ #else
+ vec2 w=vec2(.067,.067);
+ #endif
+ vec4 a=sampleField(p,w)+sampleField(p,-w);
+ w.x=-w.x;
+ return .25*(a+sampleField(p,w)+sampleField(p,-w));
+}
 float relief(vec4 tr,float depth){
- return depth*(1.-tr.a)*(.093-.054*tr.r)-tr.r*.02-tr.b*.011+tr.g*.185;
+ return depth*(1.-tr.a)*(.136-.077*tr.r)-tr.r*.009-tr.b*.006+tr.g*.53;
 }
 `;
 export const colour = `
@@ -94,10 +106,11 @@ float snowAmount=clamp(cover*(1.+.5*patchiness+.24*clod),0.,1.);
 float powder=smoothstep(.02,.53,snowAmount)*(1.-tr.a);
 #ifdef VALLEY
 if(kind!=3. && kind!=6.){
- float track=1.-smoothstep(.19,.62,abs(roadUV.y-1.12));
+ float track=1.-smoothstep(.03,.78,abs(roadUV.y-1.12));
  float verge=smoothstep(-1.25,.25,edge+clod*.56+patchiness*.46);
- powder=mix(powder*(1.-track*.43),1.-tr.a,verge);
+ powder=mix(powder*(1.-track*.23),1.-tr.a,verge);
  diffuseColor.rgb*=1.-.19*track;
+ if(kind==1.) diffuseColor.rgb=vec3(.16,.18,.22);
  if(kind==0.){
  float stripe=(1.-smoothstep(.06,.13,abs(edge+1.08+grit*.045)))*.68;
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,.89,.83),stripe);
@@ -129,6 +142,12 @@ if(kind<.5){
 }
 vec3 fresh=mix(vec3(.46,.61,.8),vec3(.83,.9,.98),clamp(.54+patchiness+.34*clod,0.,1.));
 fresh+=nearFade*(.057*grit+.32*noiseTile.a);
+// Scattered granular residue, denser where the cutting edge feathers out.
+float slush=smoothstep(.62,.95,noiseTile.g+.32*patchiness+.16*grit);
+float fringe=4.*tr.a*(1.-tr.a);
+float brine=tr.a*(1.-tr.r*.81);
+diffuseColor.rgb*=1.-tr.a*(.18+.13*noiseTile.b);
+powder=clamp(powder+brine*(.016+.16*slush)+fringe*(.12+.32*clod),0.,1.);
 diffuseColor.rgb=mix(diffuseColor.rgb,fresh,powder);
 // Broken outcrops show through on steep, non-driveable snow banks.
 // Compare the interpolated normal to world up in camera space. A
@@ -139,14 +158,16 @@ vec3 shale=mix(vec3(.092,.135,.204),vec3(.31,.41,.53),
   clamp(.48+patchiness+.45*clod+.09*sin(terrainPos.y*2.7+driftTile.g*7.),0.,1.));
 diffuseColor.rgb=mix(diffuseColor.rgb,shale,ledge*step(4.5,kind)*step(kind,5.5));
 diffuseColor.rgb*=1.-rut*(1.-.7*tr.a);
-diffuseColor.rgb=mix(diffuseColor.rgb,mud>.5?vec3(.175,.082,.041):fresh,tr.g*.87);
+diffuseColor.rgb=mix(diffuseColor.rgb,mud>.5?vec3(.175,.082,.041):fresh,smoothstep(.015,.39,tr.g));
+float toe=smoothstep(.016,.14,tr.g)*(1.-smoothstep(.14,.66,tr.g));
+diffuseColor.rgb*=1.-nearFade*(.19*toe+.055*fringe);
 `;
 // Derive local slopes from the same world-space relief as the vertices.
 // Perturb in view space, so ruts catch both moonlight and the moving beams.
 export const normals = `
 #include <normal_fragment_maps>
-if(detail>0.){
- float h=relief(tr,cover)+nearFade*(clod*(.009+.046*mud)*(1.-poolWater)+grit*.0018+patchiness*.03);
+{
+ float h=relief(tr,cover)+step(.5,detail)*nearFade*(clod*(.009+.046*mud)*(1.-poolWater)+grit*.0018+patchiness*.03);
  vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition);
  vec3 s=cross(b,normal),t=cross(normal,a);
  float det=dot(a,s);

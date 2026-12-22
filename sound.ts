@@ -17,7 +17,14 @@ const playing = new Map<
   { source: AudioBufferSourceNode; gain: GainNode }
 >();
 const surfaces = ["asphalt", "snow", "gravel", "ice", "mud", "deep", "bridge"];
-const loops = new Set([...surfaces, "slip", "wind", "thrust"]);
+const loops = new Set([
+  "scrape",
+  "crunch",
+  ...surfaces,
+  "slip",
+  "wind",
+  "thrust",
+]);
 async function decode(path: string, url: string) {
   const name = path.split("/").pop()!.slice(0, -4);
   const buffer = await ctx.decodeAudioData(
@@ -394,6 +401,25 @@ export function motor(
             Math.min(1, v / 6) * (0.11 + tracks * 0.055),
             0.53 + Math.min(1.33, v * 0.056),
           );
+        if (
+          run.workingBlade &&
+          run.travelSpeed > 0.1 &&
+          !run.recover &&
+          (run.wheels[0].contact || run.wheels[2].contact)
+        ) {
+          const motion = Math.min(1, v / 6),
+            weight = Math.min(1, flow);
+          layer(
+            "scrape",
+            motion * (0.105 - 0.06 * weight) * (r === 5 ? 0.26 : 1),
+            0.68 + motion * 0.23 + v * 0.013,
+          );
+          layer(
+            "crunch",
+            motion * weight * 0.25,
+            0.74 + v * 0.018 + weight * 0.11,
+          );
+        }
         if (flow > 0.01)
           layer(
             "deep",
@@ -509,4 +535,10 @@ export function roadsideSound(
         i * 0.16,
       );
   } else voice("powder", false, gain, pan, kind === "rabbit" ? 1.8 : 1);
+}
+
+export function clearChime() {
+  tone(659, 0.23, 0.115, "sine");
+  tone(830, 0.25, 0.096, "sine", false, 0.09);
+  tone(988, 0.38, 0.09, "sine", false, 0.18);
 }

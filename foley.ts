@@ -28,6 +28,23 @@ export function foley(
     add(name, b);
   }
   const sin = (cycle: number) => Math.sin(tau * cycle);
+  // Filtered steel chatter and separate, irregular granular fractures.
+  make(
+    "scrape",
+    2,
+    (t, n, l) =>
+      (0.16 * (n - l) + 0.39 * l + 0.052 * sin(368 * t + 0.38 * sin(41 * t))) *
+      (0.74 + 0.22 * sin(14 * t) + 0.18 * sin(39 * t)),
+  );
+  make(
+    "crunch",
+    2,
+    (t, n, l) =>
+      (l + 0.12 * n) *
+        (0.27 + 0.67 * Math.abs(sin(6 * t + 0.36 * sin(13 * t)))) +
+      Math.exp(-7 * ((39 * t + 0.24 * sin(8 * t)) % 1)) *
+        (0.21 * n + 0.16 * sin(119 * t)),
+  );
   make("starter", 1.24, (t, n, l) => {
     const engaged = Math.min(1, t / 0.09),
       catching = Math.min(1, Math.max(0, (t - 0.55) / 0.24));

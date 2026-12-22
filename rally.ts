@@ -1,7 +1,8 @@
+import { tilt, bladePoint } from "./plough.ts";
 import { bladeFor } from "./content.ts";
 import { adventureObjects, buildDrive, type Drive } from "./kykula.ts";
 import { Delivery, Hitch, type Tow } from "./trailers.ts";
-import { startsInSnow } from "./drifts.ts";
+import { startsInSnow, snowDepth } from "./drifts.ts";
 import {
   Combo,
   SnowResistance,
@@ -819,6 +820,15 @@ export class Run {
   tow?: Hitch;
   job?: Delivery;
   bladeLift = 1;
+  bladeAngle = 0;
+  discharge = 0;
+  ploughLoad = 0;
+  cycleAngle() {
+    this.discharge = this.discharge === 0 ? 1 : this.discharge === 1 ? -1 : 0;
+  }
+  get bladeArrow() {
+    return this.discharge > 0 ? "↗" : this.discharge < 0 ? "↖" : "↑";
+  }
   lowering = false;
   get equippedBlade() {
     return !!this.blade;
@@ -1318,6 +1328,25 @@ export class Run {
     const job = this.job,
       recovering = this.recover > 0;
     if (!recovering)
+      this.bladeAngle += clamp(
+        this.discharge * tilt - this.bladeAngle,
+        -dt * 1.6,
+        dt * 1.6,
+      );
+    if (!this.workingBlade || recovering || this.air) this.ploughLoad = 0;
+    else if (!job?.phase && !this.track.openWorld) {
+      // Rally physics must be identical across all render resolutions, even
+      // in headless runs. Probe the course at three positions along the edge.
+      let depth = 0;
+      if (this.travelSpeed > 0.1)
+        for (let i = -1; i <= 1; i++) {
+          const { x, d } = bladePoint(this, i * 0.78);
+          depth += snowDepth(this.track, x, d, this.track.surface(x, d)) / 3;
+        }
+      const load = min(1, depth * (0.7 + this.blade!.span * 0.2));
+      this.ploughLoad += (load - this.ploughLoad) * (1 - Math.exp(-dt * 8));
+    }
+    if (!recovering)
       this.bladeLift = clamp(
         this.bladeLift + (this.lowering ? -1 : 1) * dt * 2.15,
         0,
@@ -1546,7 +1575,10 @@ export class Run {
       const w = this.wheels[i];
       const mud = w.surface === 4,
         deep = w.surface === 5;
-      const loose = mud ? 0.9 : deep ? 1 : w.surface === 1 ? 0.88 * uphill : 0;
+      const loose = max(
+        this.ploughLoad * 0.23,
+        mud ? 0.9 : deep ? 1 : w.surface === 1 ? 0.88 * uphill : 0,
+      );
       const powered = allWheel || i % 2;
       if (!loose || !powered || stop || !gas || !w.contact || this.air) {
         w.spinSpeed = 0;
@@ -1593,6 +1625,7 @@ export class Run {
         : this.throttle *
           (0.21 +
             strain * 0.81 +
+            this.ploughLoad * 0.32 +
             rough * 0.25 +
             max(0, 1 - v / car.speed) * 0.43 +
             (this.boost ? 0.4 : 0));
@@ -1644,6 +1677,8 @@ export class Run {
           forward =
             Math.sign(forward) * max(cap, abs(forward) - dt * (power + 6));
       }
+      if (forward > 0)
+        forward *= 1 - (dt * this.ploughLoad * 0.18) / Math.sqrt(spec.mass);
       if (this.hold && hill > 0 && gas >= 0 && old >= 0)
         forward = max(0, forward);
       if (v < 0.35 && abs(hill) > 0.1 && gas * forward < 0 && abs(old) < 0.2)
@@ -1828,7 +1863,10 @@ export class Run {
         this.vy = floorSpeed;
       }
     } else {
-      const pitch = Math.atan(grade) + this.transfer * (near ? 0.025 : 0.135);
+      const pitch =
+        Math.atan(grade) -
+        0.024 * this.ploughLoad +
+        this.transfer * (near ? 0.025 : 0.135);
       this.pitch +=
         (clamp(pitch, -0.68, 0.68) - this.pitch) *
         (1 - Math.exp(-dt * (near ? 30 : 15)));

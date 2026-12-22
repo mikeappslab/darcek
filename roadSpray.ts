@@ -1,3 +1,4 @@
+import { bladePoint } from "./plough.ts";
 import * as T from "three";
 import { axle, chassis } from "./content.ts";
 import type { Run, Track } from "./rally.ts";
@@ -5,11 +6,10 @@ import type { SnowSystem } from "./snow.ts";
 
 type SpraySource = Pick<
   SnowSystem,
-  "detail" | "spray" | "tyreSnow" | "flow" | "roll" | "bankHeight"
+  "detail" | "spray" | "tyreSnow" | "flow" | "phase" | "roll" | "bankHeight"
 >;
 const { abs, min, max, sin, cos } = Math;
-const maxParticles = 640,
-  moundLimit = 540;
+const maxParticles = 640;
 const clod = new T.IcosahedronGeometry(1, 1),
   chunkMat = new T.MeshStandardMaterial({ roughness: 0.83 });
 const pointMat = new T.ShaderMaterial({
@@ -65,17 +65,20 @@ const empty = (): Drop => ({
 });
 export class RoadSpray {
   private drops = Array.from({ length: maxParticles }, empty);
-  private mounds = Array.from({ length: moundLimit }, empty);
+  private curl = new T.Mesh(
+    new T.PlaneGeometry(1, 1, 24, 8),
+    new T.MeshStandardMaterial({
+      color: 0xe9f6ff,
+      roughness: 0.94,
+      side: T.DoubleSide,
+    }),
+  );
   private cursor = 0;
-  private bank = 0;
+
   private seed = 43;
   private carry = [0, 0, 0, 0];
-  private last = [-100, -100];
-  private chunks = new T.InstancedMesh(
-    clod,
-    chunkMat,
-    maxParticles + moundLimit + 36,
-  );
+
+  private chunks = new T.InstancedMesh(clod, chunkMat, maxParticles);
   private geo = new T.BufferGeometry();
   private mist = new T.Points(this.geo, pointMat);
   private pos = new T.BufferAttribute(new Float32Array(maxParticles * 3), 3);
@@ -92,18 +95,24 @@ export class RoadSpray {
     this.chunks.count = 0;
     this.geo.setDrawRange(0, 0);
     this.chunks.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    root.add(this.chunks, this.mist);
+    this.curl.visible = false;
+    this.curl.frustumCulled = false;
+    this.curl.receiveShadow = true;
+    root.add(this.chunks, this.mist, this.curl);
   }
   reset() {
-    this.cursor = this.bank = 0;
+    this.cursor = 0;
+    this.curl.visible = false;
     this.seed = 43;
     this.carry.fill(0);
-    this.last.fill(-100);
+
     for (const p of this.drops) p.life = 0;
-    for (const p of this.mounds) p.life = 0;
   }
   dispose() {
     this.geo.dispose();
+    this.curl.geometry.dispose();
+    this.curl.material.dispose();
+    this.chunks.dispose();
   }
   private random() {
     return (
@@ -129,7 +138,8 @@ export class RoadSpray {
       p.x += p.vx * dt;
       p.d += (p.vd * dt) / p.lane.metric(p.d);
       p.y += p.vy * dt;
-      const floor = p.lane.ground(p.x, p.d) + 0.032;
+      const floor =
+        p.lane.ground(p.x, p.d) + 0.53 * mask.bankHeight(p.x, p.d) + 0.025;
       if (p.y < floor) {
         if (p.mist || p.vy > -1.9) {
           p.life = 0;
@@ -165,26 +175,16 @@ export class RoadSpray {
         rock = !blade && wheel.surface === 2 && depth < 0.04;
       const spin = blade ? 0 : wheel.spinSpeed;
       if (depth < 0.02 && !mud && !rock) continue;
-      const width = (blade ? (tool?.span ?? 0) : axle.halfWidth) * scale;
-      const forward = blade
-        ? 3.36 * scale - width * (tool?.sweep ?? 0)
-        : -scale * (axle.halfLength + 0.23);
-      const ox = r.x + side * width * c + forward * h,
-        od = r.d + (forward * c - side * width * h) / metric;
-      if (blade && abs(od - this.last[i]) > 0.29) {
-        const p = this.mounds[this.bank++ % moundLimit];
-        this.last[i] = od;
-        p.lane = tr;
-        p.life = 1;
-        p.x = ox + side * (0.14 + this.random() * 0.23);
-        p.d = od;
-        p.size =
-          (0.14 + this.random() * 0.18) *
-          min(1.2, Math.sqrt(depth) * (heavy ? 1.26 : 1));
-        p.y = tr.ground(p.x, p.d) + p.size * 0.22;
-      }
+      const width = axle.halfWidth * scale,
+        forward = -scale * (axle.halfLength + 0.23);
+      const origin = blade
+        ? bladePoint(r, side, 0.19)
+        : {
+            x: r.x + side * width * c + forward * h,
+            d: r.d + (forward * c - side * width * h) / metric,
+          };
       const rate = blade
-        ? depth * speed * (heavy ? 19 : 14)
+        ? depth * speed * (heavy ? 13 : 11)
         : (0.75 * speed + min(r.slip, 6) * 1.5 + abs(spin) * 2) *
           (mud ? 4 : rock ? 1.2 : depth * 5);
       this.carry[i] +=
@@ -193,26 +193,27 @@ export class RoadSpray {
         this.carry[i]--;
         const p = this.drops[this.cursor++ % budget];
         p.lane = tr;
-        p.x = ox + side * (this.random() - 0.37) * 0.38;
-        p.d = od;
-        p.y = tr.ground(p.x, p.d) + (blade ? 0.22 : 0.09);
+        const across = side * (this.random() - 0.37) * 0.38;
+        p.x = origin.x + across * c;
+        p.d = origin.d - (across * h) / metric;
+        p.y = tr.ground(p.x, p.d) + (blade ? 0.17 + 0.31 * mask.roll[i] : 0.09);
         p.mist = !mud && !rock && this.random() < 0.54;
         p.size = p.mist
           ? 0.12 + this.random() * 0.43
           : (0.023 + this.random() ** 2 * 0.084) *
             (blade ? 1 : mud ? 0.84 : 0.58);
-        p.duration = p.life = (p.mist ? 0.57 : 0.42) + this.random() * 0.43;
+        p.duration = p.life = (p.mist ? 0.29 : 0.44) + this.random() * 0.24;
         const out =
-            side * (0.6 + this.random() * speed * (blade ? 0.55 : 0.23)),
+            side * (0.6 + this.random() * speed * (blade ? 0.36 : 0.23)),
           along = blade
-            ? r.travelSpeed * (0.43 + 0.58 * this.random())
+            ? r.travelSpeed * (0.42 + 0.48 * this.random())
             : -r.travelSpeed * (0.07 + 0.3 * this.random()) - spin * 0.57;
-        p.vx = c * out + h * along + r.vx * 0.31;
+        p.vx = c * out + h * along;
         p.vd = c * along - h * out;
         p.vy =
           0.5 +
           this.random() * (blade ? 1.69 : 1) +
-          (speed + abs(spin)) * this.random() * (blade ? 0.184 : 0.15);
+          (speed + abs(spin)) * this.random() * (blade ? 0.135 : 0.15);
         p.color = mud
           ? this.random() < 0.5
             ? 0x532d1b
@@ -244,6 +245,51 @@ export class RoadSpray {
     this.chunks.setMatrixAt(this.chunks.count, m.matrix);
     this.chunks.setColorAt(this.chunks.count++, this.tint.setHex(colour));
   }
+  // One continuous cross-section curls over the cutting edge. The crest
+  // travels with distance, and both ends flare down into the outgoing banks.
+  private shapeCurl(r: Run, mask: SpraySource, reduced: boolean) {
+    const geometry = this.curl.geometry,
+      v = geometry.attributes.position;
+    const phase = reduced ? 0 : mask.phase,
+      a = r.yaw + r.bladeAngle;
+    const h = sin(a),
+      c = cos(a),
+      metric = r.track.metric(r.d);
+    for (let i = 0; i <= 24; i++) {
+      const side = i / 12 - 1;
+      const origin = bladePoint(r, side);
+      const f = min(1, max(0, 0.5 + side * 1.35));
+      const load = mask.roll[0] * (1 - f) + mask.roll[1] * f;
+      const wave =
+        sin(side * 11 - phase * 2.9) + 0.55 * cos(side * 21 + phase * 1.6);
+      const size =
+        Math.sqrt(load) * (0.98 + 0.09 * wave) * (1 - 0.94 * side ** 12);
+      const ground = r.track.ground(origin.x, origin.d);
+      const length = 1.13 * size;
+      const rise =
+        r.track.ground(
+          origin.x + length * h,
+          origin.d + (length * c) / metric,
+        ) - ground;
+      for (let j = 0; j <= 8; j++) {
+        const t = j / 8,
+          arch = sin(Math.PI * t);
+        const ripple = sin(8 * t + phase * 4 + side * 7);
+        const reach = t - 0.115 * arch + 0.032 * arch * ripple;
+        const x = origin.x + h * length * reach,
+          d = origin.d + (c * length * reach) / metric;
+        const pt = r.track.point(x, d);
+        const y =
+          ground +
+          rise * reach -
+          0.046 +
+          size * arch ** 0.66 * (1.12 - 0.56 * t + 0.055 * ripple);
+        v.setXYZ(j * 25 + i, pt.x, y, pt.z);
+      }
+    }
+    v.needsUpdate = true;
+    geometry.computeVertexNormals();
+  }
   draw(
     r: Run,
     mask: SpraySource,
@@ -253,24 +299,6 @@ export class RoadSpray {
   ) {
     this.chunks.count = 0;
     let count = 0;
-    for (const p of this.mounds) {
-      if (!p.life || abs(p.d - d) > 39 || !p.lane || p.lane !== r.track)
-        continue;
-      const bank = mask.bankHeight(p.x, p.d);
-      if (bank < 0.04) continue;
-      const q = p.lane.point(p.x, p.d);
-      this.put(
-        q.x,
-        p.y,
-        q.z,
-        p.size * 1.18,
-        p.size * 0.72 * Math.min(1, bank * 2),
-        p.size * 2.08,
-        0.12 * sin(p.d * 13),
-        q.a,
-        0xe4f3ff,
-      );
-    }
     if (!replay)
       for (const p of this.drops) {
         if (p.life <= 0 || !p.lane || p.lane !== r.track || abs(p.d - d) > 26)
@@ -299,48 +327,14 @@ export class RoadSpray {
           );
         }
       }
-    if (
+    this.curl.visible = !!(
+      r.workingBlade &&
+      mask.flow > 0.012 &&
       !replay &&
-      mask.flow > 0.025 &&
       !r.air &&
-      !r.recover &&
-      r.travelSpeed > 0.2
-    ) {
-      const size = chassis[r.vehicle].scale,
-        tool = r.blade,
-        w = (tool?.span ?? 0) * size;
-      const yaw = r.yaw,
-        phase = reduced ? 0 : r.track.openWorld ? r.time * 6 : r.d * 0.65;
-      for (let j = 0; j < 32; j++) {
-        const side = j % 2 ? 1 : -1,
-          u = ((j * 0.5) / 16 + phase * 0.57) % 1;
-        const load = mask.roll[j % 2];
-        if (load < 0.018) continue;
-        const x = side * w * u,
-          z =
-            (3.57 + 0.09 * sin(j * 137 + phase * 2)) * size -
-            abs(x) * (tool?.sweep ?? 0);
-        const offset = r.x + x * cos(yaw) + z * sin(yaw),
-          at = d + (z * cos(yaw) - x * sin(yaw)) / r.track.metric(d);
-        const pt = r.track.point(offset, at);
-        const radius =
-          (0.15 + 0.174 * sin(j * 2.37 + phase) ** 2) *
-          min(1.32, Math.sqrt(load) * 1.16) *
-          size;
-        this.put(
-          pt.x,
-          r.track.ground(offset, at) +
-            radius * (0.6 + 0.64 * u + 0.24 * sin(j * 11 - phase)),
-          pt.z,
-          radius * 1.65,
-          radius,
-          radius * 1.18,
-          j * 7 - phase * 3,
-          pt.a + yaw,
-          0xe5f4ff,
-        );
-      }
-    }
+      !r.recover
+    );
+    if (this.curl.visible) this.shapeCurl(r, mask, reduced);
     this.geo.setDrawRange(0, count);
     if (count)
       this.pos.needsUpdate =

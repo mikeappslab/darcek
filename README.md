@@ -19,6 +19,7 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 | Steer | A and D or ← and → | Left pair of arrows |
 | Brake without reversing | Space | Release red ▼ at a stop |
 | Raise or lower the plough | P | Plough button |
+| Send snow right, left or straight ahead | B | Direction arrow beside P |
 | Load, unload or skip a transfer | E | Gold button at the bay |
 | Fire equipped rockets | Shift | Rocket button |
 | Chase or cockpit | C | Camera button |
@@ -66,7 +67,11 @@ Coins, presents, stars and a star fragment increase the payout when you finish. 
 
 Slovak is the default. Use SK / EN on the title screen or in paused settings. Open **Settings → Graphics** to select Automatic, Low, Medium, High or Ultra. New saves use Automatic. It starts at Medium on laptops and Low on touch devices, adapts resolution from frame times and can drop expensive effects under sustained load. Manual profiles stay fixed. Bloom, shadows, focus, light shafts, ambient occlusion and replay controls are subject to the selected profile and reduced motion. Cinematic focus is limited to previews, films and replays.
 
-Snowfall gradually fills tyre marks and cleared lanes. Marks last in clear weather. Restarting resets both routes. A plough leaves a cleared path with raised edges. Choose Wheels, Engine, Cab, Blade or Rear for a closer look in the garage. Use **C** during driving to switch cameras. High and Ultra include extra vehicle trim and a live rear view in wide cockpit layouts. Settings include reduced motion, music volume and effects volume.
+Snowfall gradually fills tyre marks and cleared lanes. Marks last in clear weather. Restarting resets both routes. Drive forward with the blade down. Press **B** or tap its arrow to send more snow to the right, then left, then back to the middle. Stop or lift the blade to leave a pile. You can push it again on your next pass.
+
+The snowflake counter tracks newly cleared road. Every 250 m² earns 5 coins in Free Ride outside jobs, or 100 points on a rally stage. During the snowdrift job, aim the lowered blade through each drift until the chime plays. Banks and tracks last for the current session and reset on reload. Earned Free Ride coins and completed job checkpoints are saved.
+
+Choose Wheels, Engine, Cab, Blade or Rear for a closer look in the garage. Use **C** during driving to switch cameras. High and Ultra include extra vehicle trim and a live rear view in wide cockpit layouts. Settings include reduced motion, music volume and effects volume.
 
 ## Saves
 
@@ -90,7 +95,7 @@ The journal shows completed missions, vocabulary, badges and independent answers
 
 Use Node 24.2+ or 25. Run `npm ci`, then `npm run dev`. Edit vehicle stats, parts, stage themes and the bilingual dedication in `content.ts`. Stage lengths, objectives and clues are in `journey.ts`. Each stage has its own bends, gradient controls, bypass, surface patches and jump stations in `routes.ts`. The two road paths, checkpoints, simulation, scoring and cash challenge checks live in `rally.ts`. Run `npm run build` for the type-checked site and `npm run offline` to regenerate the single-file game after changes.
 
-The [graphics asset manifest](assets/MANIFEST.md) documents the Blender exports and timber texture. Static geometry uses instancing. Each road owns a tiled snow mask in station coordinates. The renderer interpolates the last two 60 Hz simulation poses for the tractor, driver and cameras. Animated snowmen share instanced geometry and the simulation supplies their movement paths. Track contact and scoring stay in the fixed-step simulation.
+The [graphics asset manifest](assets/MANIFEST.md) documents the Blender exports and timber texture. Static geometry uses instancing. A shared blade simulation in `plough.ts` moves snow between the rolling load and the tiled deformation fields in `snow.ts` and `valleySnow.ts`. Free Ride reuses a pool of detailed terrain patches near the tractor. The renderer interpolates the last two 60 Hz simulation poses for the tractor, driver and cameras. Animated snowmen share instanced geometry and the simulation supplies their movement paths. Track contact and scoring stay in the fixed-step simulation.
 
 The shared axle rules are in `runningGear.ts`, the track assemblies in `tread.ts`, the workshop environment in `garage.ts` and the snow effects in `powder.ts`. Mission content and progression live in `learning.ts`, interactions in `school.ts` and miniature scenes in `workshop.ts`.
 
@@ -99,6 +104,7 @@ The shared axle rules are in `runningGear.ts`, the track assemblies in `tread.ts
 - `npm run geometry` checks the wheel and track envelopes, guard clearance at full travel, steering, damage, cockpit motion limits and hand placement. The guards use the fitted geometry, including instanced treads. Only the driver’s head adds damped motion within the cab. Reduced motion fixes the eye to the seat.
 - `SHOTS=/tmp/after npm run cockpits` captures all six tractors at fixed poses using a temporary local Vite server. Run against a baseline source tree with `ROOT=/path/to/baseline SHOTS=/tmp/before npm run cockpits`. Use `node scripts/cockpit-gallery.mjs /tmp/before /tmp/after comparison.html` to package the side-by-side and slider views.
 - `npm run camera` verifies version 6 migration, switches cameras during driving, jumping and recovery, then checks impacts, replay state and melting. `npm test` includes the graphics and simulation parity checks in `rendering.test.mjs`.
+- `node plough.test.mjs` checks angles, turns, repeat passes, tile seams and drift jobs. `node plough-views.mjs` checks keyboard and touch control, rewards and Free Ride views in Chromium.
 - `npm run garage` checks the wheel builder, purchases, old saves, practice and melting snow in development Chromium. `SKIP_LESSONS=1 npm run campaign` checks the race-only path.
 - `npm run school` tests all eight missions in Chromium, including help, save recovery and replay rewards. Use the same URL setting as the browser tests.
 - `npm test` checks 2,646 axle combinations and 48 custom drives, generated answers, adaptive difficulty, mission payouts, off-centre landings, 720 jump scenarios, manual route changes and 16 complete drives at 60 physics steps per second and checks controls, upgrades, collisions, course limits and scores. It also earns all 16 cash bonuses, tests payout and repair rules, and measures braking and hill restarts.

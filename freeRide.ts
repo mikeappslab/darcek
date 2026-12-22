@@ -1,3 +1,4 @@
+import { clearingGoal } from "./plough";
 import { bladeFor } from "./content.ts";
 import { RoadSpray } from "./roadSpray";
 import { EnvironmentSystem } from "./environment";
@@ -15,7 +16,7 @@ import {
   towPose,
   type Locker,
 } from "./trailers";
-import { theme, tone, motor, hydraulic } from "./sound";
+import { theme, tone, motor, hydraulic, clearChime } from "./sound";
 import { village } from "./village";
 import { group, ball, peak, gold } from "./models";
 import {
@@ -181,6 +182,7 @@ export function freeRide(
     );
   }
   function attach() {
+    world.snow.disconnect();
     tow?.dispose();
     tow = r.tow ? wagon(scene, r.tow) : undefined;
     const gear =
@@ -232,6 +234,7 @@ export function freeRide(
       button("camera", "📷") +
       button("horn", "📯") +
       button("blade", "P ↕") +
+      button("angle", "B ↑") +
       button("pause", "Ⅱ") +
       '</div><div id="rideBottom"><div id="rideSpeed"></div>' +
       button("act", "E", "gold") +
@@ -498,6 +501,11 @@ export function freeRide(
       driver.run.toggleBlade();
       hydraulic(!driver.run.lowering);
     }
+    if (id === "angle" && driver.run.equippedBlade && !a?.phase) {
+      driver.run.cycleAngle();
+      hydraulic();
+      hud = 0;
+    }
     if (id === "horn") {
       signal = 1;
       tone(195, 0.35, 0.21, "sawtooth");
@@ -549,6 +557,7 @@ export function freeRide(
       KeyR: "recover",
       KeyH: "horn",
       KeyP: "blade",
+      KeyB: "angle",
       KeyC: "camera",
       KeyL: "lights",
       Escape: open ? "close" : "pause",
@@ -620,7 +629,33 @@ export function freeRide(
         : guidance || t("Voľná jazda|Free Ride") + " · " + s.money + " 🪙";
     const blade =
       el("ui").querySelector<HTMLButtonElement>("[data-free=blade]")!;
-    blade.hidden = !driver.run.equippedBlade;
+    const direction =
+      el("ui").querySelector<HTMLButtonElement>("[data-free=angle]")!;
+    direction.hidden = blade.hidden = !driver.run.equippedBlade;
+    direction.textContent = "B " + driver.run.bladeArrow;
+    direction.title = t("Smer snehu|Snow direction");
+    direction.setAttribute(
+      "aria-label",
+      direction.title + " " + driver.run.bladeArrow,
+    );
+    blade.title = t(
+      driver.run.lowering
+        ? "Zdvihnúť radlicu|Raise plough"
+        : "Spustiť radlicu|Lower plough",
+    );
+    blade.setAttribute("aria-label", blade.title);
+    if (!blade.hidden && !a) {
+      el("trip").insertAdjacentHTML(
+        "beforeend",
+        '<div class="clearing">❄ ' +
+          t("Odhrnuté|Cleared") +
+          " " +
+          Math.floor(world.snow.area % clearingGoal) +
+          " / " +
+          clearingGoal +
+          " m²</div>",
+      );
+    }
     blade.setAttribute("aria-pressed", String(driver.run.lowering));
     blade.textContent = driver.run.lowering ? "P ↑" : "P ↓";
     const button = el("rideBottom").querySelector("button")!;
@@ -691,16 +726,31 @@ export function freeRide(
     const gas = +held("ArrowUp", "KeyW") - +held("ArrowDown", "KeyS"),
       turn = +held("ArrowRight", "KeyD") - +held("ArrowLeft", "KeyA");
     driver.step(dt, gas, turn, held("Space"), held("ShiftLeft", "ShiftRight"));
+    world.snow.prepareDrifts(a);
+    const before = world.snow.area;
     world.snow.stamp(driver.run);
+    if (a) world.snow.area = before;
+    if (
+      !a &&
+      Math.floor(before / clearingGoal) <
+        Math.floor(world.snow.area / clearingGoal)
+    ) {
+      s.money += 5;
+      clearChime();
+      notify("Cesta odhrnutá! +5 🪙|Road cleared! +5 🪙");
+      save();
+      hud = 0;
+    }
     spray.step(driver.run, world.snow, s.reduced);
     if (a?.leg) {
       a.left = max(0, a.left - dt);
       if (a.id === 5 && driver.run.workingBlade)
         drifts.forEach((p, i) => {
-          if (!a.cleared.includes(i) && dist(p, r) < 6) {
+          if (!a.cleared.includes(i) && world.snow.clearedDrift(i)) {
             a.cleared.push(i);
-            driver.v *= 0.62;
-            tone(320, 0.12, 0.1);
+            clearChime();
+            notify("Závej odhrnutý!|Drift cleared!");
+            hud = 0;
             save();
           }
         });
@@ -806,7 +856,8 @@ export function freeRide(
       dt,
       vibration * 0.6,
     );
-    if (state.equippedBlade) rig.liftBlade(0.72 * state.bladeLift);
+    if (state.equippedBlade)
+      rig.liftBlade(0.72 * state.bladeLift, state.bladeAngle);
     world.snow.update(state, rank, lamps, clock);
     spray.draw(state, world.snow, state.d, false, s.reduced);
     rig.headlights(lamps, rank, false, turn, 0, pitch, state.road);
@@ -842,7 +893,13 @@ export function freeRide(
         (tow ? 6.75 : 0) +
         (r.vehicle >= 4 ? 1.35 : 0) +
         min(2, v * 0.083);
-    const side = transfer ? 10 : tow ? min(3.35, 2.4 * camera.aspect) : 0;
+    const side = transfer
+      ? 10
+      : tow
+        ? min(3.35, 2.4 * camera.aspect)
+        : state.equippedBlade
+          ? min(3.72, 2.4 * camera.aspect)
+          : 0;
     const sn = sin(yaw),
       cs = cos(yaw);
     const X = x - sn * behind + cs * side,
@@ -853,7 +910,7 @@ export function freeRide(
       transfer
         ? y + 4.7
         : max(y + 1.35, height(X, Z) + 4.95, y + 5.23 - behind * rise * 0.83) +
-            (tow ? 3 : 0) -
+            (tow ? 3 : state.equippedBlade ? 1.12 : 0) -
             (s.reduced ? 0 : state.transfer * 0.66),
       Z,
     );
@@ -926,6 +983,8 @@ export function freeRide(
       r.vehicle,
       state,
       cab,
+      world.snow.flow,
+      (world.snow.tyreSnow[0] + world.snow.tyreSnow[1]) * 0.5,
     );
     pipeline.render(scene, camera, transfer ? behind : 0);
   }
