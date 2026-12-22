@@ -49,13 +49,55 @@ try {
   await page.locator("[data-free=close]").last().tap();
   await page.waitForTimeout(600);
   assert.equal(await start.count(), 0);
-  await page.reload();
-  await enter();
+
+  // Approach the completed location from the garage side and drive through it.
+  const reposition = async (z) => {
+    await page.locator("[data-free=pause]").tap();
+    await page.locator("[data-free=home]").tap();
+    await page.locator("[data-id=free]").waitFor();
+    await page.evaluate(
+      ({ x, z }) => {
+        const state = JSON.parse(localStorage["jurko-rally"]);
+        Object.assign(state.ride, { x, z, yaw: 0, tail: 0 });
+        localStorage["jurko-rally"] = JSON.stringify(state);
+      },
+      { x: discovery.x, z },
+    );
+    await page.reload();
+    await page.locator("[data-id=free]").tap();
+    await page.locator("#mini").waitFor();
+  };
+  await reposition(discovery.z + 15);
+  await page.keyboard.press("e");
+  assert.equal(await start.count(), 0);
+  await page.keyboard.down("w");
+  try {
+    await page.waitForFunction((z) => {
+      const state = JSON.parse(localStorage["jurko-rally"]);
+      return state.ride.z < z - 8;
+    }, discovery.z);
+  } finally {
+    await page.keyboard.up("w");
+  }
+  assert.equal(await start.count(), 0);
+
+  // The keyboard and touch action now open the replay invitation deliberately.
+  await reposition(discovery.z);
+  const replay = page.getByRole("button", { name: "E · Replay challenge" });
+  await replay.waitFor();
+  assert.equal(await start.count(), 0);
+  await page.keyboard.press("e");
+  await start.waitFor();
+  await page.locator("[data-free=close]").last().tap();
+  await replay.waitFor();
+  await replay.tap();
+  await start.waitFor();
+  await start.tap();
   const second = await saved();
   assert.notEqual(second.learning.discoveries.sessions[0].task.title, q.title);
   assert.deepEqual(errors, []);
   console.log(
-    "Free Ride invitation, hint, coins, completion, suppression and replay passed",
+    "Free Ride invitation, hints, rewards, drive-through and keyboard/touch replay passed",
   );
 } finally {
   await browser.close();

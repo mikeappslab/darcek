@@ -406,6 +406,16 @@ export function freeRide(
     r.tail = r.yaw;
     attach();
   }
+  function nearbyDiscovery() {
+    return discoveries.find((d) => dist(d, r) < 7);
+  }
+  function replayDiscovery() {
+    const discovery = nearbyDiscovery();
+    return discovery &&
+      discoveryState(s.learning).completed.includes(discovery.id)
+      ? discovery
+      : undefined;
+  }
   function action(id: string) {
     const a = r.trip;
     if (id === "beginChallenge" && open === "discovery") {
@@ -523,6 +533,12 @@ export function freeRide(
     } else if (dist(r, stops[0]) < 13) {
       save();
       exit(true);
+    } else {
+      const discovery = replayDiscovery();
+      if (discovery) {
+        activeChallenge = discovery.id;
+        menu("discovery");
+      }
     }
   }
   function key(code: string) {
@@ -609,20 +625,24 @@ export function freeRide(
     blade.textContent = driver.run.lowering ? "P ↑" : "P ↓";
     const button = el("rideBottom").querySelector("button")!;
     const ready = a && canTransfer(r);
+    const garageNearby = dist(r, stops[0]) < 13;
+    const replay = !ready && !garageNearby && replayDiscovery();
     button.hidden =
-      !a?.phase && ((!ready && dist(r, stops[0]) >= 13) || abs(driver.v) > 1);
+      !a?.phase && ((!ready && !garageNearby && !replay) || abs(driver.v) > 1);
     button.textContent =
       "E · " +
       t(
         a?.phase
           ? "Preskočiť|Skip"
-          : !ready
-            ? "Garáž|Garage"
-            : j!.load < 0
-              ? "Pomôcť|Assist"
-              : a!.leg
-                ? "Vyložiť|Unload"
-                : "Naložiť|Load",
+          : replay
+            ? "Zopakovať úlohu|Replay challenge"
+            : !ready
+              ? "Garáž|Garage"
+              : j!.load < 0
+                ? "Pomôcť|Assist"
+                : a!.leg
+                  ? "Vyložiť|Unload"
+                  : "Naložiť|Load",
       );
     const k = surface(r.x, r.z).kind;
     el("rideSpeed").textContent =
@@ -718,11 +738,12 @@ export function freeRide(
       if (r.trip?.phase) driver.motion.capture();
       step(stepSeconds);
     }
-    const nearest = discoveries.find((d) => dist(d, r) < 7);
+    const nearest = nearbyDiscovery();
     if (nearbyChallenge >= 0 && dist(discoveries[nearbyChallenge], r) > 14)
       nearbyChallenge = -1;
     if (
       nearest &&
+      !discoveryState(s.learning).completed.includes(nearest.id) &&
       nearbyChallenge !== nearest.id &&
       !r.trip?.phase &&
       !(r.trip && canTransfer(r)) &&
