@@ -1,3 +1,4 @@
+import { touchHud } from "./drivingHud";
 import { setCoinText } from "./currency";
 import { cameraLook } from "./cameraLook";
 import { clearingGoal } from "./plough";
@@ -749,7 +750,7 @@ export function create(
               "Santa havaroval! Pomôž mu vytiahnuť sane.|Santa crashed! Help him free the sleigh.",
             )
           : filmTime < 10
-            ? t("Drž W alebo ↑ • Ťahaj!|Hold W or ↑ • Pull!") +
+            ? t(touchHud() ? "Drž plyn • Ťahaj!|Hold accelerate • Pull!" : "Drž W alebo ↑ • Ťahaj!|Hold W or ↑ • Pull!") +
               " " +
               Math.floor(((filmTime - 3) / 7) * 100) +
               "%"
@@ -1462,12 +1463,16 @@ export function create(
       " · " +
       Math.round(r.rpm / 50) * 50 +
       " RPM";
+    const mobile = touchHud();
+    const locale = document.documentElement.lang;
+    const replayButton = el("replayJump");
+    replayButton.textContent = "▶ " + t(mobile ? "Záznam|Replay" : "Záznam • V|Replay • V");
     const goal = el("challenge");
     if (goal) {
       const state = r.challenge;
       setCoinText(
         goal,
-        (state.failed ? "✕ " : state.ok ? "✓ " : "🎯 ") +
+        (state.failed ? "✕ " : state.ok ? "✓ " : tr.id === 1 ? "🌾 " : tr.id === 10 ? "🎁 " : tr.id === 14 ? "⭐ " : "🎯 ") +
         t(challenges[tr.id][1]) +
         " " +
         state.progress +
@@ -1486,15 +1491,19 @@ export function create(
       t(surfaces[r.road]) +
       (r.wheelspin > 2.4 ? t(" · Preklz| · Wheelspin") : "") +
       (abs(grade) >= 10 ? (grade > 0 ? " ↗ " : " ↘ ") + abs(grade) + "%" : "");
-    el("health").textContent = "♥ " + Math.round(r.health) + "%";
+    el("utilityTerrain").textContent = t("Povrch|Surface") + " · " + el("surface").textContent;
+    el("utilityWeather").textContent = t("Počasie|Weather") + " · " + t(["Slnko|Sunshine", "Súmrak|Sunset", "Mráz|Frost", "Noc|Night", "Víchrica|Blizzard"][tr.spec.sky]);
+    el("utilityGearbox").textContent = el("gearbox").textContent;
+    el("healthValue").textContent = Math.round(r.health) + "%";
+    el("condition").parentElement!.setAttribute("aria-valuenow", String(Math.round(r.health)));
     el("condition").style.width = r.health + "%";
-    el("condition").style.background = r.health > 44 ? "#58eda2" : "#ff6752";
+    el("condition").style.background = r.health > 44 ? (mobile ? "#2be34c" : "#58eda2") : "#ff6752";
     el("progress").style.width =
       min(100, max(0, (r.d / tr.length) * 100)) + "%";
-    el("meters").textContent = Math.round(max(0, dist)) + " m";
+    el("meters").textContent = Math.round(max(0, dist)).toLocaleString(locale) + " m";
     el("clock").textContent =
-      tr.drive?.style === "quiet" ? "" : r.time.toFixed(1) + " s";
-    el("total").textContent = String(r.score);
+      tr.drive?.style === "quiet" ? "" : r.time.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " s";
+    el("total").textContent = r.score.toLocaleString(locale);
     setCoinText(
       el("loot"),
       "🪙 " + r.coins + "   🎁 " + r.gifts + "   ⭐ " + r.stars +
@@ -1509,7 +1518,7 @@ export function create(
           ? r.boost.toFixed(1) + " s"
           : r.recharge
             ? Math.ceil(r.recharge) + " s"
-            : matchMedia("(pointer:coarse)").matches
+            : mobile
               ? "Turbo"
               : "Shift");
       turbo.style.setProperty(
@@ -1518,7 +1527,7 @@ export function create(
       );
     }
     el("burst").classList.toggle("fire", r.boost > 0 && !settings.reduced);
-    el("replayJump").hidden = !offer || !!r.outcome || r.recover > 0;
+    replayButton.hidden = !offer || !!r.outcome || r.recover > 0;
     setCoinText(
       el("feat"),
       r.recover
@@ -1634,20 +1643,21 @@ export function create(
       job = r.job;
     if (bladeButton) {
       const direction = el("angle") as HTMLButtonElement;
-      direction.textContent = "B " + r.bladeArrow;
+      direction.textContent = (mobile ? "" : "B ") + r.bladeArrow;
       direction.title = t("Smer snehu|Snow direction");
       direction.setAttribute(
         "aria-label",
         direction.title + " " + r.bladeArrow,
       );
+      el("clearArea").hidden = !r.workingBlade;
       el("clearArea").textContent =
         "❄ " +
         Math.floor(clearedArea() % clearingGoal) +
         " / " +
         clearingGoal +
         " m²";
-      bladeButton.textContent =
-        "P · " + (r.lowering ? "▼ " : "▲ ") + t("Radlica|Plough");
+      bladeButton.querySelector(".bladeLabel")!.textContent =
+        (mobile ? "" : "P · ") + t("Radlica|Plough") + (r.lowering ? " ↑" : " ↓");
       bladeButton.classList.toggle("gold", r.workingBlade);
       bladeButton.setAttribute("aria-pressed", String(r.lowering));
       bladeButton.title = t(
@@ -1668,7 +1678,7 @@ export function create(
         gap = job.stop - r.d;
       btn.hidden = !job.phase && !job.canPark(r);
       btn.textContent =
-        "E · " +
+        (mobile ? "" : "E · ") +
         t(
           job.phase
             ? "Preskočiť|Skip"
@@ -1700,10 +1710,7 @@ export function create(
               ? t("Spomaľ pri šípke|Slow down at the arrow")
               : t("Choď k šípke|Drive to the arrow");
     } else if (r.tow)
-      el("loot").textContent +=
-        " · " +
-        trailers[r.tow.config.index].icon +
-        (r.tow.config.loaded ? " ✓" : " ○");
+      setCoinText(el("loot"), el("loot").textContent + " · " + trailers[r.tow.config.index].icon + (r.tow.config.loaded ? " ✓" : " ○"));
     hint.textContent =
       r.outcome === "win"
         ? t("Cieľ!|Finish!")
@@ -1712,7 +1719,7 @@ export function create(
           : r.stuck > 1
             ? t("Cúvaj!|Reverse!")
             : warning ||
-              (!r.job && !r.time && !matchMedia("(pointer:coarse)").matches
+              (!r.job && !r.time && !mobile
                 ? t(
                     "↑ Plyn    ↓ Brzda    ← → Riadenie|↑ Gas    ↓ Brake    ← → Steer",
                   )
@@ -1838,7 +1845,7 @@ export function create(
       );
       pipeline.render(scene, camera, 7);
       document.getElementById("feat")!.textContent = t(
-        "Spomalený záber • V|Slow motion • V",
+        touchHud() ? "Spomalený záber|Slow motion" : "Spomalený záber • V|Slow motion • V",
       );
       const until = playTime + dt * 0.48;
       while (replay < poses.length) {

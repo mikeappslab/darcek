@@ -2378,6 +2378,9 @@ button[hidden] {
 #rideOverlay[hidden] {
   display: none;
 }
+#rideOverlay:not([hidden]) {
+  z-index: 12;
+}
 
 .checkoutDialog {
   background: linear-gradient(#1b477d, #0d2552);
@@ -3400,4 +3403,623 @@ html:lang(sk) .home .menu .gold svg {
   text-indent: -9999px;
   text-shadow: none;
   white-space: nowrap;
+}
+
+/* Shared driving controls. Desktop keeps direct access to the usual tools. */
+.hudHeader,
+.driveHeader,
+.rideHeader,
+.driveNotices,
+.stageCard,
+.hudUtilities,
+.utilityMenu,
+.healthReadout {
+  display: contents;
+}
+.utilityToggle,
+.utilityLabel,
+.utilityStatus,
+.mobileUtility,
+.scoreStar,
+.rideBalance {
+  display: none;
+}
+.drive .points {
+  position: fixed;
+}
+.drive #replayJump {
+  position: fixed;
+}
+.pickupSummary {
+  font-size: 0.86em;
+  margin-top: 0.2em;
+}
+.hudPloughArt {
+  width: 1.65em;
+  height: 1.65em;
+  object-fit: contain;
+}
+.freePlough {
+  position: absolute;
+  right: 2vw;
+  top: calc(3vh + 47px);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.35em;
+  justify-items: end;
+  z-index: 2;
+}
+.freePlough .clearing {
+  grid-column: 1 / -1;
+  padding: 0.4em 0.65em;
+  border-radius: 0.65em;
+  background: #0b2649eb;
+}
+#rideSpeed .healthReadout {
+  display: none;
+}
+#rideVelocity {
+  font: inherit;
+}
+#rideSurface {
+  font-size: 0.8em;
+  color: #ffe87a;
+}
+
+/* The touchscreen HUD reserves the road centre and anchors the four driving
+   buttons to the two bottom corners in both orientations. */
+@media (any-pointer: coarse), (max-width: 760px) {
+  #ui:is(.drive, .free) {
+    --hud-edge: clamp(8px, 2.5vw, 26px);
+    --hud-left: max(var(--hud-edge), env(safe-area-inset-left));
+    --hud-right: max(var(--hud-edge), env(safe-area-inset-right));
+    --hud-top: max(2.5vh, env(safe-area-inset-top));
+    --hud-bottom: max(3vh, calc(env(safe-area-inset-bottom) + 6px));
+    --hud-gap: clamp(5px, 1.2vw, 12px);
+    --pad-size: clamp(52px, min(10vw, 22vh), 108px);
+    --context-size: clamp(42px, calc(var(--pad-size) * 0.64), 68px);
+    --context-bottom: calc(var(--hud-bottom) + var(--pad-size) + var(--hud-gap));
+    --pad-group: calc(var(--pad-size) * 2 + var(--hud-gap));
+    --middle-width: calc(100vw - var(--hud-left) - var(--hud-right) - var(--pad-group) * 2 - var(--hud-gap) * 2);
+    --top-control: clamp(44px, min(6vw, 13vh), 70px);
+    font-size: clamp(12px, min(1.65vw, 3.6vh), 23px);
+    font-weight: 900;
+    text-shadow: 0 0.08em 0.15em #061a37;
+  }
+  #ui:is(.drive, .free) button {
+    touch-action: none;
+  }
+  #ui.free #rideOverlay button { touch-action: manipulation; }
+  #ui:is(.drive, .free) .pad {
+    position: fixed;
+    bottom: var(--hud-bottom);
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--hud-gap);
+    z-index: 4;
+  }
+  #ui:is(.drive, .free) .pad.left { left: var(--hud-left); }
+  #ui:is(.drive, .free) .pad.right { right: var(--hud-right); }
+  #ui:is(.drive, .free) .pad button {
+    width: var(--pad-size);
+    height: var(--pad-size);
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    opacity: 1;
+    font-size: var(--pad-size);
+    border: max(2px, 0.035em) solid #d5f1ff;
+    border-radius: 0.26em;
+    background: linear-gradient(#1683d0, #03447e 52%, #052653);
+    box-shadow: 0 0.055em #082044, 0 0.09em 0.12em #061a3a99, inset 0 0.045em #a0deff77;
+  }
+  #ui:is(.drive, .free) .pad button svg {
+    width: 0.57em;
+    height: 0.57em;
+    filter: drop-shadow(0 0.04em 0.04em #001d4a9c);
+  }
+  #ui:is(.drive, .free) .pad.right button:first-child {
+    background: linear-gradient(#ff5661, #d90026 50%, #8f0019);
+    border-color: #ffe9ee;
+  }
+  #ui:is(.drive, .free) .pad.right button:last-child {
+    background: linear-gradient(#27dc67, #07932e 52%, #035020);
+    border-color: #b7ffe2;
+  }
+  #ui:is(.drive, .free) .pad button.held,
+  #ui:is(.drive, .free) .pad button:active {
+    transform: translateY(0.035em) scale(0.97);
+    filter: brightness(1.12);
+    box-shadow: 0 0.025em #062447, inset 0 0 0.13em #fff7;
+  }
+  #ui:is(.drive, .free) .hudHeader {
+    position: absolute;
+    top: var(--hud-top);
+    left: var(--hud-left);
+    right: var(--hud-right);
+    display: grid;
+    gap: 0.5em;
+    z-index: 3;
+    pointer-events: none;
+  }
+  #ui:is(.drive, .free) :is(.driveHeader, .rideHeader) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: start;
+    gap: var(--hud-gap);
+  }
+  .drive .ribbon {
+    position: static;
+    width: min(100%, 16em);
+    max-width: 100%;
+    padding: 0;
+    display: grid;
+    gap: 0.34em;
+    background: none;
+    box-shadow: none;
+    border: 0;
+    font-size: 1em;
+  }
+  .drive .stageCard,
+  .drive #challenge,
+  .drive .points,
+  .drive #hint,
+  .drive #feat,
+  .drive #combo:not(:empty),
+  .drive .meter,
+  .free #rideSpeed,
+  .free .rideBalance,
+  .free #trip {
+    background: linear-gradient(155deg, #1a4d80f2, #0b2852f5 62%, #071d40f5);
+    border: max(2px, 0.10em) solid #92bde6;
+    border-radius: 1.0em;
+    box-shadow: 0 0.15em #08254b, 0 0.2em 0.3em #001c3d66, inset 0 0.055em #d9f2ff44;
+  }
+  .drive .stageCard {
+    display: grid;
+    gap: 0.25em;
+    padding: 0.42em 0.65em;
+    min-width: 0;
+  }
+  .drive .stageName {
+    display: block;
+    font: 900 1.12em/1.12 Nunito, sans-serif;
+    color: #fff;
+    overflow-wrap: anywhere;
+  }
+  .drive .stageCard .bar {
+    height: 0.48em;
+    margin: 0.08em 0;
+    border-radius: 1em;
+    background: #021d3b;
+  }
+  .drive #progress {
+    background: linear-gradient(90deg, #ffae13, #ffe02b);
+  }
+  .drive .stageCard .split {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.12em 0.4em;
+    font-size: 1em;
+    line-height: 1.2;
+  }
+  .drive #clock { font-size: 1em; font-weight: 900; }
+  .drive #loot {
+    font-size: 0.73em;
+    white-space: normal;
+    color: #d7ecff;
+    line-height: 1.15;
+  }
+  .drive #challenge {
+    justify-self: start;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0;
+    padding: 0.32em 0.62em;
+    font-size: 0.85em;
+    line-height: 1.18;
+    border-radius: 1.1em;
+  }
+  #ui:is(.drive, .free) :is(.raceTools, .rideTools) {
+    position: relative;
+    inset: auto;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: var(--hud-gap);
+    max-width: none;
+    min-width: 0;
+    font-size: 1em;
+  }
+  #ui:is(.drive, .free) .points {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.28em;
+    padding: 0.28em 0.72em;
+    min-height: calc(var(--top-control) * 0.75);
+    border-radius: 2em;
+    white-space: nowrap;
+    color: #ffe360;
+    font-size: 1.35em;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .drive .scoreLabel { display: none; }
+  .drive .scoreStar {
+    display: block;
+    color: #ffda3c;
+    font-size: 1.18em;
+    text-shadow: 0 0.08em #e78d0b, 0 0.12em 0.18em #001d3e;
+  }
+  .drive #total {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+  }
+  #ui:is(.drive, .free) :is([data-id="pause"], [data-free="pause"], .hudHorn, .utilityToggle, [data-id="endTest"]) {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    width: var(--top-control);
+    height: var(--top-control);
+    padding: 0;
+    border: max(2px, 0.055em) solid #d6efff;
+    border-radius: 50%;
+    background: linear-gradient(#206caf, #0d3765 50%, #061f46);
+    box-shadow: 0 0.09em #041b37, 0 0.14em 0.2em #04193588, inset 0 0.035em #c5e7ff66;
+    font-size: calc(var(--top-control) * 0.57);
+    color: #fff;
+  }
+  #ui:is(.drive, .free) :is([data-id="pause"], [data-free="pause"], .hudHorn, .utilityToggle, [data-id="endTest"]) svg {
+    height: 1em;
+    width: 1em;
+    filter: drop-shadow(0 0.08em 0.05em #001b3a);
+  }
+  #ui:is(.drive, .free) .hudHorn {
+    position: fixed;
+    z-index: 4;
+    bottom: var(--context-bottom);
+    left: var(--hud-left);
+    width: var(--context-size);
+    height: var(--context-size);
+    font-size: calc(var(--context-size) * 0.57);
+  }
+  #ui:is(.drive, .free) .hudUtilities {
+    position: absolute;
+    top: calc(100% + var(--hud-gap));
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    z-index: 6;
+  }
+  #ui:is(.drive, .free) .utilityToggle {
+    width: max(40px, calc(var(--top-control) * 0.72));
+    height: max(40px, calc(var(--top-control) * 0.72));
+    font-size: calc(var(--top-control) * 0.45);
+  }
+  .drive:has(#replayJump:not([hidden])) .utilityToggle::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 0.42em;
+    aspect-ratio: 1;
+    border: 1px solid #fff3ac;
+    border-radius: 50%;
+    background: #ffcf38;
+  }
+  #ui:is(.drive, .free) .utilityMenu {
+    position: absolute;
+    top: calc(100% + 0.35em);
+    right: 0;
+    display: none;
+    min-width: 10em;
+    max-width: min(13.5em, 75vw);
+    max-height: 52vh;
+    overflow: auto;
+    padding: 0.42em;
+    gap: 0.3em;
+    background: #09284cf5;
+    border: 2px solid #92bde6;
+    border-radius: 0.9em;
+    box-shadow: 0 0.2em 0.5em #061930a0;
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+  #ui:is(.drive, .free) .utilityToggle[aria-expanded="true"] + .utilityMenu {
+    display: grid;
+  }
+  #ui:is(.drive, .free) .utilityMenu button {
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding: 0.4em 0.65em;
+    font-size: 0.94em;
+    border-radius: 0.55em;
+    justify-content: flex-start;
+    gap: 0.4em;
+    text-align: left;
+    touch-action: pan-y;
+  }
+  #ui:is(.drive, .free) .utilityMenu .utilityLabel,
+  #ui:is(.drive, .free) .utilityMenu .mobileUtility {
+    display: inline-flex;
+  }
+  #ui:is(.drive, .free) .utilityStatus {
+    display: grid;
+    gap: 0.2em;
+    padding: 0.4em 0.6em;
+    font-size: 0.75em;
+    line-height: 1.2;
+    color: #b8e4ff;
+  }
+  #ui:is(.drive, .free) .driveNotices {
+    display: grid;
+    justify-items: center;
+    align-items: start;
+    gap: 0.25em;
+    width: min(76%, 46em);
+    margin-inline: auto;
+  }
+  .drive .driveNotices :is(#hint, #feat, #combo:not(:empty)) {
+    position: static;
+    inset: auto;
+    transform: none;
+    max-width: 100%;
+    width: fit-content;
+    padding: 0.34em 0.74em;
+    border-radius: 1.3em;
+    font: 900 0.98em/1.25 Nunito, sans-serif;
+    white-space: normal;
+    text-align: center;
+    animation: none;
+  }
+  .drive .driveNotices #feat { color: #ffe578; }
+  .drive .driveNotices #combo.gold { color: #532405; background: linear-gradient(#fff0a0, #ffb918); }
+  .drive .meter,
+  .free #rideSpeed {
+    position: fixed;
+    right: auto;
+    left: 50%;
+    bottom: var(--hud-bottom);
+    transform: translateX(-50%);
+    width: min(185px, var(--middle-width), max(110px, 17vw));
+    min-width: 0;
+    max-width: none;
+    padding: 0.35em 0.55em 0.44em;
+    display: grid;
+    gap: 0.21em;
+    text-align: center;
+    font-size: 1em;
+    z-index: 2;
+  }
+  #ui:is(.drive, .free) .speedReadout {
+    font: 900 0.92em/1.05 Nunito, sans-serif;
+    white-space: nowrap;
+  }
+  .drive #km,
+  .free #rideVelocity {
+    font: 900 1.9em/1 Nunito, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .drive:has(#blade) .meter { max-width: none; }
+  .drive #gearbox,
+  .drive #surface,
+  .free #rideSurface,
+  .drive #healthValue,
+  .free #rideHealthValue {
+    display: none;
+  }
+  #ui:is(.drive, .free) .healthReadout {
+    display: flex;
+    gap: 0.35em;
+    align-items: center;
+  }
+  .drive #health,
+  .free .rideHealth {
+    color: #ff4258;
+    text-shadow: 0 0.08em #810b22;
+    margin: 0;
+    font-size: 1.4em;
+    line-height: 1;
+  }
+  #ui:is(.drive, .free) .healthReadout .bar {
+    flex: 1;
+    margin: 0;
+    height: 0.62em;
+    background: #042143;
+    border-radius: 1em;
+  }
+  #ui:is(.drive, .free) :is(#ploughTools, .freePlough) {
+    position: fixed;
+    top: auto;
+    left: auto;
+    right: var(--hud-right);
+    bottom: var(--context-bottom);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.3em;
+    width: var(--pad-group);
+    min-height: 0;
+    padding: 0;
+    font-size: 0.95em;
+    z-index: 4;
+  }
+  .free .freePlough:has([data-free="blade"][hidden]) { display: none; }
+  #ui:is(.drive, .free) :is(#blade, [data-free="blade"]) {
+    width: 100%;
+    height: var(--context-size);
+    min-height: 0;
+    gap: 0.25em;
+    padding: 0.25em 0.4em;
+    border: 2px solid #9deee9;
+    border-radius: 1em;
+    background: linear-gradient(#169ca2, #00636b 60%, #03424c);
+    color: white;
+    font-size: 1em;
+    font-weight: 900;
+    line-height: 1.1;
+    box-shadow: 0 0.12em #06334c, inset 0 0.06em #c9fffb55;
+  }
+  #ui:is(.drive, .free) :is(#blade, [data-free="blade"])[aria-pressed="true"] {
+    background: linear-gradient(#23b4a1, #087267 60%, #064b45);
+    color: #fff5b8;
+  }
+  #ui:is(.drive, .free) .hudPloughArt {
+    width: 1.55em;
+    height: 1.55em;
+    flex-shrink: 0;
+  }
+  #ui:is(.drive, .free) .bladeLabel { overflow-wrap: anywhere; }
+  #ui:is(.drive, .free) :is(#angle, [data-free="angle"]) {
+    width: max(34px, calc(var(--context-size) * 0.78));
+    height: var(--context-size);
+    min-height: 0;
+    font-size: 1.25em;
+    padding: 0;
+    border-radius: 0.85em;
+    background: linear-gradient(#255b91, #0b2d53);
+  }
+  #ui:is(.drive, .free) :is(#clearArea, #freeClearArea) {
+    position: absolute;
+    bottom: calc(100% + 0.28em);
+    right: 0;
+    padding: 0.27em 0.6em;
+    font-size: 0.8em;
+    white-space: nowrap;
+    border: 1px solid #83bfdf;
+  }
+  .drive #boost {
+    position: fixed;
+    left: calc(var(--hud-left) + var(--context-size) + var(--hud-gap));
+    bottom: var(--context-bottom);
+    height: var(--context-size);
+    max-width: calc(var(--pad-group) - var(--context-size) - var(--hud-gap));
+    padding: 0.3em 0.4em;
+    font-size: 0.89em;
+    border-radius: 0.85em;
+    z-index: 4;
+  }
+  .drive #transfer,
+  .free #rideBottom > button {
+    position: fixed;
+    bottom: calc(var(--hud-bottom) + var(--pad-size) + var(--hud-gap));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: min(38vw, 21em);
+    min-height: 40px;
+    padding: 0.48em 0.7em;
+    border-radius: 1em;
+    white-space: normal;
+    z-index: 4;
+  }
+  .free #rideBottom {
+    display: contents;
+  }
+  .free .rideBar {
+    position: static;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45em;
+    min-width: 0;
+  }
+  .free .rideBar button.mini {
+    flex-shrink: 0;
+    width: clamp(52px, 12vmin, 100px);
+    aspect-ratio: 1;
+    border: 2px solid #c5ebff;
+    border-radius: 0.8em;
+  }
+  .free .rideBar .keyboardHint { display: none; }
+  .free #trip {
+    min-width: 0;
+    max-width: min(26vw, 19em);
+    font-size: 0.86em;
+    line-height: 1.3;
+    padding: 0.48em 0.7em;
+    overflow-wrap: anywhere;
+  }
+  .free #rideSpeed .healthReadout { display: flex; }
+  .free .rideBalance { font-size: 1.15em; }
+  #ui:is(.drive, .free) ~ #toast {
+    top: max(34vh, 120px);
+    bottom: auto;
+    width: max-content;
+    max-width: 70vw;
+    font-size: 14px;
+  }
+  #ui.free ~ #toast { top: max(18vh, 85px); }
+}
+@media (orientation: portrait) and (any-pointer: coarse), (orientation: portrait) and (max-width: 760px) {
+  #ui:is(.drive, .free) {
+    --pad-size: clamp(42px, 15.8vw, 100px);
+    --top-control: clamp(40px, 12vw, 62px);
+    --hud-gap: clamp(5px, 1.4vw, 10px);
+    --hud-edge: clamp(7px, 2vw, 18px);
+    --hud-bottom: max(3.2vh, calc(env(safe-area-inset-bottom) + 6px));
+    font-size: clamp(12px, 3.5vw, 20px);
+  }
+  .drive .ribbon { width: min(100%, 15.5em); }
+  .drive .stageCard { padding: 0.42em 0.5em; }
+  .drive .stageName { font-size: 1.13em; }
+  #ui:is(.drive, .free) .hudPloughArt { width: 1.15em; height: 1.35em; }
+  #ui:is(.drive, .free) .bladeLabel { font-size: 0.9em; }
+  #ui:is(.drive, .free) .points {
+    font-size: 1.15em;
+    padding: 0.3em 0.42em;
+  }
+  .drive:has([data-id="endTest"]) .points { display: none; }
+  .drive .meter,
+  .free #rideSpeed {
+    padding: 0.35em 0.4em 0.4em;
+    font-size: 0.92em;
+  }
+  .drive #km,
+  .free #rideVelocity { font-size: 1.7em; }
+  .drive #transfer,
+  .free #rideBottom > button {
+    bottom: calc(var(--context-bottom) + var(--context-size) + var(--hud-gap));
+    max-width: 65vw;
+  }
+  .free #trip { max-width: 28vw; }
+  .free .rideBar { gap: 0.35em; }
+  .free .rideBar button.mini { width: max(46px, 13vw); }
+  #ui.drive ~ #toast { top: max(18vh, 130px); }
+}
+
+/* Landscape has room for the direction banners between the two HUD cards. */
+@media (orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-width: 760px) {
+  #ui.drive .hudHeader {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--hud-gap);
+  }
+  #ui.drive .driveHeader {
+    display: contents;
+  }
+  #ui.drive .ribbon {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  #ui.drive .raceTools {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  #ui.drive .driveNotices {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    margin: 0;
+  }
 }

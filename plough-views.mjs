@@ -96,6 +96,7 @@ try {
   await p.mouse.move(580, 315);
   const held = await position();
   assert.ok(Math.hypot(turned[0] - held[0], turned[2] - held[2]) < 0.5);
+  await p.locator(".utilityToggle").tap();
   await p.locator("[data-free=recenter]").tap();
   const centered = await position();
   assert.ok(Math.hypot(held[0] - centered[0], held[2] - centered[2]) > 2);

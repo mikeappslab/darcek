@@ -122,11 +122,17 @@ try {
         await capture("side-" + label, false, true);
         if (i % 10 === 0) console.log(i, info);
         if (info[2] > 0) landed = true;
-        if (landed && (await page.locator("#replayJump").isVisible())) break;
+        if (
+          landed &&
+          (await page.locator("#replayJump").getAttribute("hidden")) === null
+        )
+          break;
       }
       assert.ok(landed);
       await page.keyboard.up("w");
+      await page.locator(".utilityToggle").tap();
       await page.locator("#replayJump").waitFor({ state: "visible" });
+      await page.locator(".utilityToggle").tap();
     }
     await click("pause");
     await click("play");

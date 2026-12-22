@@ -83,7 +83,17 @@ try {
   await click("skip");
   await page.locator("#km").waitFor();
   await shot("start");
-  const button = async (id) => page.locator('[data-id="' + id + '"]').tap();
+  const button = async (id) => {
+    const control = page.locator('[data-id="' + id + '"]');
+    if (
+      !(await control.isVisible()) &&
+      (await control
+        .locator('xpath=ancestor::div[contains(@class,"utilityMenu")]')
+        .count())
+    )
+      await page.locator(".utilityToggle").tap();
+    await control.tap();
+  };
   const camera = () => (mobile ? button("camera") : page.keyboard.press("c"));
   const light = () => (mobile ? button("lights") : page.keyboard.press("l"));
   await camera();
@@ -97,6 +107,7 @@ try {
   if (mobile) {
     await page.setViewportSize({ width: 390, height: 844 });
     await shot("portrait");
+    await page.locator(".utilityToggle").tap();
     assert.ok(
       await page.evaluate(
         () =>
@@ -118,6 +129,7 @@ try {
           }),
       ),
     );
+    await page.locator(".utilityToggle").tap();
     await page.setViewportSize({ width: 844, height: 390 });
   }
   await camera();

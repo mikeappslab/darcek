@@ -14,22 +14,22 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Accelerate | W or ↑ | Green ▲ |
-| Brake, then reverse | S or ↓ | Red ▼ |
+| Accelerate | W or ↑ | Green pedal |
+| Brake, then reverse | S or ↓ | Red pedal |
 | Steer | A and D or ← and → | Left pair of arrows |
-| Brake without reversing | Space | Release red ▼ at a stop |
+| Brake without reversing | Space | Release the red pedal at a stop |
 | Raise or lower the plough | P | Plough button |
-| Send snow right, left or straight ahead | B | Direction arrow beside P |
+| Send snow right, left or straight ahead | B | Direction arrow beside the plough |
 | Load, unload or skip a transfer | E | Gold button at the bay |
 | Fire equipped rockets | Shift | Rocket button |
-| Chase or cockpit | C | Camera button |
-| Recenter camera | X | ↺ button |
+| Chase or cockpit | C | Camera in the tools menu |
+| Recenter camera | X | Recenter in the tools menu |
 | Look around | Hold the left mouse button and drag across the scenery. | Follow camera stays centred while using the touch controls. |
-| Replay a long jump or heavy zombie impact | V when offered | Replay button |
-| Lights | L | Sun button |
+| Replay a long jump or heavy zombie impact | V when offered | Replay in the tools menu when available |
+| Lights | L | Lights in the tools menu |
 | Pause | Esc | Pause button |
-| Restart | R | Pause then Restart |
-| Horn | H | Keyboard only |
+| Restart | R | Restart in the tools menu or pause screen |
+| Horn | H | Round horn button above steering |
 
 ### Winter deliveries
 

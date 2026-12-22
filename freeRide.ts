@@ -1,3 +1,4 @@
+import { drivingPad, hudIcon, utilityMenu, ploughButton, touchHud } from "./drivingHud";
 import { coinHTML } from "./currency";
 import { clearingGoal } from "./plough";
 import { bladeFor } from "./content.ts";
@@ -225,32 +226,24 @@ export function freeRide(
     waypoint = -1;
     hud = stamp = signal = 0;
     theme("woods");
-    el("ui").innerHTML =
-      '<div class="rideBar">' +
-      button(
-        "map",
-        '<canvas id="mini" width="360" height="360"></canvas><small>M</small>',
-        "mini",
-      ) +
-      '<div id="trip"></div></div><div class="rideTools">' +
-      button("jobs", "📋 Úlohy|📋 Jobs") +
-      button("camera", "📷") +
-      '<button data-free="recenter" title="' +
-      t("Vycentrovať kameru|Recenter camera") +
-      '" aria-label="' +
-      t("Vycentrovať kameru|Recenter camera") +
-      '">↺</button>' +
-      button("horn", "📯") +
-      button("blade", "P ↕") +
-      button("angle", "B ↑") +
-      button("pause", "Ⅱ") +
-      '</div><div id="rideBottom"><div id="rideSpeed"></div>' +
-      button("act", "E", "gold") +
-      '</div><div class="pad left"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div class="pad right"><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div><div id="rideOverlay" hidden></div>';
+    const tools = button("jobs", "📋 Úlohy|📋 Jobs") + button("camera", `📷 <span class="utilityLabel">${t("Kamera|Camera")}</span>`) +
+      button("recenter", `↺ <span class="utilityLabel">${t("Vycentrovať|Recenter")}</span>`) +
+      button("lights", `☀ <span class="utilityLabel">${t("Svetlá|Lights")}</span>`, "mobileUtility") +
+      button("recover", `↻ ${t("Návrat na cestu|Recover")}`, "mobileUtility") +
+      '<div class="utilityStatus"><span id="rideTerrain"></span><span id="rideWeather"></span></div>';
+    el("ui").innerHTML = coinHTML(`<div class="hudHeader"><div class="rideHeader">
+      <div class="rideBar">${button("map", '<canvas id="mini" width="360" height="360"></canvas><small class="keyboardHint">M</small>', "mini")}<div id="trip"></div></div>
+      <div class="rideTools"><div class="points rideBalance">🪙 <span id="rideWallet"></span></div>${button("pause", hudIcon("pause"))}${button("horn", hudIcon("horn"), "hudHorn")}${utilityMenu(t, tools)}</div>
+    </div></div><div class="freePlough"><button data-free="blade">${ploughButton()}</button><button data-free="angle"></button><div class="clearing" id="freeClearArea" hidden></div></div>
+    <div id="rideBottom"><div id="rideSpeed"><div class="speedReadout"><strong id="rideVelocity">0</strong> km/h</div><div id="rideSurface"></div><div class="healthReadout"><div class="rideHealth">♥ <span id="rideHealthValue">100%</span></div><div class="bar" role="progressbar" aria-label="${t("Zdravie|Health")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="rideCondition"></i></div></div></div>${button("act", "E", "gold")}</div>
+    ${drivingPad(t)}<div id="rideOverlay" hidden></div>`);
+    for (const [id, label] of [["map", "Mapa|Map"], ["pause", "Pauza|Pause"], ["horn", "Klaksón|Horn"], ["camera", "Prepnúť kameru|Switch camera"], ["recenter", "Vycentrovať kameru|Recenter camera"]])
+      el("ui").querySelector(`[data-free="${id}"]`)?.setAttribute("aria-label", t(label));
     updateHud();
     save();
   }
   function menu(id = "") {
+    el("ui").querySelector(".utilityToggle")?.setAttribute("aria-expanded", "false");
     open = id;
     clear();
     motor(-1);
@@ -394,7 +387,9 @@ export function freeRide(
         t("Voľná jazda|Free Ride") +
         "</h2><p>" +
         t(
-          "WASD / šípky · medzerník brzdí · E akcia · M mapa · J úlohy · C kamera · H klaksón · L svetlá · R návrat na cestu|WASD / arrows · Space brakes · E interact · M map · J jobs · C camera · H horn · L lights · R recover",
+          touchHud()
+            ? "Drž šípky a pedále. Ostatné ovládanie nájdeš v nástrojoch.|Hold the steering arrows and pedals. More controls are in the tools menu."
+            : "WASD / šípky · medzerník brzdí · E akcia · M mapa · J úlohy · C kamera · H klaksón · L svetlá · R návrat na cestu|WASD / arrows · Space brakes · E interact · M map · J jobs · C camera · H horn · L lights · R recover",
         ) +
         '</p><div class="rideList">' +
         `<p>🏅 ${discoveryState(s.learning).completed.length} / ${discoveries.length} ${t("objavov|discoveries")}</p>` +
@@ -576,6 +571,7 @@ export function freeRide(
     if (keys[code]) action(keys[code]);
   }
   function updateHud() {
+    const mobile = touchHud();
     const a = r.trip,
       j = a && jobs[a.id],
       p = a ? objective(r) : stops[waypoint],
@@ -637,14 +633,14 @@ export function freeRide(
           "%　◷ " +
           Math.ceil(a.left) +
           " s"
-        : guidance || t("Voľná jazda|Free Ride") + " · 🪙 " + s.money.toLocaleString(document.documentElement.lang),
+        : guidance || t("Voľná jazda|Free Ride") + (mobile ? "" : " · 🪙 " + s.money.toLocaleString(document.documentElement.lang)),
     );
     const blade =
       el("ui").querySelector<HTMLButtonElement>("[data-free=blade]")!;
     const direction =
       el("ui").querySelector<HTMLButtonElement>("[data-free=angle]")!;
     direction.hidden = blade.hidden = !driver.run.equippedBlade;
-    direction.textContent = "B " + driver.run.bladeArrow;
+    direction.textContent = (mobile ? "" : "B ") + driver.run.bladeArrow;
     direction.title = t("Smer snehu|Snow direction");
     direction.setAttribute(
       "aria-label",
@@ -656,20 +652,11 @@ export function freeRide(
         : "Spustiť radlicu|Lower plough",
     );
     blade.setAttribute("aria-label", blade.title);
-    if (!blade.hidden && !a) {
-      el("trip").insertAdjacentHTML(
-        "beforeend",
-        '<div class="clearing">❄ ' +
-          t("Odhrnuté|Cleared") +
-          " " +
-          Math.floor(world.snow.area % clearingGoal) +
-          " / " +
-          clearingGoal +
-          " m²</div>",
-      );
-    }
+    const clearArea = el("freeClearArea");
+    clearArea.hidden = !driver.run.workingBlade;
+    clearArea.textContent = "❄ " + Math.floor(world.snow.area % clearingGoal) + " / " + clearingGoal + " m²";
     blade.setAttribute("aria-pressed", String(driver.run.lowering));
-    blade.textContent = driver.run.lowering ? "P ↑" : "P ↓";
+    blade.querySelector(".bladeLabel")!.textContent = (mobile ? "" : "P · ") + t("Radlica|Plough") + (driver.run.lowering ? " ↑" : " ↓");
     const button = el("rideBottom").querySelector("button")!;
     const ready = a && canTransfer(r);
     const garageNearby = dist(r, stops[0]) < 13;
@@ -677,7 +664,7 @@ export function freeRide(
     button.hidden =
       !a?.phase && ((!ready && !garageNearby && !replay) || abs(driver.v) > 1);
     button.textContent =
-      "E · " +
+      (mobile ? "" : "E · ") +
       t(
         a?.phase
           ? "Preskočiť|Skip"
@@ -692,12 +679,16 @@ export function freeRide(
                   : "Naložiť|Load",
       );
     const k = surface(r.x, r.z).kind;
-    el("rideSpeed").textContent =
-      (driver.v < 0 ? "R " : "") +
-      Math.round(abs(driver.v) * 3.6) +
-      " km/h · " +
-      t(surfaces[k]) +
-      (driver.run.wheelspin > 2.4 ? t(" · Preklz| · Wheelspin") : "");
+    const terrain = t(surfaces[k]) + (driver.run.wheelspin > 2.4 ? t(" · Preklz| · Wheelspin") : "");
+    el("rideVelocity").textContent = (driver.v < 0 ? "R " : "") + Math.round(abs(driver.v) * 3.6);
+    el("rideSurface").textContent = terrain;
+    el("rideTerrain").textContent = t("Povrch|Surface") + " · " + terrain;
+    el("rideWeather").textContent = t("Počasie|Weather") + " · " + t(r.z < -220 ? "Sneženie|Snowfall" : "Zimné počasie|Winter weather");
+    el("rideWallet").textContent = s.money.toLocaleString(document.documentElement.lang);
+    el("rideHealthValue").textContent = Math.round(driver.run.health) + "%";
+    el("rideCondition").parentElement!.setAttribute("aria-valuenow", String(Math.round(driver.run.health)));
+    el("rideCondition").style.width = driver.run.health + "%";
+    el("rideCondition").style.background = driver.run.health > 44 ? (mobile ? "#2be34c" : "#58eda2") : "#ff6752";
     drawMap(el("mini") as HTMLCanvasElement, r, path, t);
     ring.visible = arrow.visible = !!p && !hidden && dist(p, r) < 110;
     if (p) {

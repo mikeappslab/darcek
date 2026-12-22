@@ -56,10 +56,15 @@ try {
   const press = async (...ids) => {
     for (const id of ids) {
       console.log(id);
-      await page
-        .locator('[data-id="' + id + '"]')
-        .first()
-        .click();
+      const button = page.locator('[data-id="' + id + '"]').first();
+      if (
+        !(await button.isVisible()) &&
+        (await button
+          .locator('xpath=ancestor::div[contains(@class,"utilityMenu")]')
+          .count())
+      )
+        await page.locator(".utilityToggle").click();
+      await button.click();
     }
   };
   const shot = async (n) => {

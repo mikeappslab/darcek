@@ -30,7 +30,16 @@ try {
   });
   await page.goto(process.env.URL || pathToFileURL(resolve("Jurko.html")).href);
   const btn = (id) => page.locator('[data-free="' + id + '"]');
-  const press = async (id) => btn(id).tap();
+  const press = async (id) => {
+    if (
+      !(await btn(id).isVisible()) &&
+      (await btn(id)
+        .locator('xpath=ancestor::div[contains(@class,"utilityMenu")]')
+        .count())
+    )
+      await page.locator(".utilityToggle").tap();
+    await btn(id).tap();
+  };
   const start = async () => {
     await page.locator('[data-id="free"]').tap();
     await page.waitForSelector("#trip");

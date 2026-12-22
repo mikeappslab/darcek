@@ -37,11 +37,17 @@ try {
   });
   await page.goto(pathToFileURL(resolve("Jurko.html")).href);
   const press = async (...ids) => {
-    for (const id of ids)
-      await page
-        .locator('[data-id="' + id + '"]')
-        .first()
-        .tap();
+    for (const id of ids) {
+      const button = page.locator('[data-id="' + id + '"]').first();
+      if (
+        !(await button.isVisible()) &&
+        (await button
+          .locator('xpath=ancestor::div[contains(@class,"utilityMenu")]')
+          .count())
+      )
+        await page.locator(".utilityToggle").tap();
+      await button.tap();
+    }
   };
   const shot = async (n) => {
     await page.screenshot({ path: out + "/" + n + ".jpg", quality: 90 });
@@ -85,8 +91,8 @@ try {
   assert.ok(
     await page.evaluate(
       () =>
-        document.querySelector("#blade").getBoundingClientRect().right <
-        document.querySelector(".meter").getBoundingClientRect().left,
+        document.querySelector("#blade").getBoundingClientRect().left >=
+        document.querySelector(".meter").getBoundingClientRect().right,
     ),
     "plough control clears the speedometer",
   );
@@ -111,6 +117,7 @@ try {
     transfer.y + transfer.height < tools.y,
     "loading clears both plough controls",
   );
+  await page.locator(".utilityToggle").tap();
   for (const id of ["camera", "transfer", "blade", "angle", "pause"]) {
     const button = page.locator('[data-id="' + id + '"]');
     assert.equal(
@@ -130,6 +137,7 @@ try {
       id,
     );
   }
+  await page.locator(".utilityToggle").tap();
   console.log("Loading by touch");
   await press("transfer");
   await page.waitForFunction(() =>

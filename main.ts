@@ -1,3 +1,4 @@
+import { drivingPad, hudIcon, utilityMenu, ploughButton, touchHud } from "./drivingHud";
 import { coinHTML, setCoinText } from "./currency";
 import { routes, rocketShortcut } from "./routes";
 import { restore, type Ride } from "./trails";
@@ -459,7 +460,9 @@ function render(page: string) {
           .join("") +
         "</div><p>" +
         t(
-          "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>C • kamera　L • svetlá　H • klaksón　Esc • pauza<br>P • radlica　E • náklad<br>R • nová jazda　V • záznam<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>C • camera　L • lights　H • horn　Esc • pause<br>P • plough　E • load or unload<br>R • restart　V • replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
+          touchHud()
+            ? "Modré šípky riadia, zelený pedál pridáva plyn a červený brzdí alebo cúva. Ďalšie ovládanie je v ponuke nástrojov. Zelená cesta je hlavná, červená je skratka.|Blue arrows steer, the green pedal accelerates and the red pedal brakes or reverses. More controls are in the tools menu. Green follows the main route, red takes the shortcut."
+            : "W / ↑ • plyn　S / ↓ • brzda a cúvanie<br>A D / ← → • riadenie　Medzerník • brzda　Shift • turbo<br>C • kamera　L • svetlá　H • klaksón　Esc • pauza<br>P • radlica　E • náklad<br>R • nová jazda　V • záznam<br>Zatoč na cestu podľa svojho výberu. Zelená je hlavná cesta, červená je skratka.|W / ↑ • gas　S / ↓ • brake and reverse<br>A D / ← → • steer　Space • brake　Shift • turbo<br>C • camera　L • lights　H • horn　Esc • pause<br>P • plough　E • load or unload<br>R • restart　V • replay<br>Steer onto either road. Green follows the main route, red takes the shortcut.",
         ) +
         "</p><small>" +
         t(
@@ -521,48 +524,29 @@ function render(page: string) {
     );
   } else if (page === "drive") {
     const tr = game.run.track;
-    ui.innerHTML = coinHTML(
-      '<div id="damage"></div><button id="replayJump" hidden>▶ ' +
-      t("Záznam • V|Replay • V") +
-      '</button><div id="burst"></div><div id="feat"></div><div id="combo"></div>' +
-      (game.run.equippedBlade
-        ? '<div id="ploughTools"><button id="blade" data-id="blade"></button><button id="angle" data-id="angle"></button><div class="clearing" id="clearArea"></div></div>'
-        : "") +
-      (game.run.job
-        ? '<button id="transfer" data-id="transfer" class="gold" hidden></button>'
-        : "") +
-      (game.run.gear.includes(1)
-        ? '<button id="boost" data-key="ShiftLeft" aria-label="Turbo">🚀 Shift</button>'
-        : "") +
-      '<div class="ribbon"><div class="stageName">' +
-      (tr.drive
-        ? "17 · " + tr.spec.name
-        : game.run.job
-          ? t(game.run.job.spec.job)
-          : tr.practice
-            ? t("Skúšobná jazda|Test drive")
-            : selected + 1 + " · " + t(tr.spec.name)) +
-      '<span id="clock">0 s</span></div><div class="bar"><i id="progress"></i></div><div class="split"><span id="loot">🪙 0　🎁 0　⭐ 0</span><span id="meters">' +
-      tr.length +
-      " m</span></div>" +
-      (tr.drive || game.run.trial || game.run.job
-        ? ""
-        : '<div id="challenge"></div>') +
-      '</div><div class="raceTools">' +
-      (tr.practice ? b("endTest", icon("garage")) : "") +
-      b("camera", s.cockpit ? "🚜" : "📷") +
-      '<button data-id="recenter" title="' +
-      t("Vycentrovať kameru|Recenter camera") +
-      '" aria-label="' +
-      t("Vycentrovať kameru|Recenter camera") +
-      '">↺</button>' +
-      b("lights", "☀") +
-      b("horn", "📯") +
-      b("pause", icon("pause")) +
-      '</div><div id="hint"></div><div class="meter"><div><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div id="health">♥ 100%</div><div class="bar"><i id="condition"></i></div></div><div class="points">' +
-      t("Body|Score") +
-      ' <span id="total">0</span></div><div class="pad left"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div class="pad right"><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div>',
-    );
+    const stage = tr.drive
+      ? "17 · " + tr.spec.name
+      : game.run.job
+        ? t(game.run.job.spec.job)
+        : tr.practice
+          ? t("Skúšobná jazda|Test drive")
+          : selected + 1 + " · " + t(tr.spec.name);
+    const tools =
+      b("camera", `<span class="utilityIcon">${s.cockpit ? "🚜" : "📷"}</span><span class="utilityLabel">${t("Kamera|Camera")}</span>`) +
+      b("recenter", `↺ <span class="utilityLabel">${t("Vycentrovať|Recenter")}</span>`) + b("lights", `☀ <span class="utilityLabel">${t("Svetlá|Lights")}</span>`) +
+      b("start", "↻ " + t("Od štartu|Restart"), "mobileUtility") +
+      '<button id="replayJump" hidden>▶ ' + t(touchHud() ? "Záznam|Replay" : "Záznam • V|Replay • V") + '</button>' +
+      '<div class="utilityStatus"><span id="utilityTerrain"></span><span id="utilityWeather"></span><span id="utilityGearbox"></span></div>';
+    ui.innerHTML = coinHTML(`<div id="damage"></div><div id="burst"></div>
+      <div class="hudHeader"><div class="driveHeader">
+        <div class="ribbon"><div class="stageCard"><div class="stageName">${stage}</div><div class="bar"><i id="progress"></i></div><div class="split"><span id="clock">0 s</span><span id="meters">${tr.length} m</span></div><div id="loot" class="pickupSummary">🪙 0　🎁 0　⭐ 0</div></div>${tr.drive || game.run.trial || game.run.job ? "" : '<div id="challenge"></div>'}</div>
+        <div class="raceTools"><div class="points"><span class="scoreLabel">${t("Body|Score")}</span><span class="scoreStar" aria-hidden="true">★</span><span id="total">0</span></div>${tr.practice ? b("endTest", icon("garage")) : ""}${b("pause", hudIcon("pause"))}${b("horn", hudIcon("horn"), "hudHorn")}${utilityMenu(t, tools)}</div>
+      </div><div class="driveNotices"><div id="hint"></div><div id="feat"></div><div id="combo"></div></div></div>
+      ${game.run.equippedBlade ? `<div id="ploughTools"><button id="blade" data-id="blade">${ploughButton()}</button><button id="angle" data-id="angle"></button><div class="clearing" id="clearArea" hidden></div></div>` : ""}
+      ${game.run.job ? '<button id="transfer" data-id="transfer" class="gold" hidden></button>' : ""}
+      ${game.run.gear.includes(1) ? '<button id="boost" data-key="ShiftLeft" aria-label="Turbo">🚀 Turbo</button>' : ""}
+      <div class="meter"><div class="speedReadout"><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div class="healthReadout"><div id="health">♥ <span id="healthValue">100%</span></div><div class="bar" role="progressbar" aria-label="${t("Zdravie|Health")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="condition"></i></div></div></div>
+      ${drivingPad(t)}`);
   } else if (page === "pause")
     panel(
       "Prestávka|Paused",
@@ -590,6 +574,7 @@ function render(page: string) {
     horn: "Klaksón|Horn",
     camera: "Prepnúť kameru|Switch camera",
     lights: "Svetlá|Lights",
+    recenter: "Vycentrovať kameru|Recenter camera",
     endTest: "Späť do garáže|Return to garage",
     prev: "Predchádzajúci traktor|Previous tractor",
     forward: "Ďalší traktor|Next tractor",
@@ -1591,7 +1576,7 @@ async function click(id: string) {
     game.perspective(s.cockpit);
     save();
     const btn = ui.querySelector('[data-id="camera"]')!;
-    btn.textContent = s.cockpit ? "🚜" : "📷";
+    btn.querySelector(".utilityIcon")!.textContent = s.cockpit ? "🚜" : "📷";
     return;
   }
   if (id === "graphics") {
@@ -1778,7 +1763,20 @@ ui.oninput = (e) => {
     save();
   }
 };
+window.addEventListener("pointerdown", (e) => {
+  if ((screen === "drive" || screen === "free") && !(e.target as Element).closest(".hudUtilities"))
+    ui.querySelector(".utilityToggle")?.setAttribute("aria-expanded", "false");
+}, { capture: true });
 ui.onclick = (e) => {
+  const target = e.target as HTMLElement;
+  const toggle = target.closest<HTMLButtonElement>(".utilityToggle");
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+    return;
+  }
+  if (screen === "drive" || screen === "free") {
+    ui.querySelector(".utilityToggle")?.setAttribute("aria-expanded", "false");
+  }
   if (screen === "free") {
     const id = (e.target as HTMLElement).closest("button")?.dataset.free;
     if (id) game.roam?.action(id);
