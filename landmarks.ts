@@ -1,3 +1,4 @@
+import { mountain } from "./alpine.ts";
 import { blackout } from "./lighting.ts";
 import * as T from "three";
 import {
@@ -308,8 +309,7 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
     }
     for (let i = 0; i < 5; i++) {
       let a = create(fixed, -24, D - 270 + 45 * i);
-      peak(a, 0x6681a8, 0, 12, 0, 15, 62);
-      peak(a, white, 0, 33, 0, 5.1, 21);
+      mountain(a, 0, -19, 0, 15, 62, i);
     }
   } else if (id === 15) {
     for (let i = 0; i < 18; i++) {
@@ -376,16 +376,7 @@ export function landmarks(track: Track, root: Obj, fixed: Obj) {
         D - 86 + 19 * i,
       );
       const height = 25 + 10 * cos(i * 4);
-      peak(
-        ridge,
-        id === 11 ? 0x303a57 : 0x617da1,
-        0,
-        height * 0.31,
-        0,
-        14,
-        height,
-      );
-      peak(ridge, white, 0, height * 0.69, 0, 4.2, height * 0.27);
+      mountain(ridge, 0, -13, 0, 14, height * 0.81 + 13, i + id);
     }
   }
   if (id === 4 || id === 12) {

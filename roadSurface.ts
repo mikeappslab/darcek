@@ -130,6 +130,14 @@ if(kind<.5){
 vec3 fresh=mix(vec3(.46,.61,.8),vec3(.83,.9,.98),clamp(.54+patchiness+.34*clod,0.,1.));
 fresh+=nearFade*(.057*grit+.32*noiseTile.a);
 diffuseColor.rgb=mix(diffuseColor.rgb,fresh,powder);
+// Broken outcrops show through on steep, non-driveable snow banks.
+// Compare the interpolated normal to world up in camera space. A
+// per-triangle derivative draws dark wedges across a rounded snowbank.
+float up=abs(dot(normalize(vNormal),viewMatrix[1].xyz));
+float ledge=1.-smoothstep(.38,.78,up+.10*clod+.16*patchiness);
+vec3 shale=mix(vec3(.092,.135,.204),vec3(.31,.41,.53),
+  clamp(.48+patchiness+.45*clod+.09*sin(terrainPos.y*2.7+driftTile.g*7.),0.,1.));
+diffuseColor.rgb=mix(diffuseColor.rgb,shale,ledge*step(4.5,kind)*step(kind,5.5));
 diffuseColor.rgb*=1.-rut*(1.-.7*tr.a);
 diffuseColor.rgb=mix(diffuseColor.rgb,mud>.5?vec3(.175,.082,.041):fresh,tr.g*.87);
 `;

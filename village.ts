@@ -1,3 +1,4 @@
+import { mountain } from "./alpine.ts";
 import { details, garden } from "./valleyDetails";
 import { valleyForest, type Fir } from "./valleyForest";
 import { grove } from "./environment";
@@ -22,7 +23,6 @@ import {
 } from "./models";
 import {
   height,
-  elevation,
   roadKind,
   surface,
   stops,
@@ -54,14 +54,6 @@ function tile(X: number, Z: number, snow: ValleySnow) {
       z = Z + v.getZ(i),
       h = height(x, z);
     v.setY(i, h);
-    normal
-      .set(
-        elevation(x - 1, z) - elevation(x + 1, z),
-        2,
-        elevation(x, z - 1) - elevation(x, z + 1),
-      )
-      .normalize();
-    n.setXYZ(i, normal.x, normal.y, normal.z);
     const { distance: d, secret } = surface(x, z);
     const kind = roadKind(x, z, secret);
     const edge = min(12, d) - (secret ? 3 : 6);
@@ -78,6 +70,20 @@ function tile(X: number, Z: number, snow: ValleySnow) {
       frost +
       (kind === 3 ? 0 : max(0, min(1, (edge + 1.25) * 0.66)) * (1 - frost));
     c.setHex(colours[kind]).toArray(colors, i * 3);
+  }
+  // Reuse the finished mesh heights for lighting. One sample beyond
+  // each boundary gives adjacent tiles identical gradients at the seam.
+  const row = 65,
+    step = 96 / (row - 1);
+  for (let i = 0; i < v.count; i++) {
+    const x = X + v.getX(i),
+      z = Z + v.getZ(i);
+    const west = i % row === 0 ? height(x - step, z) : v.getY(i - 1);
+    const east = i % row === row - 1 ? height(x + step, z) : v.getY(i + 1);
+    const north = i < row ? height(x, z - step) : v.getY(i - row);
+    const south = i >= v.count - row ? height(x, z + step) : v.getY(i + row);
+    normal.set(west - east, 2 * step, north - south).normalize();
+    n.setXYZ(i, normal.x, normal.y, normal.z);
   }
   mesh.setAttribute("color", new T.BufferAttribute(colors, 3));
   mesh.setAttribute("station", new T.BufferAttribute(station, 3));
@@ -319,11 +325,21 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       const a = place(x, z);
       pine(a, 1.32, true);
       block(x, z, 0.65);
-      for (let j = 0; j < 4; j++)
-        gift(
-          group(a, sin(j * 2) * 2, 0, cos(j * 2) * 2),
-          [red, gold, 0x066995][j % 3],
+      // Each present rests on its own patch of snow, independent of
+      // the tree's scale and the uphill side of the trunk.
+      for (let j = 0; j < 4; j++) {
+        const gx = x + sin(j * 2) * 2.64,
+          gz = z + cos(j * 2) * 2.64;
+        const parcel = place(gx, gz);
+        parcel.position.y += 0.08;
+        parcel.scale.setScalar(1.32);
+        parcel.rotation.set(
+          Math.atan(height(gx, gz - 0.5) - height(gx, gz + 0.5)),
+          0,
+          Math.atan(height(gx + 0.5, gz) - height(gx - 0.5, gz)),
         );
+        gift(parcel, [red, gold, 0x066995][j % 3]);
+      }
       break;
     }
   }
@@ -367,9 +383,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       x = r * sin(a),
       z = r * cos(a),
       h = 115 + rnd() * 190;
-    const b = group(decor, x, 0, z);
-    peak(b, 0x6683a1, 0, h * 0.36, 0, 90, h * 1.3);
-    peak(b, white, 0, h * 0.83, 0, 38, h * 0.55);
+    mountain(decor, x, -h * 0.29, z, 90, h * 1.35, i);
   }
   const showTrees = valleyForest(scene, trees);
   batch(decor, staticMeshes);
@@ -446,6 +460,15 @@ export function village(scene: T.Scene, t: (s: string) => string) {
           }
         }
     }
+    // pop() loads the nearest missing tile first, including diagonal moves.
+    if (pending.length > 1)
+      pending.sort(
+        (a, b) =>
+          (b.i * 96 - x) ** 2 +
+          (b.j * 96 - z) ** 2 -
+          (a.i * 96 - x) ** 2 -
+          (a.j * 96 - z) ** 2,
+      );
     // Build the next distant strip over several frames before it enters the fog.
     const add = pending.pop();
     if (add) {

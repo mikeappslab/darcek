@@ -103,13 +103,26 @@ export class EnvironmentSystem {
  c=mix(c,mix(low,high,.38),smoothstep(.53-cloud*.28,.87,cover)*.73);
  float fold=sin(n.x*8.+sin(n.z*5.+clock*.13)*1.6)*.103+.38;
  c+=mix(vec3(.03,.61,.41),vec3(.39,.19,.61),smoothstep(.33,.56,n.y))*aurora*exp(-abs(n.y-fold)*12.)*(.76+.22*sin(n.x*188.+clock*.54));
- vec2 spine=n.xz+vec2(ridgeSeed*.73,-ridgeSeed*.52);
- float peak=.143+.094*noise(spine*5.)+.058*noise(spine*14.)+.024*noise(spine*41.);
- float cap=smoothstep(.15,.193,n.y+.043*noise(spine*26.));
- vec3 stone=mix(low,high,.38+.15*noise(spine*38.));
- c=mix(c,mix(stone,low,cap*.74),1.-smoothstep(peak-.004,peak,n.y));
- float ridge=.056+.09*noise(n.xz*9.)+.036*noise(n.xz*29.);
- c=mix(c,mix(low,high,.31),1.-smoothstep(ridge-.008,ridge,n.y));
+ // Sample a circle around the camera. The two ranges meet continuously
+ // behind the viewer, even when reversing or exploring the valley.
+ vec2 az=n.xz/max(length(n.xz),.001);
+ vec2 spine=az+vec2(ridgeSeed*.73,-ridgeSeed*.52);
+ float serration=noise(spine*48.);
+ float skyline=.108+.152*noise(spine*4.8)+.057*noise(spine*11.)+.009*serration;
+ float altitude=skyline-n.y;
+ float rib=noise(spine*28.+vec2(altitude*7.,-altitude*5.));
+ float snowline=.042+.062*rib+.019*serration;
+ vec3 shade=mix(high,low,.36)*vec3(.69,.78,.91);
+ vec3 summit=mix(low,vec3(.86,.95,1.),.38*(1.-night));
+ vec3 stone=mix(shade,mix(low,high,.46),rib);
+ vec3 crag=mix(stone,summit,smoothstep(.0,.012,snowline-altitude)*(.46+.49*rib));
+ crag=mix(crag,mist,.22+.58*smoothstep(.0,.19,altitude));
+ c=mix(c,crag,smoothstep(-.002,.005,altitude));
+ float foothill=.025+.103*noise(spine*7.+14.)+.032*noise(spine*22.);
+ float canopy=.009*noise(az*213.);
+ vec3 forest=mix(shade*vec3(.62,.85,.85),mist,.32+.44*smoothstep(0.,.115,foothill-n.y));
+ c=mix(c,forest,1.-smoothstep(foothill,foothill+.004,n.y-canopy));
+ c=mix(mist,c,smoothstep(-.095,.055,n.y));
  c=mix(c,mist*(.9+.13*cover),whiteout*(1.-.18*smoothstep(.04,.64,n.y)));
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>

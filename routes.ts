@@ -17,6 +17,8 @@ type Route = {
   jumps: number[][]; // [lip,gap] in travel order
   bypass?: number;
 };
+export const rocketShortcut = (route: Route) => (route.bypass ?? 0) >= 30;
+
 // prettier-ignore
 export const routes:Route[]=[
  // Market square and canal
@@ -38,7 +40,7 @@ export const routes:Route[]=[
  {event:318,fork:[428,42,82,82,96,6],
  bends:[[45,68,-119],[145,73,146],[284,64,-103],[855,58,-145],[955,60,74],[1219,60,-84]],
  grade:[[77,32],[174,46],[275,19],[362,50],[420,0],[487,0],[534,26],[600,0],[670,0],[736,-26],[783,0],[854,0],[906,38],[1014,50],[1088,0],[1199,0],[1266,-30]],
- surfaces:[[98,212,1],[483,567,3],[846,895,3],[957,1031,1]],jumps:[[1130,21]],bypass:32},
+ surfaces:[[98,212,1],[483,567,3],[846,895,3],[957,1031,1]],jumps:[[1130,17]],bypass:16},
  // Flat lake, broad skating arcs
  {event:204,fork:[354,55,52,82,63,30],
  bends:[[35,112,72],[184,123,-101],[774,62,-104],[858,52,66],[1084,58,-51]],

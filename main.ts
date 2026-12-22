@@ -1,3 +1,4 @@
+import { routes, rocketShortcut } from "./routes";
 import { restore, type Ride } from "./trails";
 import {
   qualityNames,
@@ -616,7 +617,7 @@ function routePage(records: boolean) {
     t(spec.story) +
     '</p><small class="detour">↯ ' +
     t(spec.shortcut) +
-    ([3, 8, 14].includes(selected)
+    (routes[selected] && rocketShortcut(routes[selected])
       ? " • 🚀 " + t("Použi turbo|Use rockets")
       : "") +
     '</small><div class="goal">★ ' +

@@ -1,3 +1,4 @@
+import { mountain } from "./alpine.ts";
 import { roadside } from "./roadside.ts";
 import { hills } from "./hills.ts";
 import { collectible, finishProp, nightFill } from "./roadProps.ts";
@@ -243,7 +244,12 @@ export function batch(root: Obj, scene: Obj) {
 const colors = [
   0x495367, 0xb0cbe1, 0x948774, 0x65c9f4, 0x855739, 0xe5f2ff, 0xa16942,
 ];
-function terrain(track: Track, root: Obj, mask: SnowSystem) {
+function terrain(
+  track: Track,
+  root: Obj,
+  mask: SnowSystem,
+  floor?: ReturnType<typeof hills>,
+) {
   const samples: number[] = [],
     cover: number[] = [];
   const surface = mask.material();
@@ -254,6 +260,7 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
   const shoulder = new T.Color(colors[5]);
   const palette = colors.map((rgb) => new T.Color(rgb));
   const woodsColor = new T.Color();
+  const shoulderFractions = [1, 0.82, 0.57, 0.26, 0];
   const strips = [
     -65, -34, -19, -10, -4, -1, 0, 0.026, 0.13, 0.19, 0.24, 0.31, 0.494, 0.506,
     0.69, 0.76, 0.81, 0.87, 0.974, 1, 2, 5, 11, 20, 35, 66,
@@ -268,14 +275,14 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
     // Let snow reach under buildings and trees in clearings. Taper the
     // inside of tight turns before a strip can fold back across the road.
     const verge = (side: number) => {
-      if (track.fast) return 7;
+      if (track.fast) return 15;
       let reach = track.id === 4 ? 12 : 32;
-      for (let j = -32; j <= 32; j += 4) {
+      for (let j = -32; j <= 32; j += 1) {
         const curvature = side * track.bend(d + j);
         if (curvature > 0)
-          reach = min(reach, 0.91 / curvature - edge + abs(j) * 0.6);
+          reach = min(reach, 0.78 / curvature - edge + abs(j) * 0.6);
       }
-      if (side === track.side && d > track.fork - 46 && d < track.merge + 46) {
+      if (side === track.side) {
         const toJunction = min(abs(d - track.fork), abs(d - track.merge));
         reach = min(reach, 9 + toJunction * 0.44);
       }
@@ -327,7 +334,15 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
         let reach = x < 0 ? left : right;
         if (!approach && x * innerSide > 0 && u >= 0)
           reach = min(reach, max(0, (u - len) * 0.34));
-        x = Math.sign(x) * (edge + min(extent, reach));
+        // Keep the outside rows distinct even where the inside radius
+        // narrows. Collapsing them to one offset made vertical striped walls.
+        const row = min(i, strips.length - 1 - i);
+        const apron = min(4, reach * 0.45);
+        const width =
+          row < 5
+            ? apron + (reach - apron) * shoulderFractions[row]
+            : min(extent, apron * 0.5);
+        x = Math.sign(x) * (edge + width);
       }
       let y = track.ground(x, d);
       const point = track.point(x, d);
@@ -347,15 +362,29 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
         else if (outside && extent > 15)
           y = y * fade + (1 - fade) * (crown + 1.25 * sin(blend * PI));
       }
-      // Carry the exposed edge down to the valley floor so the next
-      // switchback has a rock face when viewed from the lower road.
-      if (track.cliff(d) && x > w && !divider) {
-        y =
-          track.height(d) -
-          Math.min(95, Math.max(0, extent - 1) * (track.fast ? 8 : 3.4));
+      if (outside && !divider && floor) {
+        const across = abs(x) - edge;
+        const fade = inner ? T.MathUtils.smoothstep(blend, 0.7, 1) : 1;
+        const cliff = track.cliff(d) && x > w;
+        // Don't extrapolate the road camber or metre-scale ruts up an
+        // entire hillside. Blend into a broad wind-rounded snow shoulder.
+        const bank =
+          track.elevationAt(d) +
+          0.62 +
+          T.MathUtils.smoothstep(across, 5, 28) *
+            (4.6 + 1.6 * sin(point.x * 0.069 + point.z * 0.041));
+        const roll = T.MathUtils.smoothstep(across, 1.5, 10);
+        if (cliff) y = track.height(d) - max(0, across - 1) * 0.64;
+        else y += (bank - y) * roll * fade;
+        // Meet the actual valley mesh. Extend under it slightly to cover
+        // the diagonal across a grid cell when seen from a lower road.
+        const row = min(i, strips.length - 1 - i);
+        if (row < 3) {
+          const foot = min(y, floor(point.x, point.z) - 0.75);
+          const drop = row === 0 ? 1 : row === 1 ? 0.31 : cliff ? 0.16 : 0;
+          y += (foot - y) * drop * fade;
+        }
       } else if (track.mappedDrive && extent > 40) y -= 2;
-      else if (outside && extent > 40 && !divider)
-        y -= extent * (inner ? max(0, (blend - 0.7) / 0.3) : 1);
       return {
         ...point,
         divider,
@@ -390,11 +419,25 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
       stations.add(ramp.at - (i * 0.5) / metric);
     stations.add(ramp.at + ramp.gap / metric);
   }
+  // Keep the triangle range of each metre while we place scenery. Use
+  // the mesh itself so a prop on a rut, bank or junction sees the same
+  // surface as the renderer. These lookup tables expire after loading.
+  const spans: {
+    end: number;
+    lo: number;
+    hi: number;
+    mesh: T.Mesh;
+  }[] = [];
+  let pending: Omit<(typeof spans)[number], "mesh">[] = [];
+  // Material boundaries duplicate vertices. Give both copies the same
+  // cross-slope normal, including where a new terrain chunk starts.
+  const bankNormals: number[] = [];
   let previous = from;
   let last = line(from);
   for (const d of [...stations].sort((a, b) => a - b).slice(1)) {
     let row = line(d, !track.fast && d === track.fork),
       woodland = track.forest(d);
+    const lo = faces.length;
     for (let i = 0; i < row.length - 1; i++) {
       let exterior = i < 6 || i >= 19;
       if (
@@ -422,7 +465,22 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
       )
         color.setHex(track.mappedDrive ? 0xeeeeea : 0xf1d088);
       for (let j = 0; j < 4; j++) {
-        let p = (j < 2 ? last : row)[i + (j % 2)];
+        const section = j < 2 ? last : row;
+        const column = i + (j % 2);
+        const p = section[column];
+        if (exterior && !p.inner && (column < 5 || column > 20)) {
+          const west = section[max(0, column - 1)];
+          const east = section[min(section.length - 1, column + 1)];
+          const slope = (east.y - west.y) / max(0.1, east.across - west.across);
+          const grade = track.grade(p.d);
+          const up = 1 / Math.sqrt(1 + slope * slope + grade * grade);
+          bankNormals.push(
+            vertices.length / 3,
+            -up * (slope * cos(p.a) + grade * sin(p.a)),
+            up,
+            up * (grade * cos(p.a) - slope * sin(p.a)),
+          );
+        }
         vertices.push(p.x, p.y, p.z);
         samples.push(p.across, p.d, mat);
         cover.push(snowDepth(track, p.across, p.d, p.c));
@@ -481,6 +539,7 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
         back = front;
       }
     }
+    pending.push({ end: d, lo, hi: faces.length });
     previous = d;
     last =
       !track.fast && (d === track.fork || d === track.merge)
@@ -504,11 +563,58 @@ function terrain(track: Track, root: Obj, mask: SnowSystem) {
     g.setAttribute("snowCover", new T.Float32BufferAttribute(cover, 1));
     g.setIndex(faces);
     g.computeVertexNormals();
+    for (let i = 0; i < bankNormals.length; i += 4)
+      g.attributes.normal.setXYZ(
+        bankNormals[i],
+        bankNormals[i + 1],
+        bankNormals[i + 2],
+        bankNormals[i + 3],
+      );
+    bankNormals.length = 0;
     let a = new T.Mesh(g, surface);
     a.receiveShadow = true;
     a.userData.unique = true;
     root.add(a);
+    for (const span of pending) spans.push({ ...span, mesh: a });
+    pending = [];
   }
+  return (x: number, d: number) => {
+    const p = track.point(x, d);
+    let lo = 0,
+      hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spans[mid].end < d) lo = mid + 1;
+      else hi = mid;
+    }
+    for (const index of [lo, lo + 1, lo - 1]) {
+      const span = spans[index];
+      if (!span) continue;
+      const g = span.mesh.geometry,
+        idx = g.index!.array,
+        pos = g.attributes.position;
+      for (let j = span.lo; j < span.hi; j += 3) {
+        const a = idx[j],
+          b = idx[j + 1],
+          c = idx[j + 2];
+        const ax = pos.getX(a),
+          az = pos.getZ(a);
+        const bx = pos.getX(b) - ax,
+          bz = pos.getZ(b) - az;
+        const cx = pos.getX(c) - ax,
+          cz = pos.getZ(c) - az;
+        const det = bx * cz - bz * cx;
+        if (Math.abs(det) < 1e-8) continue;
+        const u = ((p.x - ax) * cz - (p.z - az) * cx) / det;
+        const v = ((p.z - az) * bx - (p.x - ax) * bz) / det;
+        if (u >= -0.001 && v >= -0.001 && u + v <= 1.001)
+          return pos.getY(a) * (1 - u - v) + pos.getY(b) * u + pos.getY(c) * v;
+      }
+    }
+    return floor && abs(x) > track.width(d) + 4
+      ? floor(p.x, p.z)
+      : track.ground(x, d);
+  };
 }
 export function landscape(track: Track) {
   let root = new T.Group(),
@@ -524,7 +630,7 @@ export function landscape(track: Track) {
     group(
       fixed,
       track.center(d) + offset,
-      track.ground(track.center(d) + offset, d) + y,
+      surfaceAt(track.center(d) + offset, d) + y,
       -d,
     );
   const solid = (a: Obj, r: number, type: "house" | "pine" | "outcrop") =>
@@ -541,8 +647,9 @@ export function landscape(track: Track) {
   const startArch = new T.Group();
   const masks = [new SnowSystem(track)];
   if (!track.mappedDrive) masks.push(new SnowSystem(alt));
-  terrain(track, root, masks[0]);
   const valleyFloor = track.mappedDrive ? undefined : hills(track, root);
+  const surfaceAt = terrain(track, root, masks[0], valleyFloor);
+  let shortcutAt = surfaceAt;
   if (track.mappedDrive) valley(track, fixed, rand);
   else {
     if (festive) {
@@ -740,15 +847,14 @@ export function landscape(track: Track) {
               valleyFloor!(p.x, p.z) - 10,
             );
             const tip = track.height(d) + h * 0.68;
-            peak(fixed, 0x667faa, x, (tip + base) / 2, -d, 48, tip - base);
-            peak(
+            mountain(
               fixed,
-              0xe6f4ff,
               x,
-              track.height(d) + h * 0.54,
+              base,
               -d,
-              14,
-              h * 0.287,
+              48,
+              Math.max(14, tip - base),
+              d * side + id,
             );
           }
         }
@@ -1070,7 +1176,7 @@ export function landscape(track: Track) {
         box(a, plank, 0, 0, 0, track.limit(d) * 2, 0.41, 1.06);
       }
 
-    terrain(alt, root, masks[1]);
+    shortcutAt = terrain(alt, root, masks[1], valleyFloor);
     for (let j of [-1, 1]) {
       const post = place(
         track.fork - 6,
@@ -1263,7 +1369,7 @@ export function landscape(track: Track) {
     }
     for (const o of alt.hazards)
       if (o.type === "pine") {
-        const a = group(fixed, o.x, alt.ground(o.x, o.d) - 0.25, -o.d);
+        const a = group(fixed, o.x, shortcutAt(o.x, o.d) - 0.25, -o.d);
         a.userData.lane = alt;
         pine(a, o.r / 0.32, id === 14 && rand() < 0.13);
       }
@@ -1271,14 +1377,14 @@ export function landscape(track: Track) {
       const x = (i - 6) * 28;
       const h = 120 + rand() * 75;
       if (!track.sceneryFits(x, track.length + 88, 57)) continue;
-      peak(
+      mountain(
         fixed,
-        0xa1b6d2,
         x,
-        track.height(track.length) + 4,
+        track.height(track.length) - h * 0.5,
         -track.length - 88,
         57,
         h,
+        i + id,
       );
     }
     if (id === 1)
@@ -1300,10 +1406,38 @@ export function landscape(track: Track) {
       }
     if (id === 3 || id === 13) {
       for (let i = -1; i <= 1; i += 2) {
-        let cliff = place(track.event, i * 25, -5);
-        box(cliff, 0x415572, 0, 11, 0, 12, 24, 17);
-        box(cliff, white, 0, 23, 0, 13, 0.8, 18);
-        box(cliff, dark, -i * 6.05, 3, 0, 0.24, 10, 9);
+        // A broken ridge frames the eagle pass and the avalanche chute.
+        for (let j = -1; j <= 1; j++) {
+          const d = track.event + j * 12;
+          const offset = i * (25 + 3 * Math.abs(j));
+          if (!track.sceneryFits(offset, d, 9)) continue;
+          const cliff = place(d, offset, -12);
+          mountain(
+            cliff,
+            0,
+            0,
+            0,
+            9,
+            j === 0 ? 32 : 22 + i * j * 4,
+            id + i * 2 + j,
+          );
+          for (let k = 0; k < 4; k++) {
+            const size = 1.6 + 0.7 * cos(k * 4 + j);
+            const x = -i * (5 + k * 0.67);
+            const y = track.ground(offset + x, d) - cliff.position.y;
+            ball(cliff, 0x617391, x, y, 0, size, size * 1.1, size * 1.6);
+            ball(
+              cliff,
+              white,
+              x,
+              y + 0.83 * size,
+              0,
+              size * 0.91,
+              size * 0.42,
+              size * 1.41,
+            );
+          }
+        }
       }
     }
     // Low leeward banks tucked against existing structures, outside the
@@ -1367,6 +1501,9 @@ export function landscape(track: Track) {
   );
   for (const m of roadChunks) m.geometry.computeBoundingSphere();
   const lanes = track.mappedDrive ? [track] : [track, alt];
+  // Cache resting heights at load time, including undisturbed snow relief.
+  const surfaceHeight = (lane: Track, x: number, d: number) =>
+    (lane.fast ? shortcutAt : surfaceAt)(x, d) + 0.093 * snowDepth(lane, x, d);
   const people = crowd(root);
   const objects = lanes.flatMap((lane) =>
     lane.hazards
@@ -1428,7 +1565,28 @@ export function landscape(track: Track) {
         }
         const trim = o.kind ? undefined : finishProp(a, o);
         if (trim && night) nightFill(a);
-        if (!o.kind && !o.swing) a.rotation.x = Math.atan(lane.grade(o.d));
+        if (!o.kind && !o.swing) {
+          const half = o.type === "log" ? 1.6 : o.type === "hay" ? 1.2 : 0.85;
+          const left = surfaceHeight(lane, o.x - half, o.d);
+          const right = surfaceHeight(lane, o.x + half, o.d);
+          const center = surfaceHeight(lane, o.x, o.d);
+          const cross = T.MathUtils.clamp(
+            (right - left) / (2 * half),
+            -0.24,
+            0.24,
+          );
+          // Fit the base to the crossfall in road space, then yaw into
+          // the bend. Static logs include the bark below their cylinder.
+          a.rotation.set(
+            Math.atan(lane.grade(o.d)),
+            -lane.heading(o.d),
+            Math.atan(cross),
+            "YXZ",
+          );
+          a.position.y =
+            max(center, (left + right) * 0.5) +
+            (o.type === "log" ? 0.09 : o.type === "rock" ? 0.36 : 0);
+        }
         const parts =
           o.type === "snowman" ? a.children[0].children : a.children;
         const initial = parts.map((m) => ({
@@ -1533,6 +1691,23 @@ export function landscape(track: Track) {
       a.userData.lane = lane;
       bend(a);
       const trim = collectible(a, p.type);
+      // Sample the perimeter as well as the centre. The gift pivots at
+      // its base, whereas the rocket flame and crystal extend below centre.
+      const radius = p.type === 1 ? 1.1 : 0.86;
+      let ground = surfaceHeight(lane, p.x, p.d);
+      if (!lane.gap(p.d))
+        for (let k = 0; k < 8; k++) {
+          const angle = (k * PI) / 4;
+          ground = max(
+            ground,
+            surfaceHeight(
+              lane,
+              p.x + radius * cos(angle),
+              p.d + (radius * sin(angle)) / lane.metric(p.d),
+            ),
+          );
+        }
+      const hover = ground + [1.26, 0.36, 1.32, 1.31, 1.26, 1.74, 1.55][p.type];
       if (night) nightFill(a);
       return {
         a,
@@ -1540,6 +1715,7 @@ export function landscape(track: Track) {
         lane,
         trim,
         base: -lane.heading(p.d),
+        hover,
         authored: a.scale.x,
       };
     }),
@@ -1694,10 +1870,17 @@ export function landscape(track: Track) {
         if (o.swing) {
           a.position.set(
             pt.x,
-            lane.ground(x, o.d) + (o.type === "log" ? 0.85 : 1.48),
+            lane.ground(x, o.d) +
+              0.093 * snowDepth(lane, x, o.d) +
+              (o.type === "log" ? 0.85 : 1.48),
             pt.z,
           );
-          a.rotation.z = -x / (o.type === "log" ? 0.85 : 1.48);
+          a.rotation.set(
+            Math.atan(lane.grade(o.d)),
+            -pt.a,
+            -x / (o.type === "log" ? 0.85 : 1.48),
+            "YXZ",
+          );
         }
         if (!broken && item.dirty) {
           parts.forEach((m, k) => {
@@ -1861,7 +2044,7 @@ export function landscape(track: Track) {
       const heading = eye.a + r.yaw,
         sn = sin(heading),
         cs = cos(heading);
-      for (const { a, p, lane, authored, trim, base } of pickups) {
+      for (const { a, p, lane, authored, trim, base, hover } of pickups) {
         a.visible =
           !p.taken &&
           (p.d > d - 1.6 ||
@@ -1900,10 +2083,7 @@ export function landscape(track: Track) {
                 )
             : 0;
           a.position.y =
-            lane.ground(p.x, p.d) +
-            height +
-            (p.type === 1 ? 0.36 : 1.26) +
-            (reduced ? 0 : sin(t * 2.4 + p.d) * 0.11);
+            hover + height + (reduced ? 0 : sin(t * 2.4 + p.d) * 0.11);
           trim.visible = Math.hypot(dx, dz) < 25 + density * 23;
           a.rotation.y =
             base +

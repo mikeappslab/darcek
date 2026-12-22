@@ -1,4 +1,5 @@
 import { Track, Run } from "./rally.ts";
+import { defaultTrim } from "./trailers.ts";
 
 import assert from "node:assert/strict";
 
@@ -129,3 +130,51 @@ const awards = [-2.9, 0, 2.9].map((x) => {
   return r.bonus;
 });
 assert.equal(new Set(awards).size, 1);
+
+// Use the actual acceleration curve from a standing start. The general
+// flight tests above set entry speed directly and allow rocket equipment.
+let starts = 0;
+for (let id = 0; id < 6; id++) {
+  const main = new Track(id);
+  for (const lane of [main, main.shortcut]) {
+    for (const ramp of lane.ramps) {
+      assert.ok(!ramp.rocket);
+      const checkpoint = lane.fast
+        ? ramp.at - 35 / lane.metric(ramp.at)
+        : Math.max(...lane.checkpoints.filter((d) => d < ramp.at));
+      for (let vehicle = 0; vehicle < 6; vehicle++) {
+        for (const loaded of [false, true]) {
+          const tow = loaded
+            ? { index: 2, loaded: true, style: defaultTrim(2) }
+            : undefined;
+          const r = new Run(main, vehicle, [], 1, false, [], undefined, tow);
+          r.track = lane;
+          r.d = checkpoint;
+          r.y = lane.ground(0, r.d);
+          r.tow?.update(r, 1 / 60, true);
+          for (let n = 0; n < 600 && !r.landing && !r.recover; n++)
+            r.step({ gas: 1, turn: 0, brake: false });
+          const label = [id + 1, lane.fast, vehicle, loaded].join(" ");
+          assert.ok(
+            r.landing && !r.recover && r.health === 100,
+            "Unassisted jump " + label,
+          );
+          assert.ok(Math.abs(r.x) < 1, "Straight approach " + label);
+          starts++;
+        }
+      }
+      // A player correcting their line should still clear the early gaps
+      // at a steady 45 km/h even if they lift off just before takeoff.
+      const r = new Run(main, 0, [], 1);
+      r.track = lane;
+      r.d = ramp.at - 2 / lane.metric(ramp.at);
+      r.x = 0.8;
+      r.y = lane.ground(r.x, r.d);
+      r.vd = 12.5;
+      for (let n = 0; n < 240 && !r.landing && !r.recover; n++)
+        r.step({ gas: 0, turn: 0, brake: false });
+      assert.ok(r.landing && !r.recover, "Moderate approach " + (id + 1));
+    }
+  }
+}
+console.log(starts, "early jump starts without boosters passed");

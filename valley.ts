@@ -1,3 +1,4 @@
+import { mountain } from "./alpine.ts";
 import { buildings, junctions } from "./kykulaData.ts";
 import {
   group,
@@ -330,7 +331,6 @@ export function valley(t: Track, fixed: Obj, random: () => number) {
       const a = place(d, x);
       a.position.y = t.height(d) - 9;
       const h = 45 + random() * 61;
-      peak(a, 0x667996, 0, 0, 0, 77, h);
-      peak(a, white, 0, h * 0.32, 0, 31, h * 0.4);
+      mountain(a, 0, -h * 0.5, 0, 64, h, d * side);
     }
 }

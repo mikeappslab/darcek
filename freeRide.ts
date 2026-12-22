@@ -740,7 +740,9 @@ export function freeRide(
     shade.position.set(x, y + 0.13, z);
     shade.quaternion.copy(car.a.quaternion);
     shade.rotateX(-PI / 2);
-    fog.far = 199 + rank * 29 - storm * 112;
+    // A tile change can leave 192 m (Low/Medium) or 288 m (High/Ultra)
+    // of ground ahead. Allow for the chase camera and the streaming strip.
+    fog.far = min(rank < 2 ? 172 : 266, 199 + rank * 29 - storm * 112);
     fog.near = 68 - storm * 46;
     snow.uniforms.height.value = renderer.domElement.height;
     snow.update(

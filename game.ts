@@ -1551,9 +1551,17 @@ export function create(
         " ↗";
     }
     const ramp = tr.ramps.find(
-      (j) => j.at > r.d && (j.at - r.d) * tr.metric(j.at) < max(12, r.vd * 3),
+      (j) => j.at > r.d && (j.at - r.d) * tr.metric(j.at) < max(48, r.vd * 3),
     );
-    if (ramp && !r.air) warning = t("⚠ Pozor, priepasť!|⚠ Gap ahead!");
+    if (ramp && !r.air && r.vd >= 0 && cos(r.yaw) > 0) {
+      const target = Math.ceil(ramp.minSpeed * 3.6);
+      const action = r.vd >= ramp.minSpeed
+        ? t("Drž smer|Hold steady")
+        : ramp.rocket && !r.boost
+          ? t("Treba turbo|Turbo needed")
+          : t("Pridaj|Speed up");
+      warning = "↑ " + t("Skok|Jump") + " · " + target + " km/h · " + action;
+    }
     if (!ramp && !r.train && split > 78 && abs(turn) > 0.6 && r.speed > 11)
       warning = (turn > 0 ? "↱ " : "↰ ") + t("Brzdi!|Brake!");
     if (!ramp && r.d > tr.merge && abs(turn) > 0.55 && r.speed > 11)

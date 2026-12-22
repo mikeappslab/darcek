@@ -13,7 +13,7 @@ import {
   type Member,
 } from "./swarms.ts";
 import { runningGear, traction, type Setup } from "./runningGear.ts";
-import { routes, kykulaAdventure } from "./routes.ts";
+import { routes, kykulaAdventure, rocketShortcut } from "./routes.ts";
 import { profiles, lengths, cashPrize } from "./journey.ts";
 import {
   fleet,
@@ -343,7 +343,13 @@ export class Track {
       const range = gap + 1.6;
       // Choose a tangent from the ballistic range, including the easing
       // section's height. The last three metres support both axles.
-      const speed = rocket ? 24.5 : Math.min(17.6, 10.6 + gap * 0.29);
+      // Early tracks teach the jump before the player owns a booster.
+      // Shape the actual lip for a slower approach, keeping flight ballistic.
+      const speed = rocket
+        ? 24.5
+        : !drive && id < 6
+          ? 9.5 + gap * 0.23
+          : Math.min(17.6, 10.6 + gap * 0.29);
       const slope =
         (gravity * range ** 2) / (2 * speed ** 2 * (range + (run + 3) * 0.5));
       const rise = slope * (run + 3) * 0.5;
@@ -353,7 +359,7 @@ export class Track {
     if (!main) {
       for (const [at, gap] of route.jumps) ramp(at, gap);
     } else if (route.bypass)
-      ramp(this.bridge, route.bypass, route.bypass >= 30);
+      ramp(this.bridge, route.bypass, rocketShortcut(route));
     if (drive) {
       adventureObjects(this);
       if (!main) {
@@ -366,7 +372,8 @@ export class Track {
       this.event - 28,
       this.fork - 42,
       this.merge + 4,
-      ...route.jumps.map(([d]) => d - 59),
+      // Restart on the straight after the first Farm bend.
+      ...route.jumps.map(([d]) => d - (id === 1 ? 52 : 59)),
     ].filter(
       (d) => !this.ramps.some((r) => d > r.at - 30 && d < r.at + r.gap + 9),
     );
@@ -402,7 +409,8 @@ export class Track {
         if (id === 9) for (let k of [-1, 1]) add(d + 14, k * 1.65, "snowman");
         if (i % 3 === 1 && id > 1)
           add(
-            d + 17,
+            // Leave room for the rolling log that crosses this bend.
+            id === 5 && d + 17 === 940 ? d + 10 : d + 17,
             -side * (this.width(d) - 1),
             id === 5 ? "log" : "rock",
             1.24,
@@ -436,8 +444,44 @@ export class Track {
       )
         continue;
       const off = clamp(this.bend(d) * 60, -1.7, 1.7);
+      // Keep each coin trail intact. Test the actual world positions on
+      // the shorter branch, including the swept path of rolling hazards.
+      const clearTrail = (start: number) => {
+        for (let j = 0; j < 3; j++) {
+          const at = start + j * 6;
+          const p = this.point(off, at);
+          const near = (x: number, station: number, radius: number) => {
+            if (abs(at - station) * this.scale > 10) return false;
+            const q = this.point(x, station);
+            return hypot(q.x - p.x, q.z - p.z) < radius;
+          };
+          if (
+            this.prizes.some((q) => near(q.x, q.d, 2.4)) ||
+            this.hazards.some((o) =>
+              near(
+                clamp(off, o.x - 2 * o.swing, o.x),
+                o.d,
+                1.3 + max(o.r, o.swing ? 1.5 : 1),
+              ),
+            )
+          )
+            return false;
+        }
+        return true;
+      };
+      let start = d;
+      for (let delta = 0; delta <= 18; delta++) {
+        if (clearTrail(d + delta)) {
+          start = d + delta;
+          break;
+        }
+        if (delta && clearTrail(d - delta)) {
+          start = d - delta;
+          break;
+        }
+      }
       for (let j = 0; j < 3; j++)
-        prize(d + j * 6, off, j === 1 ? (i % 2 ? 1 : 2) : 0);
+        prize(start + j * 6, off, j === 1 ? (i % 2 ? 1 : 2) : 0);
     }
     for (const r of this.ramps)
       for (let j = 1; j <= 4; j++)

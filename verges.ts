@@ -131,6 +131,50 @@ export function verges(root: T.Group) {
           2 * i + side + track.id * 1471 + (side === 1 ? 101 : 0),
           0x6a09e667,
         );
+        // Exposed stone, powder drifts and low juniper in irregular groups
+        // beyond the plough line. Skip the narrower shortcut embankments.
+        if (
+          !track.fast &&
+          !track.mappedDrive &&
+          track.id !== 4 &&
+          Math.abs(track.bend(s)) < 0.022 &&
+          Math.abs(track.grade(s)) < 0.32 &&
+          Math.sin(s * 0.11 + side * track.id) +
+            Math.cos(s * 0.043 + side * 2) >
+            0.53 &&
+          i % 3 === 0 &&
+          rand() < 0.48 + 0.5 * density
+        ) {
+          const offset = width + 3.1 + rand() * 2.9;
+          const bush = rand() < 0.46;
+          const count = 2 + Math.floor(density * 2);
+          for (let j = 0; j < count; j++) {
+            const pos = side * (offset + rand() * 1.5);
+            const d0 = s + rand() * 2.8;
+            const size = (j === 0 ? 0.97 : 0.47) * (0.6 + rand() * 0.77);
+            const h = size * (bush ? 0.96 : 0.61);
+            put(
+              pebbles,
+              pos,
+              d0,
+              -0.08,
+              size,
+              h,
+              size * 1.23,
+              bush ? 0x215752 : 0x576880,
+            );
+            put(
+              pebbles,
+              pos,
+              d0,
+              h * 0.57 - 0.08,
+              size * 0.93,
+              h * 0.57,
+              size * 1.1,
+              0xe0f0ff,
+            );
+          }
+        }
         if (rand() > density * 0.71) continue;
         const x = side * (width + 0.59 + rand() * 1.68),
           k = 0.51 + rand() * 0.78;
