@@ -1,3 +1,4 @@
+import { setCoinText } from "./currency";
 import { cameraLook } from "./cameraLook";
 import { clearingGoal } from "./plough";
 import { clearChime } from "./sound";
@@ -1464,14 +1465,16 @@ export function create(
     const goal = el("challenge");
     if (goal) {
       const state = r.challenge;
-      goal.textContent =
+      setCoinText(
+        goal,
         (state.failed ? "✕ " : state.ok ? "✓ " : "🎯 ") +
         t(challenges[tr.id][1]) +
         " " +
         state.progress +
         (state.failed ? " · " : " · +") +
         (state.failed ? 0 : cashPrize(tr.id)) +
-        " 🪙";
+        " 🪙",
+      );
       goal.style.color = state.failed
         ? "#ffadaa"
         : state.ok
@@ -1492,8 +1495,12 @@ export function create(
     el("clock").textContent =
       tr.drive?.style === "quiet" ? "" : r.time.toFixed(1) + " s";
     el("total").textContent = String(r.score);
-    el("loot").textContent =
-      "🪙 " + r.coins + "   🎁 " + r.gifts + "   ⭐ " + r.stars;
+    setCoinText(
+      el("loot"),
+      "🪙 " + r.coins + "   🎁 " + r.gifts + "   ⭐ " + r.stars +
+        (!r.trial && r.zombieCoins ? " ⛄ +" + r.zombieCoins + " 🪙" : "") +
+        (r.bell ? " 🔔" : ""),
+    );
     const turbo = el("boost");
     if (turbo) {
       turbo.textContent =
@@ -1512,13 +1519,16 @@ export function create(
     }
     el("burst").classList.toggle("fire", r.boost > 0 && !settings.reduced);
     el("replayJump").hidden = !offer || !!r.outcome || r.recover > 0;
-    el("feat").textContent = r.recover
-      ? t("Návrat|Recovery") + " +" + r.penalty + " s"
-      : r.air
-        ? "✈ " + r.flight.toFixed(1) + " m"
-        : r.messageTime > 0
-          ? t(r.message)
-          : "";
+    setCoinText(
+      el("feat"),
+      r.recover
+        ? t("Návrat|Recovery") + " +" + r.penalty + " s"
+        : r.air
+          ? "✈ " + r.flight.toFixed(1) + " m"
+          : r.messageTime > 0
+            ? t(r.message)
+            : "",
+    );
     const combo = el("combo");
     if (combo) {
       const c = r.combo;
@@ -1538,7 +1548,7 @@ export function create(
             ? "✦ " + t(c.celebration) + (c.award ? "  +" + c.award + " 🪙" : "")
             : t("Kombo|Combo"))
         : "";
-      if (combo.textContent !== label) combo.textContent = label;
+      setCoinText(combo, label);
       combo.classList.toggle("gold", badge);
     }
     let turn =
@@ -1620,9 +1630,6 @@ export function create(
       warning = t(
         "Zelené oči? Rozbi čaro alebo ich obíď!|Green eyes? Smash the spell or steer around!",
       );
-    if (!r.trial && r.zombieCoins)
-      el("loot").textContent += " ⛄ +" + r.zombieCoins + " 🪙";
-    if (r.bell) el("loot").textContent += " 🔔";
     const bladeButton = el("blade"),
       job = r.job;
     if (bladeButton) {

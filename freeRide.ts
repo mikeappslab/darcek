@@ -1,3 +1,4 @@
+import { coinHTML } from "./currency";
 import { clearingGoal } from "./plough";
 import { bladeFor } from "./content.ts";
 import { RoadSpray } from "./roadSpray";
@@ -401,13 +402,14 @@ export function freeRide(
         button("lights", "Svetlá|Lights") +
         button("home", "Uložiť a skončiť|Save and exit") +
         "</div>";
-    box.innerHTML =
+    box.innerHTML = coinHTML(
       '<section class="ridePanel ' +
       id +
       '">' +
       button("close", "✕", "closeRide") +
       content +
-      "</section>";
+      "</section>",
+    );
     if (id === "map")
       drawMap(el("bigMap") as HTMLCanvasElement, r, path, t, true);
   }
@@ -624,7 +626,7 @@ export function freeRide(
                 : "Zastav v kruhu|Stop inside circle",
             )
           : guidance;
-    el("trip").innerHTML =
+    el("trip").innerHTML = coinHTML(
       a && j
         ? "<strong>" +
           t(j.name) +
@@ -635,7 +637,8 @@ export function freeRide(
           "%　◷ " +
           Math.ceil(a.left) +
           " s"
-        : guidance || t("Voľná jazda|Free Ride") + " · " + s.money + " 🪙";
+        : guidance || t("Voľná jazda|Free Ride") + " · 🪙 " + s.money.toLocaleString(document.documentElement.lang),
+    );
     const blade =
       el("ui").querySelector<HTMLButtonElement>("[data-free=blade]")!;
     const direction =

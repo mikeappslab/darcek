@@ -1,3 +1,4 @@
+import { coinHTML, setCoinText } from "./currency";
 import { routes, rocketShortcut } from "./routes";
 import { restore, type Ride } from "./trails";
 import {
@@ -44,6 +45,12 @@ import menuRecords from "./assets/menu/records.png?url";
 import menuJournal from "./assets/menu/journal.png?url";
 import levelJournal from "./assets/levels/journal.png?url";
 import levelTractor from "./assets/levels/tractor.png?url";
+import garageTractor from "./assets/garage/tractor.png?url";
+import garageParts from "./assets/garage/parts.png?url";
+import garagePaint from "./assets/garage/paint.png?url";
+import garagePlough from "./assets/garage/plough.png?url";
+import garageWheel from "./assets/garage/wheel.png?url";
+import garageTrailer from "./assets/garage/trailer.png?url";
 import {
   fleet,
   bladeFor,
@@ -207,7 +214,7 @@ const ui = el("ui"),
   snow = el("flakes") as HTMLCanvasElement;
 let timer = 0;
 export function notify(str: string) {
-  el("toast").textContent = t(str);
+  setCoinText(el("toast"), t(str));
   clearTimeout(timer);
   timer = window.setTimeout(() => (el("toast").textContent = ""), 2400);
 }
@@ -247,12 +254,13 @@ let game: Game,
   fromGarage = "home";
 const back = () => b("back", "← Späť|← Back");
 function panel(title: string, html: string) {
-  ui.innerHTML =
+  ui.innerHTML = coinHTML(
     '<div class="shade"><section class="panel"><h2>' +
     t(title) +
     "</h2>" +
     html +
-    "</section></div>";
+    "</section></div>",
+  );
 }
 function language() {
   return `<button data-id="lang" aria-label="${t("Zmeniť jazyk|Change language")}" title="${t("Zmeniť jazyk|Change language")}">${s.en ? "🇬🇧 EN ⌄" : "🇸🇰 SK ⌄"}</button>`;
@@ -287,7 +295,7 @@ function render(page: string) {
     (["graphics", "gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
   cover.classList.toggle("winterSky", page === "home");
-  cover.classList.toggle("levelSky", page === "play");
+  cover.classList.toggle("levelSky", page === "play" || page === "garage");
   ui.className = page + (s.reduced ? " reduced" : "");
   game?.pause(page !== "drive" && page !== "movie");
   if (page === "home" && !matchMedia("(pointer:coarse)").matches)
@@ -513,7 +521,7 @@ function render(page: string) {
     );
   } else if (page === "drive") {
     const tr = game.run.track;
-    ui.innerHTML =
+    ui.innerHTML = coinHTML(
       '<div id="damage"></div><button id="replayJump" hidden>▶ ' +
       t("Záznam • V|Replay • V") +
       '</button><div id="burst"></div><div id="feat"></div><div id="combo"></div>' +
@@ -553,7 +561,8 @@ function render(page: string) {
       b("pause", icon("pause")) +
       '</div><div id="hint"></div><div class="meter"><div><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div id="health">♥ 100%</div><div class="bar"><i id="condition"></i></div></div><div class="points">' +
       t("Body|Score") +
-      ' <span id="total">0</span></div><div class="pad left"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div class="pad right"><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div>';
+      ' <span id="total">0</span></div><div class="pad left"><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div class="pad right"><button data-key="ArrowDown">▼</button><button data-key="ArrowUp">▲</button></div>',
+    );
   } else if (page === "pause")
     panel(
       "Prestávka|Paused",
@@ -640,7 +649,7 @@ function routePage(records: boolean) {
         t(challenges[selected][0]) +
         " <b>+" +
         cashPrize(selected) +
-        "</b></div>") +
+        " 🪙</b></div>") +
     "</div>" +
     b("garage", `<img src="${levelTractor}" alt="" draggable="false"><span>${t(fleet[s.vehicle].name)} ›</span>`, "levelVehicle") +
     b(
@@ -766,7 +775,7 @@ function routePage(records: boolean) {
         "</details>"
       : "") +
     "</div>";
-  const progress = `<span class="levelProgress"><span title="${t("Úlomky hviezdy|Star fragments")}">✦ ${s.fragments.length}</span> <span title="${t("Dokončené úrovne|Completed levels")}">★ ${s.level}/${stages.length}</span> <span title="${t("Zvončeky|Bells")}">🔔 ${s.bells.length}/${stages.length}</span> <span title="${t("Mince|Coins")}">◉ ${s.money}</span></span>`;
+  const progress = `<span class="levelProgress"><span title="${t("Úlomky hviezdy|Star fragments")}">✦ ${s.fragments.length}</span> <span title="${t("Dokončené úrovne|Completed levels")}">★ ${s.level}/${stages.length}</span> <span title="${t("Zvončeky|Bells")}">🔔 ${s.bells.length}/${stages.length}</span> <span title="${t("Mince|Coins")}">🪙 ${s.money.toLocaleString(s.en ? "en-GB" : "sk-SK")}</span></span>`;
   if (records) {
     panel("Rekordy a medaily|Records & medals", modesHTML +
       '<div class="planner">' + list + achievements + '</div><div class="row bottom">' +
@@ -775,7 +784,7 @@ function routePage(records: boolean) {
   }
   const canTrial = accessibleLevel() === stages.length;
   const trialLabel = t("Časovka|Time trial");
-  ui.innerHTML = `<main class="levelScreen">
+  ui.innerHTML = coinHTML(`<main class="levelScreen">
     <header class="levelHeader"><h2>${t("Čaro snežných zombíkov|The Snow Zombie Spell")}</h2>${modesHTML}</header>
     <div class="planner">${mapView(accessibleLevel(), selected, t, s.bells, s.records.map((r) => r?.stars), chapter, stopIndex, s.learning.done, s.trial, s.learning, s.kykulaDone)}${details}</div>
     <footer class="levelFooter bottom">
@@ -783,7 +792,7 @@ function routePage(records: boolean) {
       ${chapterNavigation(accessibleLevel(), chapter, t)}
       <div class="levelModes">${b(s.trial ? "story" : "replay", "Príbeh|Story", s.trial ? "" : "storyActive")}${canTrial ? b("trial", trialLabel, s.trial ? "storyActive" : "") : `<button data-id="trial" disabled title="${t("Dokonči príbeh a odomkni časovku|Complete the story to unlock time trial")}">${trialLabel}</button>`}</div>
       ${progress}
-    </footer></main>`;
+    </footer></main>`);
 
 }
 let axleIndex = 0,
@@ -832,6 +841,7 @@ function purchase(pair: Setup) {
   return { add, cost: add.reduce((n, i) => n + tyres[i][2], 0) };
 }
 function garagePage() {
+  const panelScroll = ui.querySelector<HTMLElement>(".garagePanel")?.scrollTop ?? 0;
   const m = fleet[view],
     own = s.garage.includes(view);
   const state = previewState(),
@@ -872,16 +882,16 @@ function garagePage() {
       ? stats
           .map(
             ([n, v, cap], i) =>
-              '<div class="stat">' +
+              '<div class="stat"><span class="statLabel">' +
               t(n) +
-              '<div class="bar"><i style="width:' +
+              '</span><div class="bar"><i style="width:' +
               Math.min(100, (v * 100) / cap) +
-              '%"></i></div>' +
+              '%"></i></div><span class="statValue">' +
               v +
               (s.vehicle !== view
-                ? " (" + (v > baseline[i] ? "+" : "") + (v - baseline[i]) + ")"
+                ? " <small>(" + (v > baseline[i] ? "+" : "") + (v - baseline[i]) + ")</small>"
                 : "") +
-              "</div>",
+              "</span></div>",
           )
           .join("")
       : "";
@@ -1129,67 +1139,53 @@ function garagePage() {
       )
       .join("　") +
     "</div>";
-  panel(
-    t("Moja garáž|My garage") + "　🪙 " + s.money,
-    '<div class="workshop"><div class="showroom"><div class="displayBay"><canvas id="preview" tabindex="0" aria-label="' +
-      t("Potiahni a otáčaj|Drag to rotate") +
-      '"></canvas><div class="views">' +
-      cameraButtons +
-      '</div></div><div class="model">' +
-      b("prev", "‹") +
-      '<span class="big">' +
-      t(m.name) +
-      "</span>" +
-      b("forward", "›") +
-      "</div>" +
-      compare +
-      '<div class="fitControls">' +
-      b(
-        "buy",
-        !own
-          ? t("Kúpiť|Buy") + " · 🪙 " + m.cost
-          : view === s.vehicle
-            ? t("Vybrané ✓|Selected ✓")
-            : t("Vybrať|Select"),
-        view === s.vehicle ? "active" : "gold",
-      ) +
-      b("testDrive", "Skúšobná jazda|Test drive") +
-      '</div></div><div class="shelf"><div class="tabs">' +
-      [
-        "Traktor|Tractor",
-        "Diely|Upgrades",
-        "Štýl|Style",
-        "Výbava|Gear",
-        "Kolesá|Wheels",
-        "Prívesy|Trailers",
-      ]
-        .map((name, i) => b("tab" + i, name, tab === i ? "active" : ""))
-        .join("") +
-      "</div>" +
-      editor +
-      '<div class="stock">' +
-      rows +
-      "</div>" +
-      checkout +
-      "<small>" +
-      t(
-        tab === 5
-          ? "Na rozvoz požičiame príves zadarmo. V časovke ostane v garáži.|Free loans on deliveries. Trailers stay parked for time trials."
-          : tab === 1
-            ? "Diely platia pre všetky traktory.|Parts work on every tractor."
-            : tab === 3
-              ? "✓ nasadené • + nasadiť|✓ fitted • + fit part"
-              : tab === 0
-                ? m.detail
-                : "",
-      ) +
-      '</small></div></div><div class="row">' +
-      back() +
-      (fromGarage === "free"
-        ? b("free", "Voľná jazda →|Free Ride →", "gold")
-        : b("play", "Trate →|Tracks →", "gold")) +
-      "</div>",
+  const shelves = [
+    ["Traktor|Tractor", garageTractor],
+    ["Diely|Parts", garageParts],
+    ["Štýl|Style", garagePaint],
+    ["Výbava|Gear", garagePlough],
+    ["Kolesá|Wheels", garageWheel],
+    ["Prívesy|Trailers", garageTrailer],
+  ];
+  const shelfNote = t(
+    tab === 5
+      ? "Na rozvoz požičiame príves zadarmo. V časovke ostane v garáži.|Free loans on deliveries. Trailers stay parked for time trials."
+      : tab === 1
+        ? "Diely platia pre všetky traktory.|Parts work on every tractor."
+        : tab === 3
+          ? "✓ nasadené • + nasadiť|✓ fitted • + fit part"
+          : "",
   );
+  ui.innerHTML = coinHTML(`<div class="shade garageShade"><section class="panel garagePanel">
+    <header class="garageHeader">
+      ${back()}
+      <h2>${t("Moja garáž|My garage")}</h2>
+      <div class="garageBalance" aria-label="${t("Mince|Coins")}">🪙 ${s.money.toLocaleString(s.en ? "en-GB" : "sk-SK")}</div>
+    </header>
+    <div class="workshop">
+      <div class="showroom">
+        <div class="displayBay"><canvas id="preview" tabindex="0" aria-label="${t("Potiahni a otáčaj|Drag to rotate")}"></canvas><div class="views">${cameraButtons}</div></div>
+        <div class="model">${b("prev", "‹")}<div class="modelCaption"><span class="big">${t(m.name)}</span><small>${t(m.detail)}</small></div>${b("forward", "›")}</div>
+      </div>
+      <div class="shelf">
+        <div class="tabs">${shelves.map(([name, art], i) => b("tab" + i, `<img src="${art}" alt="" draggable="false"><span>${t(name)}</span>`, tab === i ? "active" : "")).join("")}</div>
+        ${tab === 0 ? `<h3>${t("Vlastnosti traktora|Tractor stats")}</h3>` : ""}
+        ${editor}
+        <div class="stock${tab === 0 ? " tractorStats" : ""}">${rows}</div>
+        ${checkout}
+        ${tab === 0 ? "" : compare}
+        ${shelfNote ? `<small>${shelfNote}</small>` : ""}
+      </div>
+    </div>
+    <footer class="garageFooter">
+      <div class="garageActions">
+        ${b("buy", !own ? t("Kúpiť|Buy") + " · 🪙 " + m.cost : view === s.vehicle ? t("✓ Vybrané|✓ Selected") : t("Vybrať|Select"), view === s.vehicle ? "active" : "gold")}
+        ${b("testDrive", "Skúšobná jazda|Test drive")}
+      </div>
+      ${fromGarage === "free" ? b("free", "Voľná jazda →|Free Ride →", "gold") : b("play", "Trate →|Tracks →", "gold")}
+    </footer>
+  </section></div>`);
+  ui.querySelector<HTMLElement>(".garagePanel")!.scrollTop = panelScroll;
   game.display(state, el("preview") as HTMLCanvasElement);
 }
 let best = false;
@@ -1349,14 +1345,14 @@ async function money(n: number, item: string) {
   const dialog = document.createElement("dialog");
   dialog.className = "checkoutDialog";
   dialog.setAttribute("aria-labelledby", "purchaseTitle");
-  dialog.innerHTML = `<form method="dialog">
+  dialog.innerHTML = coinHTML(`<form method="dialog">
     <h2 id="purchaseTitle">${t("Potvrdiť nákup?|Confirm purchase?")}</h2>
     <p>${item}</p>
     <div>🪙 ${n}</div>
     <small>${t("Po nákupe ti zostane|Balance after purchase")} · 🪙 ${s.money - n}</small>
     <footer><button autofocus value="cancel" data-id="cancelBuy">${t("Zrušiť|Cancel")}</button>
     <button class="gold" value="buy" data-id="confirmBuy">${t("Kúpiť|Buy")}</button></footer>
-  </form>`;
+  </form>`);
   document.body.append(dialog);
   const closed = new Promise<void>(
     (resolve) => (dialog.onclose = () => resolve()),

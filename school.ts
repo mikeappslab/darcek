@@ -1,3 +1,4 @@
+import { coinHTML, setCoinText } from "./currency";
 import type { Preferences } from "./profiles";
 import {
   type Book,
@@ -136,7 +137,7 @@ export function school(
   const [icon, name, intro, clue] = missions[m];
   book.sessions[m] ??= taskFor(book, m, 0);
   save();
-  ui.innerHTML =
+  ui.innerHTML = coinHTML(
     '<div class="shade classroom lesson' +
     m +
     '"><main><aside><button data-id="leave">← ' +
@@ -145,7 +146,8 @@ export function school(
     icon +
     " " +
     t(name) +
-    '</h2><div class="diorama"></div><p></p></aside><article></article></main></div>';
+    '</h2><div class="diorama"></div><p></p></aside><article></article></main></div>',
+  );
   const article = ui.querySelector("article")!,
     scene = ui.querySelector<HTMLElement>(".diorama")!;
   let stop = () => {},
@@ -173,7 +175,7 @@ export function school(
           );
       })
       .catch(() => {
-        if (g === generation) scene.textContent = icon;
+        if (g === generation) setCoinText(scene, icon);
       });
     ui.querySelector("aside p")!.textContent = t(done ? clue : intro);
   }
@@ -431,7 +433,7 @@ export function school(
           ? "💡 " + tip
           : "";
     const prev = (document.activeElement as HTMLElement)?.dataset.act;
-    article.innerHTML =
+    article.innerHTML = coinHTML(
       "<header>" +
       progress +
       (book.done.includes(m)
@@ -467,7 +469,8 @@ export function school(
       " " +
       explain +
       "</footer>" +
-      (!solved && !help ? btn("help", t("Pomôž mi|Help me"), "assist") : "");
+      (!solved && !help ? btn("help", t("Pomôž mi|Help me"), "assist") : ""),
+    );
     for (const el of article.querySelectorAll<HTMLButtonElement>(".matched"))
       el.disabled = true;
     article
@@ -527,7 +530,7 @@ export function school(
       credit(0, true);
       stage(lessons[m].length, true);
       effect("bells", 0.46);
-      article.innerHTML =
+      article.innerHTML = coinHTML(
         '<div class="bravo">🏅 ' +
         t("Hotovo!|Mission complete!") +
         "</div><h3>" +
@@ -542,7 +545,8 @@ export function school(
         (m === 7 ? " · " + t("Zlatý lak|Golden paint") : "") +
         '</p><button class="gold" data-id="leave">' +
         t("Na mapu →|To the map →") +
-        "</button>";
+        "</button>",
+      );
       return;
     }
     if (action === "help") {

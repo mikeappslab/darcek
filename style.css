@@ -869,7 +869,7 @@ html[lang="en"] h1 div:nth-child(2) {
 .routeMap button:hover {
   transform: translate(-50%, -50%) scale(1.09);
 }
-.routeMap button span {
+.routeMap button > span {
   font-size: clamp(17px, 2.48vw, 34px);
   line-height: 1;
 }
@@ -885,7 +885,7 @@ html[lang="en"] h1 div:nth-child(2) {
   background: #506c86;
   border-color: #c3dfec;
 }
-.routeMap button:disabled span {
+.routeMap button:disabled > span {
   filter: grayscale(0.74);
 }
 .routeMap b {
@@ -1067,7 +1067,7 @@ html[lang="en"] h1 div:nth-child(2) {
   justify-content: center;
   align-items: center;
 }
-.routeMap button span {
+.routeMap button > span {
   display: block;
   width: auto;
 }
@@ -1104,7 +1104,7 @@ html[lang="en"] h1 div:nth-child(2) {
 .routeMap button {
   width: 10.7%;
 }
-.routeMap button span {
+.routeMap button > span {
   font-size: clamp(15px, 2vw, 28px);
 }
 .routeMap small {
@@ -1350,7 +1350,7 @@ button[hidden] {
   margin: 12px 0;
 }
 .diary button,
-.diary span {
+.diary span:not(.coinIcon) {
   font-size: 15px;
   padding: 8px;
   min-height: 44px;
@@ -2241,7 +2241,7 @@ button[hidden] {
 #trip strong {
   color: #ffdc71;
 }
-#trip span {
+#trip span:not(.coinIcon) {
   display: inline-block;
   color: #ffda4f;
   rotate: -90deg;
@@ -2796,11 +2796,11 @@ html:lang(sk) .home .menu .gold svg {
   background: linear-gradient(#7796aa, #345571);
   border-color: #c5dbea;
 }
-.levelScreen .routeMap button:disabled span {
+.levelScreen .routeMap button:disabled > span {
   opacity: 0.82;
   filter: grayscale(0.65);
 }
-.levelScreen .routeMap button span {
+.levelScreen .routeMap button > span {
   display: grid;
   place-items: center;
   width: 86%;
@@ -3023,4 +3023,375 @@ html:lang(sk) .home .menu .gold svg {
   .levelFooter .chapterNav, .levelFooter .levelProgress { grid-column: 1 / -1; justify-content: center; }
   .levelScreen .levelProgress { width: 100%; }
   .levelScreen .chapterNav { order: -1; }
+}
+
+/* The garage shares the illustrated winter-night backdrop with the level map. */
+.garage .garageShade {
+  background: transparent;
+  backdrop-filter: none;
+}
+.garage .garagePanel {
+  --garage-font: clamp(12px, min(1.25vw, 2.5vh), 24px);
+  font-size: var(--garage-font);
+  font-weight: 700;
+  background: transparent;
+  box-shadow: none;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 3.2vh 3.3vw 3.6vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 2.6vh;
+  overflow: hidden;
+}
+.garagePanel .garageHeader {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.65em;
+}
+.garage .garagePanel h2 {
+  margin: 0;
+  font-family: Nunito, sans-serif;
+  font-size: 2.35em;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #ffdb48;
+  text-shadow: 0 0.075em #d86d17, 0 0.13em 0.13em #03112c;
+}
+.garage .garagePanel button {
+  font-family: Nunito, sans-serif;
+  font-weight: 700;
+  font-size: 1em;
+  line-height: 1.2;
+  border: 0.09em solid #86b8e4;
+  border-radius: 0.8em;
+  background: linear-gradient(#346fa4, #102d58);
+  box-shadow: 0 0.14em #071a37, inset 0 0.045em #d8f0ff33;
+  padding: 0.55em 0.7em;
+}
+.garage .garagePanel button:focus-visible,
+.garage .garagePanel #preview:focus-visible {
+  outline: 0.12em solid #fff3a6;
+  outline-offset: -0.12em;
+}
+.garage .garagePanel button.gold {
+  background: linear-gradient(#ffe964, #ffae00);
+  color: #603000;
+  border-color: #fff6cf;
+  box-shadow: 0 0.16em #d6750a, inset 0 0.06em #fff7c0;
+}
+.garage .garagePanel button.active {
+  color: #ffe66c;
+  background: linear-gradient(#13b5a9, #05646c);
+  border-color: #6de8dc;
+  box-shadow: 0 0.13em #054153, inset 0 0.04em #e4fff655;
+}
+.garagePanel .garageHeader > button {
+  justify-self: start;
+  min-width: 6.4em;
+  min-height: 2.5em;
+  white-space: nowrap;
+}
+.garagePanel .garageBalance {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 0.58em;
+  min-width: 5.85em;
+  padding: 0.18em 0.55em 0.18em 0.35em;
+  border-radius: 1.5em;
+  border: 0.065em solid #81b2df;
+  background: linear-gradient(#235184, #0c264d);
+  box-shadow: 0 0.12em #05182e;
+  font-size: 1.5em;
+  line-height: 1.2;
+  color: #ffdf51;
+  white-space: nowrap;
+}
+.garageBalance .coinIcon {
+  width: 1.3em;
+  height: 1.3em;
+}
+.garage .garagePanel .workshop,
+.garagePanel .garageFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr);
+  gap: 1.45vw;
+  align-items: stretch;
+}
+.garage .garagePanel .showroom {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0.85em;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  min-height: 0;
+}
+.garagePanel .displayBay {
+  border: 0.11em solid #71a7d6;
+  border-radius: 1.25em;
+  box-shadow: 0 0.15em #071b3a;
+}
+/* The live WebGL canvas and its preview controls continue to fill the bay. */
+.garage .garagePanel #preview {
+  max-width: none;
+}
+.garage .garagePanel .views {
+  left: 1.5%;
+  right: 1.5%;
+  bottom: 3.5%;
+  gap: 0.3em;
+  flex-wrap: wrap;
+}
+.garage .garagePanel .views button {
+  font-size: 0.82em;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  gap: 0.2em;
+  padding: 0.57em 0.6em;
+  border-radius: 0.75em;
+  background: linear-gradient(#23578a, #0b274e);
+}
+.garage .garagePanel .views button:is([data-view="in"], [data-view="out"], [data-view="spin"]) {
+  flex-grow: 0;
+  min-width: 2.55em;
+}
+.garagePanel .model {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.65em;
+  align-items: center;
+}
+.garage .garagePanel .model button {
+  width: 1.95em;
+  height: 1.8em;
+  font-size: 1.5em;
+  padding: 0;
+  border-radius: 0.55em;
+}
+.garagePanel .modelCaption {
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  min-width: 0;
+}
+.garage .garagePanel .model .big {
+  font: 700 1.65em/1.1 Nunito, sans-serif;
+  overflow-wrap: anywhere;
+}
+.garagePanel .modelCaption small {
+  font-size: 0.94em;
+  line-height: 1.2;
+  color: #c3e3fb;
+}
+.garage .garagePanel .shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7em;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.8em 0.72em;
+  border: 0.10em solid #72a8d7;
+  border-radius: 1.25em;
+  background: linear-gradient(150deg, #204f7e, #102950 64%, #091d3d);
+  box-shadow: 0 0.17em #061831;
+}
+.garage .garagePanel .tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.27em;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+.garage .garagePanel .tabs button {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.22em;
+  padding: 0.45em 0.12em 0.55em;
+  font-size: 0.86em;
+  border-radius: 0.9em;
+}
+.garagePanel .tabs img {
+  display: block;
+  width: 3.25em;
+  height: 3.25em;
+  max-width: 90%;
+  object-fit: contain;
+  filter: drop-shadow(0 0.1em 0.1em #041a35aa);
+}
+.garagePanel .tabs span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.garagePanel .shelf h3 {
+  flex-shrink: 0;
+  margin: 0.5em 0.6em 0.05em;
+  text-align: left;
+  color: #a5e5f7;
+  font-size: 1.12em;
+  font-weight: 700;
+}
+.garage .garagePanel .stock {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 0.12em 0.45em 0.45em;
+  gap: 0.4em;
+  scrollbar-width: thin;
+  scrollbar-color: #6198c8 #0c294d;
+  overflow: auto;
+}
+.garage .garagePanel .tractorStats {
+  display: grid;
+  grid-template-rows: repeat(6, minmax(2.2em, 1fr));
+  align-content: stretch;
+  gap: 0.25em;
+}
+.garage .garagePanel .stock .stat {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.5fr) minmax(2.7em, auto);
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.32em 0.25em;
+  font-size: 1em;
+  color: #f7fbff;
+  line-height: 1.2;
+}
+.garagePanel .statLabel {
+  overflow-wrap: anywhere;
+}
+.garagePanel .statValue {
+  color: #ffdc52;
+  text-align: right;
+  white-space: nowrap;
+}
+.garagePanel .statValue small {
+  display: inline;
+  font-size: 0.72em;
+}
+.garagePanel .stock .bar {
+  height: 0.64em;
+  border-radius: 1em;
+  background: #041a35;
+}
+.garagePanel .stock .bar i {
+  background: linear-gradient(#fff48d, #ffb918);
+}
+.garagePanel .shelf > .fitControls {
+  flex-shrink: 0;
+}
+.garage .garagePanel .fitControls button {
+  min-width: 0;
+  font-size: 0.86em;
+  padding: 0.55em 0.3em;
+  overflow-wrap: anywhere;
+}
+.garage .garagePanel .stock button {
+  height: auto;
+  font-size: 0.9em;
+  min-width: 0;
+  text-align: left;
+}
+.garage .garagePanel .stock button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.garage .garagePanel .stock .partRow button:first-child {
+  min-width: 2.7em;
+  font-size: 0.76em;
+}
+.garage .garagePanel .stock .haulOptions button {
+  font-size: 0.82em;
+  padding: 0.4em 0.25em;
+  text-align: center;
+}
+.garage .garagePanel .swatches button {
+  background: var(--finish);
+  height: 1.6em;
+}
+.garage .garagePanel .compare,
+.garagePanel .shelf > small {
+  flex-shrink: 0;
+  font-size: 0.73em;
+  line-height: 1.2;
+  color: #bfe9fa;
+}
+.garagePanel .garageActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85em;
+}
+.garage .garagePanel .garageFooter button {
+  font-size: 1.22em;
+  min-height: 2.6em;
+  padding: 0.55em 0.45em;
+  line-height: 1.15;
+  border-radius: 0.72em;
+}
+.garage .garagePanel .garageFooter .active {
+  color: white;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .garage .garagePanel {
+    padding: 2vh 2.3vw 2.5vh;
+    gap: 1.7vh;
+  }
+  .garage .garagePanel h2 { font-size: 1.9em; }
+  .garage .garagePanel .workshop,
+  .garagePanel .garageFooter { gap: 1.2vw; }
+  .garage .garagePanel .shelf { padding: 0.55em 0.5em; gap: 0.4em; }
+  .garagePanel .tabs img { width: 2.5em; height: 2.35em; }
+  .garage .garagePanel .tabs button { font-size: 0.83em; padding-block: 0.3em; }
+  .garagePanel .shelf h3 { margin-top: 0.15em; }
+  .garage .garagePanel .tractorStats { grid-template-rows: repeat(6, minmax(1.7em, 1fr)); }
+  .garage .garagePanel .stock .stat { font-size: 0.9em; }
+  .garage .garagePanel .views button { padding: 0.45em 0.35em; }
+  .garage .garagePanel .garageFooter button { font-size: 1em; min-height: 2.4em; }
+}
+@media (orientation: portrait) {
+  .garage .garagePanel {
+    --garage-font: clamp(13px, 3.7vw, 18px);
+    padding: 1.5vh 3vw 2vh;
+    gap: 1.4vh;
+    overflow-y: auto;
+    grid-template-rows: auto auto auto;
+    align-content: start;
+  }
+  .garage .garagePanel h2 { font-size: 1.65em; }
+  .garagePanel .garageHeader { gap: 0.25em; }
+  .garagePanel .garageHeader > button { min-width: 0; min-height: 2.15em; font-size: 0.9em; }
+  .garagePanel .garageBalance { font-size: 1.05em; min-width: 0; }
+  .garage .garagePanel .workshop {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 1.1em;
+  }
+  .garage .garagePanel .showroom { grid-template-rows: auto auto; gap: 0.55em; }
+  .garagePanel .displayBay { aspect-ratio: 5 / 4; }
+  .garage .garagePanel .views { bottom: 2%; gap: 0.2em; }
+  .garage .garagePanel .views button { padding: 0.38em 0.35em; font-size: 0.78em; }
+  .garage .garagePanel .shelf { min-height: 20em; max-height: 33em; }
+  .garage .garagePanel .tabs button { font-size: 0.8em; }
+  .garagePanel .tabs img { height: 2.8em; }
+  .garagePanel .garageFooter { grid-template-columns: 1fr; gap: 0.6em; }
+  .garage .garagePanel .garageFooter button { font-size: 1em; }
+}
+
+/* A single illustrated coin, sized to the surrounding text at every currency display. */
+.coinIcon {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 1.08em;
+  height: 1.08em;
+  line-height: 1;
+  vertical-align: -0.16em;
+  background: url('./assets/coin.svg') center / contain no-repeat;
+  overflow: hidden;
+  text-indent: -9999px;
+  text-shadow: none;
+  white-space: nowrap;
 }
