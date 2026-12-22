@@ -81,3 +81,25 @@ export function runningGear(
     lift: Math.max(radii[1] - axle.rear, radii[0] - axle.front) * 1.84,
   };
 }
+
+// Called at the same fixed 60 Hz as the ground imprints, before a wheel
+// compresses the snow. A parked tractor keeps its coating.
+export function soilTyre(
+  w: { velocity: number; contact: boolean; snow: number; mud: number },
+  surface: number,
+  depth: number,
+) {
+  if (!w.contact) return;
+  const travel = Math.min(1, Math.abs(w.velocity) / 3);
+  if (!travel) return;
+  const mud = surface === 4;
+  const snow = mud ? 0 : Math.min(1, Math.max(0, depth) * 1.3);
+  const clean = travel / 60;
+  w.snow =
+    snow > 0.04
+      ? w.snow + (snow - w.snow) * travel * 0.085
+      : Math.max(0, w.snow - clean * (mud ? 1.2 : 0.36));
+  w.mud = mud
+    ? w.mud + (1 - w.mud) * travel * 0.065
+    : Math.max(0, w.mud - clean * (snow > 0.1 ? 0.65 : 0.25));
+}

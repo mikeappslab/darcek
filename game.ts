@@ -210,7 +210,11 @@ export function create(
     time: 0,
     d: 0,
     x: 0,
-    wheels: car.wheels.map(() => ({ y: 0, rotation: new T.Euler() })),
+    wheels: car.wheels.map(() => ({
+      y: 0,
+      rotation: new T.Euler(),
+      film: new T.Vector2(),
+    })),
     pivot: 0,
     fov: 0,
     jets: false,
@@ -1398,6 +1402,7 @@ export function create(
           sample.towAir = r.tow.air;
         }
         for (let i = 0; i < 4; i++) {
+          sample.wheels[i].film.copy(rig.films[i]);
           sample.wheels[i].y = car.wheels[i].position.y;
           sample.wheels[i].rotation.copy(car.wheels[i].rotation);
         }
@@ -1441,6 +1446,7 @@ export function create(
     const grade = Math.round(tr.grade(r.d) * cos(r.yaw) * 100);
     el("surface").textContent =
       t(surfaces[r.road]) +
+      (r.wheelspin > 2.4 ? t(" · Preklz| · Wheelspin") : "") +
       (abs(grade) >= 10 ? (grade > 0 ? " ↗ " : " ↘ ") + abs(grade) + "%" : "");
     el("health").textContent = "♥ " + Math.round(r.health) + "%";
     el("condition").style.width = r.health + "%";
@@ -1713,6 +1719,7 @@ export function create(
       car.wheels.forEach((w, i) => {
         const a = pose.wheels[i],
           b = next.wheels[i];
+        rig.films[i].lerpVectors(a.film, b.film, u);
         w.position.y = mix(a.y, b.y);
         w.rotation.copy(a.rotation);
         w.rotation.x = mix(a.rotation.x, b.rotation.x);

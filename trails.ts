@@ -219,6 +219,8 @@ export function roadKind(x: number, z: number, secret: number) {
   if (ice(x, z)) return 3;
   if (abs(x - 346) < 6.5 && abs(z - 90) < 22.5) return 6;
   if (secret || z < -155) return 1;
+  // Thawed stretches of the farm approach, clear of the loading bay.
+  if (z > 245 && x > -229 && x < -172) return 4;
   if ((x < -102 && z > 140) || (x > 205 && z > 160)) return 2;
   return 0;
 }
@@ -570,7 +572,8 @@ export class Driver {
           }
         });
     Object.assign(r, safe, { tail: safe.yaw });
-    this.v = this.slip = this.turn = 0;
+    this.v = this.slip = this.turn = this.run.wheelspin = 0;
+    for (const w of this.run.wheels) w.velocity = w.spinSpeed = 0;
     if (penalty) this.hurt(10);
     this.sample();
   }

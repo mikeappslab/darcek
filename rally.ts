@@ -802,6 +802,8 @@ export class Run {
   bodyLean = 0;
   pitch = 0;
   slip = 0;
+  // Mean excess tread speed on powered wheels, in metres per second.
+  wheelspin = 0;
   time = 0;
   furthest = 0;
   health = 100;
@@ -924,6 +926,7 @@ export class Run {
       speed / ratio +
         0.12 * this.throttle +
         this.slip * 0.023 +
+        this.wheelspin * 0.055 +
         (this.boost ? 0.14 : 0),
       0,
       1.23,
@@ -1245,6 +1248,9 @@ export class Run {
     surface: 0,
     traction: 1,
     velocity: 0,
+    spinSpeed: 0,
+    snow: 0,
+    mud: 0,
   }));
   bell = false;
   helped = false;
@@ -1324,7 +1330,9 @@ export class Run {
         this.transfer = this.throttle = this.shift = this.shiftLock = 0;
         this.hold = 0.66;
         this.cooldown = 1;
+        this.wheelspin = 0;
         this.wheels.forEach((w) => {
+          w.velocity = w.spinSpeed = 0;
           w.compression = 0;
           w.contact = true;
         });
@@ -1476,8 +1484,50 @@ export class Run {
     let old = forward;
     forward = this.vx * sin(this.yaw) + this.vd * cos(this.yaw);
     side = this.vx * cos(this.yaw) - this.vd * sin(this.yaw);
+    // Estimate traction demand at each driven contact before applying torque.
+    // Spin rises under power and winds down quickly when grip returns.
+    const stop = brake || gas * forward < -0.4;
+    const allWheel = has(5) || this.vehicle === 2 || this.vehicle === 5;
+    const uphill = clamp((hill * gas - 0.035) / 0.16, 0, 1);
+    const launch = max(0, 1 - abs(forward) / 10);
+    const demandSpin =
+      this.throttle *
+      (0.62 +
+        launch * 0.4 +
+        uphill * 0.2 +
+        (this.boost ? 0.28 : 0) +
+        (job?.mass ?? this.cargoMass) * 0.35);
+    let excess = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
+      const mud = w.surface === 4,
+        deep = w.surface === 5;
+      const loose = mud ? 0.9 : deep ? 1 : w.surface === 1 ? 0.88 * uphill : 0;
+      const powered = allWheel || i % 2;
+      if (!loose || !powered || stop || !gas || !w.contact || this.air) {
+        w.spinSpeed = 0;
+        continue;
+      }
+      const tyre = this.running.pair[i % 2].tyre;
+      const specialist =
+        tyre === 6 ||
+        tyre === 5 ||
+        (tyre === 2 && (mud || deep)) ||
+        (tyre === 4 && deep) ||
+        (tyre === 3 && !mud);
+      const protection =
+        (has(0) ? 0.18 : 1) *
+        (specialist ? 0.22 : 1) *
+        (has(1) && !mud ? 0.42 : 1) *
+        (allWheel ? 0.68 : 1) *
+        (this.running.dual && i % 2 ? 0.78 : 1);
+      const target =
+        gas * loose * protection * clamp((demandSpin - 0.36) * 12, 0, 10);
+      w.spinSpeed += (target - w.spinSpeed) * (1 - Math.exp(-dt * 10));
+      excess += abs(w.spinSpeed);
+    }
+    this.wheelspin = excess / (allWheel ? 4 : 2);
     if (!this.air) {
-      const stop = brake || gas * forward < -0.4;
       const drive = has(5);
       const power =
         (car.power /
@@ -1539,8 +1589,13 @@ export class Run {
         const clutch = this.shift > 0 && !this.boost ? 0.44 : 1;
         const lowGear = max(0, 1 - abs(forward) / 7) * max(0, climbing) * 8;
         const pull = power * torque * (1 - strain * (1 - traction)) * clutch;
+        // Preserve the low-gear hill assist so a stock tractor can still climb.
+        const usable = 1 - min(0.35, this.wheelspin * 0.038);
         forward +=
-          dt * gas * this.throttle * (pull + lowGear + (this.boost ? 5 : 0));
+          dt *
+          gas *
+          this.throttle *
+          ((pull + (this.boost ? 5 : 0)) * usable + lowGear);
         if (abs(forward) > cap)
           forward =
             Math.sign(forward) * max(cap, abs(forward) - dt * (power + 6));
@@ -1577,6 +1632,7 @@ export class Run {
       : clamp(((forward - old) / dt) * 0.024, -0.31, 0.27);
     this.transfer += (weight - this.transfer) * (1 - Math.exp(-dt * 8));
     this.slip =
+      this.wheelspin * 0.6 +
       this.load * max(0, 1 - grip) * 6 +
       abs(side) +
       (gas && grip < 0.68 ? 1.5 : 0);
@@ -1763,15 +1819,15 @@ export class Run {
       wheel.compression +=
         (travel - wheel.compression) *
         (wheel.contact && near ? 1 : 1 - Math.exp(-dt * 22));
-      const driven =
-        i % 2 || has(5) || this.vehicle === 2 || this.vehicle === 5;
-      const skid = driven
-        ? max(0, 1 - wheel.traction * car.grip) * this.load * 8
-        : 0;
+      const driven = i % 2 || allWheel;
+      const skid =
+        driven && gas && !stop && wheel.surface === 3
+          ? gas * max(0, 1 - wheel.traction * car.grip) * this.load * 8
+          : wheel.spinSpeed;
       const rolling = forward + ((i < 2 ? 1 : -1) * turnStep * width) / dt;
       const contactSpeed = brake
         ? rolling * min(1, wheel.traction * 1.48)
-        : rolling + Math.sign(forward) * skid;
+        : rolling + skid;
       wheel.velocity +=
         ((wheel.contact
           ? contactSpeed

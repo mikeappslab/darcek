@@ -1,3 +1,4 @@
+import { soilTyre } from "./runningGear.ts";
 import * as T from "three";
 import { axle, chassis } from "./content.ts";
 import type { Run } from "./rally.ts";
@@ -413,6 +414,7 @@ export class SnowSystem {
           d = r.d + (z * c - lateral * h) / metric;
         const kind = r.track.surface(x, d);
         const depth = this.remaining(r.track, x, d);
+        if (!j) soilTyre(r.wheels[i], kind, depth);
         if (i % 2)
           this.tyreSnow[i >> 1] = Math.max(this.tyreSnow[i >> 1], depth);
         if (kind !== 4 && kind !== 3 && !depth) {

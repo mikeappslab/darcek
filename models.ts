@@ -437,7 +437,7 @@ export function tractor(p: Obj) {
     for (let j = 0; j < 14; j++) {
       const lug = group(twin);
       lug.rotation.x = (j * Math.PI * 2) / 14;
-      box(lug, dark, 0, 0.96, 0, 0.64, 0.12, 0.2);
+      box(lug, 0x273141, 0, 0.96, 0, 0.64, 0.12, 0.2);
     }
   }
   box(variants[3], 0x6a2dc1, 0, 2.84, 1.92, 2.63, 0.13, 0.52);

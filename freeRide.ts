@@ -513,7 +513,8 @@ export function freeRide(
       (driver.v < 0 ? "R " : "") +
       Math.round(abs(driver.v) * 3.6) +
       " km/h · " +
-      t(surfaces[k]);
+      t(surfaces[k]) +
+      (driver.run.wheelspin > 2.4 ? t(" · Preklz| · Wheelspin") : "");
     drawMap(el("mini") as HTMLCanvasElement, r, path, t);
     ring.visible = arrow.visible = !!p && !hidden && dist(p, r) < 110;
     if (p) {

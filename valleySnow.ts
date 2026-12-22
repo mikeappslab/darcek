@@ -1,3 +1,4 @@
+import { soilTyre } from "./runningGear.ts";
 import * as T from "three";
 import { snowMaterial } from "./snow";
 import { axle, chassis } from "./content";
@@ -97,7 +98,7 @@ export class ValleySnow {
     this.tyreSnow.fill(0);
     this.flow = 0;
     this.roll.fill(0);
-    if (r.speed < 0.05) return;
+    if (r.air || r.recover || (r.speed < 0.05 && r.wheelspin < 0.1)) return;
     const c = Math.cos(r.yaw),
       s = Math.sin(r.yaw),
       k = chassis[r.vehicle].scale;
@@ -107,15 +108,17 @@ export class ValleySnow {
           r.x + k * (side * axle.halfWidth * c + end * axle.halfLength * s);
         const Z =
           -r.d + k * (side * axle.halfWidth * s - end * axle.halfLength * c);
-        if (end === -1) {
-          const kind = surface(X, Z).kind;
-          this.tyreSnow[side === 1 ? 1 : 0] =
-            (kind === 5 ? 0.85 : kind === 1 ? 0.44 : 0.01) *
-            (1 - this.read(X, Z, 3));
-        }
+        const wheel = r.wheels[(side === 1 ? 2 : 0) + (end === -1 ? 1 : 0)];
+        if (!wheel.contact) continue;
+        const kind = surface(X, Z).kind;
+        const depth =
+          (kind === 5 ? 0.85 : kind === 1 ? 0.59 : 0) *
+          (1 - this.read(X, Z, 3));
+        soilTyre(wheel, kind, depth);
+        if (end === -1) this.tyreSnow[side === 1 ? 1 : 0] = depth;
         for (let n = -1; n <= 1; n++) {
           this.dot(X + 0.18 * n * c, Z + 0.18 * n * s, 0, n === 0 ? 255 : 174);
-          if (Math.sin(r.wheels[1].spin * 15 + n * side) > 0)
+          if (Math.sin(wheel.spin * 15 + n * side) > 0)
             this.dot(X + 0.18 * n * c, Z + 0.18 * n * s, 2, 225);
         }
       }

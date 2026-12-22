@@ -89,12 +89,12 @@ export const fleet = [
 export const upgrades: [string, string, number][] = [
   [
     "Snehové reťaze|Snow chains",
-    "Menší šmyk na snehu a ľade.|Less sliding on snow and ice.",
+    "Menej šmyku na ľade a preklzu v blate a snehu.|Less sliding on ice and less wheelspin in mud and snow.",
     90,
   ],
   [
     "Zimné pneumatiky|Winter tyres",
-    "Presnejšie zatáčanie na každom povrchu.|Sharper steering on all surfaces.",
+    "Lepšie riadenie a záber na snehu.|Sharper steering and less wheelspin on snow.",
     110,
   ],
   [

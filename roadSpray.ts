@@ -142,7 +142,14 @@ export class RoadSpray {
         p.life = min(0.22, p.life);
       }
     }
-    if (r.air || r.recover || speed < 0.35 || r.outcome || tr.gap(r.d)) return;
+    if (
+      r.air ||
+      r.recover ||
+      (speed < 0.35 && r.wheelspin < 0.35) ||
+      r.outcome ||
+      tr.gap(r.d)
+    )
+      return;
     const h = sin(r.yaw),
       c = cos(r.yaw),
       metric = tr.metric(r.d),
@@ -152,9 +159,11 @@ export class RoadSpray {
       const blade = i < 2,
         side = i % 2 ? 1 : -1;
       const depth = blade ? mask.spray[i] : mask.tyreSnow[i - 2];
-      if (!blade && !r.wheels[side < 0 ? 1 : 3].contact) continue;
-      const mud = !blade && r.road === 4,
-        rock = !blade && r.road === 2 && depth < 0.04;
+      const wheel = r.wheels[side < 0 ? 1 : 3];
+      if (!blade && !wheel.contact) continue;
+      const mud = !blade && wheel.surface === 4,
+        rock = !blade && wheel.surface === 2 && depth < 0.04;
+      const spin = blade ? 0 : wheel.spinSpeed;
       if (depth < 0.02 && !mud && !rock) continue;
       const width = (blade ? (tool?.span ?? 0) : axle.halfWidth) * scale;
       const forward = blade
@@ -176,7 +185,7 @@ export class RoadSpray {
       }
       const rate = blade
         ? depth * speed * (heavy ? 19 : 14)
-        : (0.75 * speed + min(r.slip, 6) * 3) *
+        : (0.75 * speed + min(r.slip, 6) * 1.5 + abs(spin) * 2) *
           (mud ? 4 : rock ? 1.2 : depth * 5);
       this.carry[i] +=
         rate * dt * (reduced ? 0.11 : [0.42, 0.78, 1, 1.22][mask.detail.value]);
@@ -197,13 +206,13 @@ export class RoadSpray {
             side * (0.6 + this.random() * speed * (blade ? 0.55 : 0.23)),
           along = blade
             ? r.travelSpeed * (0.43 + 0.58 * this.random())
-            : -r.travelSpeed * (0.07 + 0.3 * this.random());
+            : -r.travelSpeed * (0.07 + 0.3 * this.random()) - spin * 0.57;
         p.vx = c * out + h * along + r.vx * 0.31;
         p.vd = c * along - h * out;
         p.vy =
           0.5 +
           this.random() * (blade ? 1.69 : 1) +
-          speed * this.random() * (blade ? 0.184 : 0.15);
+          (speed + abs(spin)) * this.random() * (blade ? 0.184 : 0.15);
         p.color = mud
           ? this.random() < 0.5
             ? 0x532d1b

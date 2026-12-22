@@ -1,3 +1,4 @@
+import { roadNoise } from "./roadSurface.ts";
 import * as T from "three";
 import { group, box, cyl, ball, dark, type Obj } from "./models.ts";
 import { axle } from "./content.ts";
@@ -158,4 +159,74 @@ export function tread(parent: Obj, wheel: Obj, id: number) {
     syncShoes();
   }
   return { fit, pose, pod };
+}
+
+// Staining lives on the rotating rubber, never on a shared scene material.
+// Keep the original geometry and draw calls, including instanced lugs and shoes.
+export function tyreFinish(wheel: Obj, pod: Obj, index: number) {
+  const film = new T.Vector2();
+  const materials = new Map<T.Material, T.MeshStandardMaterial>();
+  function coat(o: Obj) {
+    if (!(o instanceof T.Mesh)) return;
+    const source = o.material as T.MeshStandardMaterial;
+    if (source.userData.family !== "rubber") return;
+    let mat = materials.get(source);
+    if (!mat) {
+      mat = source.clone();
+      materials.set(source, mat);
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.tyreFilm = { value: film };
+        shader.uniforms.tyreGrain = { value: roadNoise() };
+        shader.uniforms.tyreOffset = { value: index * 0.237 };
+        shader.vertexShader =
+          "varying vec3 rubberP; varying vec2 rubberUV; varying float lugID;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+          rubberP=position;
+          rubberUV=abs(normal.y)>.99 ? position.xz * vec2(.38,1.73) : uv;
+          lugID=0.;
+          #ifdef USE_INSTANCING
+            lugID=float(gl_InstanceID);
+          #endif`,
+          );
+        shader.fragmentShader =
+          `varying vec3 rubberP; varying vec2 rubberUV; varying float lugID;
+          uniform sampler2D tyreGrain;
+          uniform vec2 tyreFilm;
+          uniform float tyreOffset;
+        ` +
+          shader.fragmentShader
+            .replace(
+              "#include <color_fragment>",
+              `#include <color_fragment>
+          if (tyreFilm.x + tyreFilm.y > .001) {
+            vec2 uvTyre = rubberUV * vec2(1.0,.22) + tyreOffset;
+            #ifdef USE_INSTANCING
+              uvTyre = rubberUV * vec2(.17,.064) + tyreOffset + lugID*vec2(.137,.319);
+            #endif
+            vec3 soil = texture2D(tyreGrain,uvTyre).rgb;
+            float fleck = dot(soil, vec3(.16,.51,.33));
+            float outside = smoothstep(.7,1.,length(rubberP.xz));
+            #ifdef USE_INSTANCING
+              outside=1.;
+            #endif
+            float mud = tyreFilm.y * (.18+.82*outside) * smoothstep(.27,.69,fleck+.14*tyreFilm.y);
+            float frost = tyreFilm.x * (.06+.94*outside) * smoothstep(.46,.72,fleck+.072*tyreFilm.x);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.205,.086,.034)*(.45+soil.g),mud);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.76,.87,.96),frost*.72);
+          }`,
+            )
+            .replace(
+              "#include <roughnessmap_fragment>",
+              `#include <roughnessmap_fragment>
+           roughnessFactor=mix(roughnessFactor,.49,tyreFilm.y);`,
+            );
+      };
+    }
+    o.material = mat;
+  }
+  wheel.traverse(coat);
+  pod.traverse(coat);
+  return film;
 }

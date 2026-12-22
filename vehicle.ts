@@ -4,7 +4,7 @@ import type { Quality } from "./profiles.ts";
 import { assets } from "./assets.ts";
 import { library } from "./materials.ts";
 import { box, cyl, ball, dark } from "./models.ts";
-import { tread } from "./tread.ts";
+import { tread, tyreFinish } from "./tread.ts";
 import { runningGear, tracks, type Setup } from "./runningGear.ts";
 import { axle } from "./content.ts";
 import { chassis } from "./content.ts";
@@ -102,6 +102,7 @@ export function machine(scene: T.Scene) {
     beam.rotation.x = 1.44;
   }
   const pods = car.wheels.map((wheel, i) => tread(car.tracks, wheel, i));
+  const films = car.wheels.map((wheel, i) => tyreFinish(wheel, pods[i].pod, i));
   car.pivot.add(car.braking);
   const deck = group(car.pivot);
   deck.add(car.plate, car.weight);
@@ -172,8 +173,10 @@ export function machine(scene: T.Scene) {
     }
   }
   return {
+    films,
     poseWheels(r: import("./rally").Run) {
       car.wheels.forEach((q, i) => {
+        films[i].set(r.wheels[i].snow, r.wheels[i].mud);
         q.rotation.order = "YXZ";
         q.rotation.y =
           i % 2 || r.running.pair[0].tyre === 6
@@ -259,6 +262,7 @@ export function machine(scene: T.Scene) {
     configure(s: Equipment) {
       let v = s.vehicle;
       finish.coat.value.set(0, 0, 0, 0);
+      for (const film of films) film.set(0, 0);
       driver.a.visible = driver.head.visible = true;
       driver.a.rotation.set(0, 0, 0);
       driver.a.position.y = 0.92;
