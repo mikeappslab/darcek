@@ -24,7 +24,7 @@ import {
   finishCoins,
 } from "./learning";
 import { school, journal } from "./school";
-import { mapView } from "./map";
+import { chapterNavigation, mapView } from "./map";
 import {
   challenges,
   cashPrize,
@@ -37,7 +37,13 @@ import {
 } from "./journey";
 import "@fontsource/lilita-one";
 import "@fontsource/nunito/900.css";
+import "@fontsource/nunito/700.css";
 import "./style.css";
+import menuGarage from "./assets/menu/garage.png?url";
+import menuRecords from "./assets/menu/records.png?url";
+import menuJournal from "./assets/menu/journal.png?url";
+import levelJournal from "./assets/levels/journal.png?url";
+import levelTractor from "./assets/levels/tractor.png?url";
 import {
   fleet,
   bladeFor,
@@ -249,7 +255,7 @@ function panel(title: string, html: string) {
     "</section></div>";
 }
 function language() {
-  return b("lang", s.en ? "🇬🇧 EN ⌄" : "🇸🇰 SK ⌄");
+  return `<button data-id="lang" aria-label="${t("Zmeniť jazyk|Change language")}" title="${t("Zmeniť jazyk|Change language")}">${s.en ? "🇬🇧 EN ⌄" : "🇸🇰 SK ⌄"}</button>`;
 }
 let quitSchool: (() => void) | undefined;
 let stopIndex = -1,
@@ -281,6 +287,7 @@ function render(page: string) {
     (["graphics", "gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
   cover.classList.toggle("winterSky", page === "home");
+  cover.classList.toggle("levelSky", page === "play");
   ui.className = page + (s.reduced ? " reduced" : "");
   game?.pause(page !== "drive" && page !== "movie");
   if (page === "home" && !matchMedia("(pointer:coarse)").matches)
@@ -332,42 +339,43 @@ function render(page: string) {
     return;
   }
   if (page === "home") {
+    const nextStage = s.seen ? Math.min(s.level, finale) : 0;
+    const menuCards = [
+      { id: "garage", art: menuGarage, label: "Garáž|Garage" },
+      { id: "trophy", art: menuRecords, label: "Rekordy|Records" },
+      { id: "journal", art: menuJournal, label: "Denník|Journal" },
+    ];
+    const tool = (id: string, symbol: string, label: string) =>
+      `<button data-id="${id}" aria-label="${t(label)}" title="${t(label)}">${icon(symbol)}</button>`;
     ui.innerHTML =
       '<div class="tools">' +
-      b("audio", icon(s.sound ? "sound" : "mute")) +
-      b("full", icon("full")) +
+      tool("audio", s.sound ? "sound" : "mute", s.sound ? "Vypnúť zvuk|Mute sound" : "Zapnúť zvuk|Unmute sound") +
+      tool("full", "full", "Celá obrazovka|Fullscreen") +
+      tool("gear", "gear", "Nastavenia|Settings") +
       language() +
       '</div><main class="menu"><h1><div>JURKO</div><div>' +
       t("ZACHRAŇUJE|SAVES") +
       "</div><div>" +
       t("VIANOCE|CHRISTMAS") +
-      '</div><i class="star">✦</i><i class="star">✦</i></h1>' +
+      '</div><i class="star" aria-hidden="true">✦</i><i class="star" aria-hidden="true">✦</i></h1>' +
       '<div class="episode">' +
       t("Čaro snežných zombíkov|The Snow Zombie Spell") +
       "</div>" +
       b(
         "play",
-        icon("play") + (s.level ? t("Pokračovať|Continue") : t("Hrať|Play")),
+        icon("play") + `<span>${s.level ? t("Pokračovať|Continue") : t("Hrať|Play")}</span>`,
         "gold",
       ) +
-      '<div class="row">' +
-      ["garage", "trophy", "gear"]
-        .map((k, i) =>
-          b(
-            k,
-            icon(k) +
-              "<span>" +
-              t(["Garáž|Garage", "Rekordy|Records", "Nastavenia|Settings"][i]) +
-              "</span>",
-          ),
-        )
-        .join("") +
-      "</div>" +
-      '<div class="moreModes">' +
+      '<div class="menuProgress">' +
+      t("Kapitola|Chapter") + " " + (Math.floor(nextStage / 4) + 1) +
+      " · " + t(stages[nextStage].name) +
+      '</div>' +
       b("free", "❄ Voľná jazda|❄ Free Ride", "freeBtn") +
-      b("journal", "📖 Jurkov denník|📖 Jurko’s Journal", "journalBtn") +
-      "</div>" +
-      "</main>";
+      '<div class="row menuCards">' +
+      menuCards.map(({ id, art, label }) =>
+        b(id, `<img src="${art}" alt="" draggable="false"><span>${t(label)}</span>`),
+      ).join("") +
+      "</div></main>";
   } else if (page === "lang")
     panel(
       "Jazyk / Language",
@@ -606,9 +614,9 @@ function routePage(records: boolean) {
     (selected + 1) +
     " · " +
     t(spec.name) +
-    "</div><small>" +
-    lengths[selected] +
-    " m　·　" +
+    "</div><small class=\"levelMeta\">" +
+    lengths[selected].toLocaleString(s.en ? "en-GB" : "sk-SK") +
+    " m • " +
     t(
       [
         "Slnko|Sunshine",
@@ -618,28 +626,26 @@ function routePage(records: boolean) {
         "Víchrica|Blizzard",
       ][spec.sky],
     ) +
-    (summary ? "　🏆 " + summary.score : "") +
-    "</small><p>" +
-    t(spec.story) +
-    '</p><small class="detour">↯ ' +
-    t(spec.shortcut) +
+    " • " + t(spec.shortcut) +
+    (summary ? " • 🏆 " + summary.score : "") +
     (routes[selected] && rocketShortcut(routes[selected])
       ? " • 🚀 " + t("Použi turbo|Use rockets")
       : "") +
-    '</small><div class="goal">★ ' +
+    '</small><p>' + t(spec.story) + '</p><div class="levelObjectives"><div class="goal">★ ' +
     t(tasks[selected]) +
     "</div>" +
     (s.trial
       ? ""
-      : '<div class="cashTask">🎯 ' +
+      : '<div class="cashTask">' +
         t(challenges[selected][0]) +
         " <b>+" +
         cashPrize(selected) +
-        " 🪙</b></div>") +
-    b("garage", icon("garage") + t(fleet[s.vehicle].name) + "　›") +
+        "</b></div>") +
+    "</div>" +
+    b("garage", `<img src="${levelTractor}" alt="" draggable="false"><span>${t(fleet[s.vehicle].name)} ›</span>`, "levelVehicle") +
     b(
       "start",
-      icon("play") + t(s.trial ? "Časovka|Time trial" : "Štart|Start"),
+      s.trial ? "Časovka|Time trial" : "Štart|Start",
       "gold",
     ) +
     (job >= 0 && !records && !s.trial && selected <= accessibleLevel()
@@ -760,50 +766,25 @@ function routePage(records: boolean) {
         "</details>"
       : "") +
     "</div>";
-  panel(
-    records
-      ? "Rekordy a medaily|Records & medals"
-      : "Čaro snežných zombíkov|The Snow Zombie Spell",
-    modesHTML +
-      '<div class="planner">' +
-      (records
-        ? list + achievements
-        : mapView(
-            accessibleLevel(),
-            selected,
-            t,
-            s.bells,
-            s.records.map((r) => r?.stars),
-            chapter,
-            stopIndex,
-            s.learning.done,
-            s.trial,
-            s.learning,
-            s.kykulaDone,
-          ) + details) +
-      '</div><div class="row bottom">' +
-      b("home", "← Menu") +
-      (records && s.kykulaDone ? b("card", "💌") : "") +
-      (!records
-        ? b("journal", "📖") + b("replay", "▶ " + t("Príbeh|Story"))
-        : "") +
-      (accessibleLevel() === stages.length && !records
-        ? b("trial", s.trial ? "Dobrodružstvo|Adventure" : "Časovka|Time trial")
-        : "") +
-      "<span>✦ " +
-      s.fragments.length +
-      "　⭐ " +
-      s.level +
-      "/" +
-      stages.length +
-      "　🔔 " +
-      s.bells.length +
-      "/" +
-      stages.length +
-      "　🪙 " +
-      s.money +
-      "</span></div>",
-  );
+  const progress = `<span class="levelProgress"><span title="${t("Úlomky hviezdy|Star fragments")}">✦ ${s.fragments.length}</span> <span title="${t("Dokončené úrovne|Completed levels")}">★ ${s.level}/${stages.length}</span> <span title="${t("Zvončeky|Bells")}">🔔 ${s.bells.length}/${stages.length}</span> <span title="${t("Mince|Coins")}">◉ ${s.money}</span></span>`;
+  if (records) {
+    panel("Rekordy a medaily|Records & medals", modesHTML +
+      '<div class="planner">' + list + achievements + '</div><div class="row bottom">' +
+      b("home", "← Menu") + (s.kykulaDone ? b("card", "💌") : "") + progress + "</div>");
+    return;
+  }
+  const canTrial = accessibleLevel() === stages.length;
+  const trialLabel = t("Časovka|Time trial");
+  ui.innerHTML = `<main class="levelScreen">
+    <header class="levelHeader"><h2>${t("Čaro snežných zombíkov|The Snow Zombie Spell")}</h2>${modesHTML}</header>
+    <div class="planner">${mapView(accessibleLevel(), selected, t, s.bells, s.records.map((r) => r?.stars), chapter, stopIndex, s.learning.done, s.trial, s.learning, s.kykulaDone)}${details}</div>
+    <footer class="levelFooter bottom">
+      <div class="levelLinks">${b("home", "← Menu")}${b("journal", `<img src="${levelJournal}" alt="" draggable="false">${t("Denník|Journal")}`)}</div>
+      ${chapterNavigation(accessibleLevel(), chapter, t)}
+      <div class="levelModes">${b(s.trial ? "story" : "replay", "Príbeh|Story", s.trial ? "" : "storyActive")}${canTrial ? b("trial", trialLabel, s.trial ? "storyActive" : "") : `<button data-id="trial" disabled title="${t("Dokonči príbeh a odomkni časovku|Complete the story to unlock time trial")}">${trialLabel}</button>`}</div>
+      ${progress}
+    </footer></main>`;
+
 }
 let axleIndex = 0,
   draft: Setup | undefined,
@@ -1445,9 +1426,9 @@ async function click(id: string) {
     render(screen);
     return;
   }
-  if (id === "trial") {
+  if (id === "trial" || id === "story") {
     stopIndex = -1;
-    s.trial = !s.trial;
+    s.trial = id === "trial" && !s.trial;
     render("play");
     return;
   }

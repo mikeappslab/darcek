@@ -2373,10 +2373,6 @@ button[hidden] {
   display: none;
 }
 
-#cover.winterSky {
-  background: #112956;
-}
-
 .checkoutDialog {
   background: linear-gradient(#1b477d, #0d2552);
   width: min(390px, 94vw);
@@ -2466,4 +2462,565 @@ button[hidden] {
     font-size: 14px;
     max-width: 32vw;
   }
+}
+
+/* Illustrated Christmas home screen, scaled from the 2:1 artwork. */
+#cover.winterSky {
+  background: #061c46 url('./assets/menu/background.webp') center / cover no-repeat;
+}
+.home {
+  --menu-scale: min(0.05637vw, 0.11274vh);
+}
+.home .menu {
+  width: 35em;
+  max-width: 96vw;
+  top: 50%;
+  font-size: calc(var(--menu-scale) * 16);
+  gap: 0;
+  text-shadow: 0 0.12em 0.18em #031532;
+}
+.home .menu h1 {
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 0.65em;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 0.28em 0.32em #020d25b8);
+}
+.home .menu h1 div {
+  line-height: 0.85;
+  -webkit-text-stroke: 0.025em #fff7cf;
+}
+.home .menu h1 div:first-child {
+  font-size: 10.1em;
+  color: #ffcd00;
+  text-shadow: 0 0.038em #f9ad04, 0 0.075em #b94900, 0 0.11em 0.07em #031532;
+}
+.home .menu h1 div:first-child::before,
+.home .menu h1 div:first-child::after,
+.home .menu h1 div:nth-child(3)::before,
+.home .menu h1 div:nth-child(3)::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  width: 0.48em;
+  height: 0.19em;
+  top: -0.035em;
+  left: 0.04em;
+  border-radius: 62% 48% 38% 55% / 78% 70% 36% 45%;
+  background: radial-gradient(ellipse at 21% 15%, #fff 5%, transparent 55%), radial-gradient(ellipse at 69% 12%, #fff 6%, transparent 56%), linear-gradient(#fdfdff 10%, #e7effe 62%, #a9c5eb);
+  box-shadow: 0 0.025em 0.025em #8ba9d5;
+  transform: rotate(-8deg);
+  pointer-events: none;
+}
+.home .menu h1 div:first-child::after,
+.home .menu h1 div:nth-child(3)::after {
+  left: auto;
+  right: 0.02em;
+  transform: rotate(12deg);
+}
+.home .menu h1 div:nth-child(3)::before,
+.home .menu h1 div:nth-child(3)::after {
+  width: 0.61em;
+  height: 0.24em;
+  top: -0.095em;
+}
+.home .menu h1 div:nth-child(2) {
+  font-size: 3.8em;
+  margin: 0.08em 0 0.06em;
+  letter-spacing: 0.13em;
+  -webkit-text-stroke: 0.015em #fff;
+  text-shadow: 0 0.065em #a9bad8, 0 0.11em #10254d;
+}
+.home .menu h1 div:nth-child(3) {
+  font-size: 6.05em;
+  color: #ff1731;
+  -webkit-text-stroke: 0.078em #fff;
+  text-shadow: 0 0.052em #b40c2e, 0 0.1em #d6e5fa, 0 0.14em #071a41;
+}
+html:lang(sk) .home .menu h1 div:nth-child(2) {
+  font-size: 3.35em;
+  letter-spacing: -0.02em;
+}
+html:lang(sk) .home .menu h1 div:nth-child(3) {
+  font-size: 6.35em;
+}
+.home .menu .star {
+  top: 36%;
+  left: -7%;
+  font-size: 3em;
+}
+.home .menu .star:last-child {
+  left: 98%;
+  top: 31%;
+  font-size: 2.8em;
+}
+.home .episode {
+  margin: 0.3em 0 1.15em;
+  padding: 0.16em 0.68em;
+  border: 0.1em solid #76bfc6;
+  background: linear-gradient(#165b69, #063d53);
+  color: #fff477;
+  font-size: 1.55em;
+  line-height: 1.4;
+  transform: rotate(-3deg);
+  box-shadow: inset 0 0.06em #b9f4e533, 0 0.16em 0.25em #02162d;
+}
+.home .menu .gold,
+.home .menu .freeBtn {
+  max-width: 100%;
+  padding: 0;
+  min-width: 0;
+}
+.home .menu .gold {
+  width: 8.44em;
+  height: 1.83em;
+  font-size: 3em;
+  border: 0.075em solid #fff3a2;
+  border-radius: 0.65em;
+  background: linear-gradient(#fff141, #ffd308 54%, #ffad00);
+  color: #431c00;
+  text-shadow: 0 0.025em #ffeb73;
+  box-shadow: 0 0.11em #e97600, 0 0.2em 0.26em #02122f, inset 0 0.06em #fff;
+}
+.home .menuProgress {
+  margin: 0.7em 0 0.86em;
+  font-size: 1.38em;
+  line-height: 1.15;
+}
+.home .menu .freeBtn {
+  width: 11.55em;
+  height: 1.91em;
+  font-size: 2.2em;
+  border-radius: 0.75em;
+  border: 0.075em solid #a3f4ea;
+  background: linear-gradient(#12b8a8, #007d82 57%, #00565f);
+  box-shadow: 0 0.075em #00baa9, 0 0.17em 0.28em #021630, inset 0 0.045em #dcfff6;
+  text-shadow: 0 0.06em 0.08em #034854;
+}
+.home .menuCards {
+  flex-wrap: nowrap;
+  gap: 0.84em;
+  margin-top: 1.8em;
+}
+.home .menuCards button {
+  width: 6.15em;
+  height: 5.75em;
+  font-size: 1.48em;
+  gap: 0;
+  border-radius: 1.02em;
+  border: 0.11em solid #619be0;
+  background: linear-gradient(145deg, #24558e, #0c2e64 72%);
+  box-shadow: 0 0.15em #174a89, 0 0.26em 0.35em #020f2d, inset 0 0.075em #a3d8ff88;
+}
+.home .menuCards img {
+  width: 5.4em;
+  height: 4.0em;
+  object-fit: contain;
+  filter: drop-shadow(0 0.12em 0.12em #061635);
+}
+.home .menuCards span {
+  font-size: 1em;
+  line-height: 1.15;
+}
+.home .tools {
+  top: max(2.4vh, env(safe-area-inset-top));
+  right: max(1.7vw, env(safe-area-inset-right));
+  gap: clamp(5px, 0.85vw, 15px);
+  font-size: clamp(12px, 1.3vw, 23px);
+  z-index: 1;
+}
+.home .tools button {
+  height: max(32px, calc(var(--menu-scale) * 54));
+  min-width: max(32px, calc(var(--menu-scale) * 54));
+  padding: 0 0.36em;
+  border: 2px solid #78a7da;
+  background: linear-gradient(#23568e, #0b295b);
+  box-shadow: 0 3px #183d76, 0 5px 10px #020e2e, inset 0 1px #e1f4ff99;
+}
+.home .tools button:last-child {
+  padding-inline: 0.75em;
+}
+.home .tools svg {
+  width: 1.35em;
+  height: 1.35em;
+}
+.home button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+@media (orientation: portrait) {
+  #cover.winterSky {
+    background: linear-gradient(180deg, transparent 34vw, #061c46 50vw), url('./assets/menu/background.webp') center top / 100% auto no-repeat #061c46;
+  }
+  .home {
+    --menu-scale: min(0.17vw, 0.09vh);
+  }
+  .home .menu {
+    top: 61%;
+  }
+  .home .tools {
+    top: max(1.5vh, env(safe-area-inset-top));
+  }
+}
+
+/* The Slovak verb is longer and includes tall accents. */
+.home .menu .gold {
+  gap: 0.32em;
+  padding-inline: 0.30em;
+}
+.home .menu .gold span {
+  white-space: nowrap;
+  line-height: 1.15;
+}
+html:lang(sk) .home .menu .gold span {
+  font-size: 0.77em;
+}
+html:lang(sk) .home .menu .gold svg {
+  width: 0.72em;
+  height: 0.88em;
+}
+
+/* Illustrated level selection. The layout follows the map's 5:4 aspect ratio. */
+#cover.levelSky {
+  background: #051740 url('./assets/levels/night.webp') center / cover no-repeat;
+}
+.levelScreen {
+  --level-unit: min(0.0625vw, 0.125vh);
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 64em;
+  font-size: calc(20 * var(--level-unit));
+  display: grid;
+  gap: 1.4em;
+  pointer-events: auto;
+  text-align: center;
+  font-weight: 700;
+}
+.levelScreen .levelHeader {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  gap: 1.2em;
+  align-items: center;
+}
+.levelScreen h2 {
+  display: block;
+  font-family: Nunito, sans-serif;
+  font-weight: 700;
+  font-size: 2.3em;
+  font-weight: 900;
+  color: #ffdc4c;
+  line-height: 1.15;
+  text-shadow: 0 0.07em #e17213, 0 0.12em 0.12em #030d26;
+}
+.levelScreen button {
+  font-size: 1em;
+  font-family: Nunito, sans-serif;
+  font-weight: 700;
+  border: 0.12em solid #b1dbf7;
+  border-radius: 0.95em;
+  background: linear-gradient(#326ea5, #0d2f60 76%);
+  box-shadow: 0 0.16em #031c43, inset 0 0.06em #e2f5ff44;
+  padding: 0.55em 0.9em;
+}
+.levelScreen button:focus-visible {
+  outline: 0.15em solid white;
+  outline-offset: 0.12em;
+}
+.levelScreen button.gold,
+.levelScreen .difficulties .active {
+  background: linear-gradient(#ffe964, #ffae00);
+  color: #603000;
+  border-color: #fff6cf;
+  box-shadow: 0 0.16em #d6750a, inset 0 0.06em #fff7c0;
+}
+.levelScreen .difficulties {
+  font-size: 1em;
+  gap: 0.55em;
+  flex-wrap: nowrap;
+}
+.levelScreen .difficulties button {
+  min-width: 6.35em;
+  padding: 0.55em 0.7em;
+}
+.play .levelScreen .planner {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  gap: 1.2em;
+  align-items: stretch;
+}
+.play .levelScreen .routeMap {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  aspect-ratio: 5 / 4;
+  border: 0.14em solid #b3dcfa;
+  border-radius: 1.55em;
+  background: url('./assets/levels/map.webp') center / 100% 100% no-repeat;
+  box-shadow: 0 0.3em 0.65em #041633bb;
+}
+.levelScreen .routeMap .atlas {
+  object-fit: fill;
+  pointer-events: none;
+}
+.levelScreen .routeMap button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-width: 0;
+  width: 13.5%;
+  border-radius: 50%;
+  background: linear-gradient(#3479a8, #12507e 50%, #0a3265);
+  border: 0.14em solid #c6e8fa;
+  box-shadow: 0 0.2em #082746, inset 0 0.05em #ffffff66;
+}
+.levelScreen .routeMap .missionPin {
+  width: 10.6%;
+  aspect-ratio: 1;
+  border-radius: 26%;
+  background: linear-gradient(#22bdb8, #076e75);
+  border-color: #b4f4eb;
+}
+.levelScreen .routeMap button.current {
+  width: 16%;
+  background: linear-gradient(#ffe967, #ffad00);
+  box-shadow: 0 0.2em #aa550e, inset 0 0.075em #fff6ab;
+  border-color: #fff7c8;
+}
+.levelScreen .routeMap .missionPin.current {
+  width: 12.5%;
+}
+.levelScreen .routeMap button:disabled {
+  background: linear-gradient(#7796aa, #345571);
+  border-color: #c5dbea;
+}
+.levelScreen .routeMap button:disabled span {
+  opacity: 0.82;
+  filter: grayscale(0.65);
+}
+.levelScreen .routeMap button span {
+  display: grid;
+  place-items: center;
+  width: 86%;
+  height: 86%;
+  font-size: 2.15em;
+}
+.levelScreen .routeMap img:not(.atlas) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0.09em 0.10em #02152f88);
+}
+.levelScreen .routeMap b {
+  top: -8%;
+  right: -9%;
+  min-width: 1.55em;
+  height: 1.55em;
+  padding: 0.10em 0.25em;
+  display: grid;
+  place-items: center;
+  font-size: 1em;
+  border: 0.11em solid #b4dbf8;
+  border-radius: 1em;
+  box-shadow: 0 0.12em #092442;
+  background: linear-gradient(#2c6e9a, #12355f);
+}
+.levelScreen .routeMap .missionPin b {
+  font-size: 0.70em;
+}
+.levelScreen .routeMap small {
+  font-size: 0.80em;
+  bottom: -28%;
+}
+.play .levelScreen .brief {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  max-height: 28.2em;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 0.48em;
+  padding: 1.1em 1.25em;
+  border: 0.14em solid #b3dcfa;
+  border-radius: 1.55em;
+  background: linear-gradient(160deg, #306ba3, #112b58 85%);
+  box-shadow: 0 0.25em 0.6em #04163388;
+}
+/* Allow each item its natural height, including wrapped translations. */
+.levelScreen .brief > * {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.levelScreen .brief .chapter,
+.levelScreen .brief > small:first-child {
+  font-size: 0.93em;
+  color: #b3e1ff;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.play .levelScreen .brief .big {
+  font-family: Nunito, sans-serif;
+  font-size: 2.15em;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.levelScreen .brief .levelMeta,
+.levelScreen .brief > small:not(:first-child) {
+  font-size: 1.03em;
+  color: #a0f4e3;
+  line-height: 1.25;
+}
+.play .levelScreen .brief p {
+  font-size: 1.05em;
+  line-height: 1.28;
+  margin: 0.2em 0 0;
+}
+.levelScreen .levelObjectives {
+  display: grid;
+  gap: 0.38em;
+  width: 100%;
+  padding: 0.7em 0.6em;
+  margin: 0.16em 0 0.18em;
+  background: #0c2854;
+  border-radius: 0.9em;
+  color: #ffdf51;
+}
+.levelScreen .levelObjectives .goal,
+.levelScreen .levelObjectives .cashTask,
+.levelScreen .levelObjectives .cashTask b {
+  font-size: 1em;
+  font-weight: 700;
+  line-height: 1.25;
+  color: inherit;
+  margin: 0;
+}
+.play .levelScreen .brief button {
+  flex-shrink: 0;
+  width: 93%;
+  min-width: 0;
+  font-size: 1.05em;
+  padding: 0.65em;
+}
+.play .levelScreen .brief .levelVehicle {
+  position: relative;
+  min-height: 2.85em;
+  padding: 0.5em 0.8em;
+}
+.levelScreen .levelVehicle img {
+  position: absolute;
+  left: 11%;
+  width: 2.55em;
+  height: 2.55em;
+  object-fit: contain;
+}
+.levelScreen .levelVehicle span {
+  padding-left: 2em;
+}
+.play .levelScreen .brief .gold {
+  font-size: 1.55em;
+  width: 93%;
+  padding: 0.48em;
+  border-width: 0.08em;
+  border-radius: 0.65em;
+}
+/* A delivery adds an action row, so tighten its briefing without hiding text. */
+.play .levelScreen .brief:has(.haulJob) {
+  gap: 0.36em;
+  padding-block: 0.85em;
+}
+.play .levelScreen .brief:has(.haulJob) .big {
+  font-size: 1.95em;
+}
+.levelScreen .brief:has(.haulJob) .levelObjectives {
+  padding-block: 0.5em;
+  margin-block: 0.08em;
+}
+.play .levelScreen .brief .haulJob {
+  background: linear-gradient(#168b80, #0a565b);
+  font-size: 0.85em;
+  padding: 0.5em;
+}
+.levelScreen .levelFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65em;
+  font-size: 1em;
+}
+.levelFooter .levelLinks,
+.levelFooter .chapterNav,
+.levelFooter .levelModes {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.play .levelScreen .levelFooter button {
+  padding: 0.58em 0.9em;
+  min-height: 2.75em;
+  font-size: 1em;
+  white-space: nowrap;
+  gap: 0.35em;
+}
+.levelFooter .levelLinks img {
+  width: 1.8em;
+  height: 1.6em;
+  object-fit: contain;
+}
+.play .levelScreen .chapterNav button {
+  width: 2.75em;
+  padding-inline: 0;
+}
+.levelScreen .storyActive {
+  background: linear-gradient(#16b8b2, #05646e);
+  border-color: #a7eee9;
+}
+.levelScreen .levelProgress {
+  display: inline-flex;
+  justify-content: center;
+  gap: 0.45em;
+  padding: 0.8em 1em;
+  border-radius: 1em;
+  background: #09244f;
+  color: #ffe15a;
+  white-space: nowrap;
+}
+@media (max-aspect-ratio: 5/4) {
+  .levelScreen {
+    --level-unit: 0.7px;
+    inset: 0;
+    transform: none;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    align-content: start;
+    gap: 0.85em;
+    padding: max(0.85em, env(safe-area-inset-top)) 3vw max(0.85em, env(safe-area-inset-bottom));
+  }
+  .levelScreen .levelHeader,
+  .play .levelScreen .planner {
+    grid-template-columns: 1fr;
+    gap: 0.75em;
+  }
+  .levelScreen h2 { font-size: 1.65em; }
+  .levelScreen .difficulties button { min-width: 5.5em; }
+  .play .levelScreen .routeMap { max-width: 550px; margin-inline: auto; }
+  .play .levelScreen .brief { max-height: none; height: auto; padding: 0.85em; gap: 0.48em; }
+  .play .levelScreen .levelFooter {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5em;
+  }
+  .levelFooter .levelLinks, .levelFooter .levelModes { justify-content: center; }
+  .play .levelScreen .levelFooter button { padding-inline: 0.65em; min-height: 2.65em; }
+  .levelFooter .chapterNav, .levelFooter .levelProgress { grid-column: 1 / -1; justify-content: center; }
+  .levelScreen .levelProgress { width: 100%; }
+  .levelScreen .chapterNav { order: -1; }
 }
