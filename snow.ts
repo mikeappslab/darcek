@@ -251,10 +251,12 @@ export class SnowSystem {
     this.last.set(id, [x, d]);
   }
   private blade(r: Run, scale: number, metric: number) {
-    const heavy = r.gear.includes(3),
+    const blade = r.blade,
+      heavy = blade?.id === 3,
       last = this.lastBlade,
       res = this.grid.value.z;
     if (
+      !blade ||
       !r.workingBlade ||
       r.vd < 0.15 ||
       (!r.wheels[0].contact && !r.wheels[2].contact)
@@ -266,7 +268,7 @@ export class SnowSystem {
     if (!last) return;
     const travel = Math.hypot((r.d - last.d) * metric, r.x - last.x);
     if (travel < 0.0001 || travel > 3) return;
-    const radius = (heavy ? 2.33 : 1.8) * scale;
+    const radius = blade.span * scale;
     const steps = Math.ceil(
       (travel + Math.abs(r.yaw - last.yaw) * 4) * res * 1.35,
     );
@@ -282,7 +284,7 @@ export class SnowSystem {
         h = Math.sin(yaw);
       for (let k = -half; k <= half; k++) {
         const w = (k / half) * radius,
-          z = 3.36 * scale - 0.24 * Math.abs(w);
+          z = 3.36 * scale - blade.sweep * Math.abs(w);
         const px = x + c * w + h * z,
           pd = d + (z * c - w * h) / metric;
         const i = this.index(px, pd);
@@ -312,7 +314,7 @@ export class SnowSystem {
         const f = j / steps;
         for (let k = 0; k < bankWidth * res; k++) {
           const w = (radius + Math.max(0.04, 1 / res) + k / res) * side,
-            z = 3.36 * scale - 0.24 * radius;
+            z = 3.36 * scale - blade.sweep * radius;
           const yaw = r.yaw + (last.yaw - r.yaw) * f;
           const px =
             r.x + (last.x - r.x) * f + Math.cos(yaw) * w + Math.sin(yaw) * z;

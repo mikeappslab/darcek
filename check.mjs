@@ -74,8 +74,10 @@ try {
   await shot("shop");
   await click("tab1");
   await click("u0");
+  await click("confirmBuy");
   await click("tab3");
   await click("a1");
+  await click("confirmBuy");
   await click("back");
   await click("start");
   await click("skip");

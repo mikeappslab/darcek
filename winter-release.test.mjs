@@ -9,12 +9,12 @@ import { landscape } from "./world.ts";
 const coast = { gas: 0, turn: 0, brake: false };
 const track = new Track(0);
 for (let v = 0; v < 6; v++)
-  for (const gear of [[], [0], [3], [1, 3]]) {
+  for (const gear of [[], [0], [3], [6], [7], [1, 3]]) {
     const scale = chassis[v].scale;
     for (let type = 0; type < 7; type++) {
       const mask = (d, x = 0) =>
         pickupScale(d, x, type, scale, seats[v].z, gear);
-      const nose = (gear.includes(0) || gear.includes(3) ? 3.22 : 2.26) * scale;
+      const nose = (gear.length ? 3.22 : 2.26) * scale;
       let last = 0;
       for (let i = 0; i < 80; i++) {
         const n = mask(i / 10);
@@ -64,7 +64,7 @@ assert.equal(r.coins, 4);
 r.step(coast);
 assert.equal(r.collected.length, 0);
 console.log(
-  "Pickup masks, all seven awards, reverse, grazing misses, simultaneous collection and both ploughs passed",
+  "Pickup masks, all seven awards, reverse, grazing misses, simultaneous collection and all four ploughs passed",
 );
 let groups = 0;
 for (const id of [2, 6, 12, 13, 14]) {

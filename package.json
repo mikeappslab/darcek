@@ -24,6 +24,7 @@
     "haul:views": "node haul-views.test.mjs",
     "haul:offline": "node haul-offline.test.mjs",
     "haul:matrix": "node towing-matrix.mjs",
+    "garage:checkout": "node checkout.test.mjs",
     "garage": "node garage.test.mjs",
     "school": "node school.test.mjs",
     "mix": "node mix.test.mjs",

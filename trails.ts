@@ -583,6 +583,7 @@ export class Driver {
     const s = sin(r.yaw),
       c = cos(r.yaw);
     run.pitch = atan2(height(r.x + s, r.z - c) - height(r.x - s, r.z + c), 2);
+    run.bodyLean = 0;
     run.roll = atan2(height(r.x + c, r.z + s) - height(r.x - c, r.z - s), 2);
     run.tow = r.tow ? new Hitch(run, r.tow) : undefined;
     run.tow?.update(run, 1 / 60, true, r.tail);

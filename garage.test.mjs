@@ -74,6 +74,8 @@ try {
   await shot("preview");
   assert.equal((await saved()).money, 1300);
   await click("install");
+  assert.equal((await saved()).money, 1300);
+  await click("confirmBuy");
   assert.equal((await saved()).money, 560);
   await page.setViewportSize({ width: 844, height: 390 });
   await click("axle0");

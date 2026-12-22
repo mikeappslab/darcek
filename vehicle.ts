@@ -1,3 +1,4 @@
+import { bladeFor } from "./content.ts";
 import { FenderRig, wheelEnvelope } from "./fenders.ts";
 import type { Quality } from "./profiles.ts";
 import { assets } from "./assets.ts";
@@ -308,8 +309,18 @@ export function machine(scene: T.Scene) {
       const gear = s.gear ?? [];
       car.variants.forEach((g, i) => (g.visible = i === v));
       car.pivot.rotation.y = car.steering.rotation.y = car.shaft.rotation.z = 0;
-      car.plough.visible = gear.includes(0) || gear.includes(3);
-      car.heavy.visible = gear.includes(3);
+      const blade = bladeFor(gear);
+      car.plough.visible = !!blade;
+      car.vee.visible = !!blade?.sweep;
+      car.heavy.visible = blade?.id === 3;
+      car.compact.visible = blade?.id === 6;
+      car.boxBlade.visible = blade?.id === 7;
+      car.bladeSnow.scale.set(
+        blade && !blade.sweep ? blade.span / 1.8 : 1,
+        1,
+        blade?.sweep ? 1 : 0.1,
+      );
+      car.bladeSnow.position.z = blade?.sweep ? 0 : -2.97;
       car.bumper.visible = gear.includes(2);
       car.roof.visible = gear.includes(5);
       fit = runningGear(v, gear, s.setups?.[v]);

@@ -85,7 +85,7 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
       );
       const x = sign * (0.1 + i * 0.2);
       patch(
-        car.plough,
+        car.bladeSnow,
         x,
         1.41,
         -3.04 + (abs(x) - 0.89) * 0.24,
@@ -95,7 +95,7 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
         0.2,
       );
       patch(
-        car.plough,
+        car.bladeSnow,
         x,
         1.12,
         -3.18 + (abs(x) - 0.89) * 0.24,

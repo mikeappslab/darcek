@@ -40,6 +40,8 @@ import "@fontsource/nunito/900.css";
 import "./style.css";
 import {
   fleet,
+  bladeFor,
+  chassis,
   upgrades,
   finishes,
   stages,
@@ -930,15 +932,22 @@ function garagePage() {
           )
           .join("")
       : "";
-  if (tab && tab < 4)
-    rows = (
+  if (tab && tab < 4) {
+    const parts =
       tab === 1
         ? upgrades
         : tab === 3
           ? attachments
-          : finishes.map((x) => [x, "", 50] as [string, string, number])
-    )
-      .map(([name, detail, cost], i) => {
+          : finishes.map((x) => [x, "", 50] as [string, string, number]);
+    // Group blades by clearing width without renumbering saved gear.
+    const order = parts.map((_, i) => i);
+    if (tab === 3)
+      order.sort(
+        (a, b) => (bladeFor([a])?.span ?? 10) - (bladeFor([b])?.span ?? 10),
+      );
+    rows = order
+      .map((i) => {
+        const [name, detail, cost] = parts[i];
         if (tab === 2 && i >= 6 && !s.owned.includes(i)) return "";
         let active = (tab === 1 ? s.kit : tab === 3 ? s.gear : s.mods).includes(
           i,
@@ -950,6 +959,13 @@ function garagePage() {
             ? "+"
             : "🪙 " + cost;
         const id = (tab === 1 ? "u" : tab === 3 ? "a" : "m") + i;
+        const blade = tab === 3 && bladeFor([i]);
+        const width = blade
+          ? (2 * blade.span * chassis[view].scale).toLocaleString(
+              s.en ? "en" : "sk",
+              { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+            ) + " m · "
+          : "";
         const blocked = tab === 3 && i === 4 && pair[1].tyre === tracks;
         return (
           '<div class="partRow">' +
@@ -967,7 +983,7 @@ function garagePage() {
                 ? t(
                     "S pásmi sa dvojmontáž vypne|Twin wheels pause on rear tracks",
                   )
-                : t(detail)) +
+                : width + t(detail)) +
               "</small></span><strong>" +
               price +
               "</strong>",
@@ -977,6 +993,7 @@ function garagePage() {
         );
       })
       .join("");
+  }
   let editor = "",
     checkout = "";
   if (tab === 4) {
@@ -1369,17 +1386,39 @@ function results(r: Run) {
       "</div>",
   );
 }
-function money(n: number) {
+// Keep the preview and draft intact until the native dialog closes.
+async function money(n: number, item: string) {
+  if (!n) return true;
   if (s.money < n) {
     notify("Chýbajú mince. Zopakuj si trať!|Need more coins? Replay a stage!");
     return false;
   }
+  const dialog = document.createElement("dialog");
+  dialog.className = "checkoutDialog";
+  dialog.setAttribute("aria-labelledby", "purchaseTitle");
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="purchaseTitle">${t("Potvrdiť nákup?|Confirm purchase?")}</h2>
+    <p>${item}</p>
+    <div>🪙 ${n}</div>
+    <small>${t("Po nákupe ti zostane|Balance after purchase")} · 🪙 ${s.money - n}</small>
+    <footer><button autofocus value="cancel" data-id="cancelBuy">${t("Zrušiť|Cancel")}</button>
+    <button class="gold" value="buy" data-id="confirmBuy">${t("Kúpiť|Buy")}</button></footer>
+  </form>`;
+  document.body.append(dialog);
+  const closed = new Promise<void>(
+    (resolve) => (dialog.onclose = () => resolve()),
+  );
+  dialog.showModal();
+  await closed;
+  dialog.remove();
+  if (dialog.returnValue !== "buy" || screen !== "garage" || s.money < n)
+    return false;
   s.money -= n;
   tone(1080, 0.4);
   return true;
 }
 async function click(id: string) {
-  if (busy) return;
+  if (busy || document.querySelector(".checkoutDialog")) return;
   if (screen === "garage" && fromGarage === "free" && id === "back")
     id = "free";
   audio(s.sound, s.music, s.effects);
@@ -1693,7 +1732,8 @@ async function click(id: string) {
       tab = 0;
     } else {
       if (!s.haul.owned.includes(index)) {
-        if (!money(trailers[index].price)) return;
+        if (!(await money(trailers[index].price, t(trailers[index].name))))
+          return;
         s.haul.owned.push(index);
       }
       s.haul.selected = index;
@@ -1711,7 +1751,8 @@ async function click(id: string) {
   else if (id === "install") {
     if (!draft) return;
     const { add, cost } = purchase(draft);
-    if (!money(cost)) return;
+    if (!(await money(cost, add.map((i) => t(tyres[i][0])).join(" + "))))
+      return;
     s.tyres.push(...add);
     s.setups[view] = draft;
     draft = undefined;
@@ -1728,7 +1769,7 @@ async function click(id: string) {
     previewPart = "";
   } else if (id === "buy") {
     if (!s.garage.includes(view)) {
-      if (!money(fleet[view].cost)) return;
+      if (!(await money(fleet[view].cost, t(fleet[view].name)))) return;
       s.garage.push(view);
     }
     s.vehicle = view;
@@ -1736,20 +1777,21 @@ async function click(id: string) {
   } else if (/^a[0-9]/.test(id)) {
     const i = Number(id.slice(1));
     if (!s.equipment.includes(i)) {
-      if (!money(attachments[i][2])) return;
+      if (!(await money(attachments[i][2], t(attachments[i][0])))) return;
       s.equipment.push(i);
     }
     fitPart(s, id);
     previewPart = "";
   } else if (/^u\d/.test(id)) {
     let i = +id[1];
-    if (s.kit.includes(i) || !money(upgrades[i][2])) return;
+    if (s.kit.includes(i) || !(await money(upgrades[i][2], t(upgrades[i][0]))))
+      return;
     fitPart(s, id);
     previewPart = "";
   } else if (/^m\d/.test(id)) {
     let i = +id[1];
     if (!s.owned.includes(i)) {
-      if (!money(50)) return;
+      if (!(await money(50, t(finishes[i])))) return;
       s.owned.push(i);
     }
     fitPart(s, id);
@@ -1793,7 +1835,7 @@ ui.onclick = (e) => {
   if (id) void click(id);
 };
 window.addEventListener("keydown", (e) => {
-  if (e.repeat) return;
+  if (e.repeat || document.querySelector(".checkoutDialog")) return;
   if (screen === "drive" && e.code === "KeyC") {
     click("camera");
     return;

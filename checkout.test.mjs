@@ -1,0 +1,104 @@
+import { chromium } from "playwright";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+const browser = await chromium.launch({
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const p = await browser.newPage({
+    viewport: { width: 1024, height: 620 },
+    hasTouch: true,
+  });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.addInitScript(
+    () =>
+      (localStorage["jurko-rally"] ??= JSON.stringify({
+        en: true,
+        version: 7,
+        quality: "low",
+        money: 2500,
+        seen: true,
+        sound: false,
+        reduced: true,
+      })),
+  );
+  await p.goto(pathToFileURL(resolve("Jurko.html")).href);
+  const press = async (...ids) => {
+    for (const id of ids)
+      await p
+        .locator('[data-id="' + id + '"]')
+        .first()
+        .tap();
+  };
+  const saved = () => p.evaluate(() => JSON.parse(localStorage["jurko-rally"]));
+  const closed = () =>
+    p.waitForSelector(".checkoutDialog", { state: "detached" });
+  async function buy(id, price) {
+    const before = await saved();
+    await press(id);
+    await p.waitForSelector(".checkoutDialog[open]");
+    assert.deepEqual(await saved(), before);
+    if (id === "a7") await p.screenshot({ path: "/tmp/confirm.jpg" });
+    if (id === "buy") await p.keyboard.press("Escape");
+    else await press("cancelBuy");
+    await closed();
+    assert.deepEqual(await saved(), before);
+    await press(id, "confirmBuy");
+    await closed();
+    assert.equal((await saved()).money, before.money - price);
+    console.log(id, price);
+  }
+  await press("garage", "forward");
+  await p.locator(".model").getByText("Big Green").waitFor();
+  await buy("buy", 280);
+  await press("tab1");
+  await buy("u0", 90);
+  await press("tab2");
+  await buy("m1", 50);
+  await press("tab3", "trya6");
+  await buy("a6", 95);
+  await press("trya7");
+  await buy("a7", 440);
+  assert.deepEqual((await saved()).gear, [7]);
+  await press("a6");
+  assert.deepEqual((await saved()).gear, [6]);
+  assert.equal((await saved()).money, 1545);
+  await press("tab4", "tyre2", "axle1", "tyre3");
+  await buy("install", 300);
+  await press("tab5", "wagon0");
+  await buy("hitch", 200);
+  await p.reload();
+  await press("garage");
+  assert.equal((await saved()).money, 1045);
+  assert.deepEqual((await saved()).equipment, [6, 7]);
+  await p.evaluate(() => {
+    const data = JSON.parse(localStorage["jurko-rally"]);
+    localStorage["jurko-rally"] = JSON.stringify({
+      ...data,
+      en: false,
+      money: 160,
+    });
+  });
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.reload();
+  await press("garage", "tab3", "a3");
+  assert.equal(await p.locator("dialog").count(), 0);
+  assert.equal((await saved()).money, 160);
+  await press("a0");
+  assert.equal(
+    await p.locator("#purchaseTitle").textContent(),
+    "Potvrdiť nákup?",
+  );
+  await press("confirmBuy");
+  await closed();
+  assert.equal((await saved()).money, 0);
+  assert.deepEqual((await saved()).gear, [0]);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Confirmation, cancellation, ownership, re-equipping and persistence passed",
+  );
+} finally {
+  await browser.close();
+}

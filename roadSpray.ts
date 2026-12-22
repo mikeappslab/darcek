@@ -146,7 +146,8 @@ export class RoadSpray {
     const h = sin(r.yaw),
       c = cos(r.yaw),
       metric = tr.metric(r.d),
-      heavy = r.gear.includes(3);
+      tool = r.blade,
+      heavy = tool?.id === 3;
     for (let i = 0; i < 4; i++) {
       const blade = i < 2,
         side = i % 2 ? 1 : -1;
@@ -155,9 +156,9 @@ export class RoadSpray {
       const mud = !blade && r.road === 4,
         rock = !blade && r.road === 2 && depth < 0.04;
       if (depth < 0.02 && !mud && !rock) continue;
-      const width = (blade ? (heavy ? 2.33 : 1.8) : axle.halfWidth) * scale;
+      const width = (blade ? (tool?.span ?? 0) : axle.halfWidth) * scale;
       const forward = blade
-        ? 3.36 * scale - width * 0.24
+        ? 3.36 * scale - width * (tool?.sweep ?? 0)
         : -scale * (axle.halfLength + 0.23);
       const ox = r.x + side * width * c + forward * h,
         od = r.d + (forward * c - side * width * h) / metric;
@@ -297,7 +298,8 @@ export class RoadSpray {
       r.travelSpeed > 0.2
     ) {
       const size = chassis[r.vehicle].scale,
-        w = (r.gear.includes(3) ? 2.33 : 1.8) * size;
+        tool = r.blade,
+        w = (tool?.span ?? 0) * size;
       const yaw = r.yaw,
         phase = reduced ? 0 : r.track.openWorld ? r.time * 6 : r.d * 0.65;
       for (let j = 0; j < 32; j++) {
@@ -306,7 +308,9 @@ export class RoadSpray {
         const load = mask.roll[j % 2];
         if (load < 0.018) continue;
         const x = side * w * u,
-          z = (3.57 + 0.09 * sin(j * 137 + phase * 2)) * size - abs(x) * 0.24;
+          z =
+            (3.57 + 0.09 * sin(j * 137 + phase * 2)) * size -
+            abs(x) * (tool?.sweep ?? 0);
         const offset = r.x + x * cos(yaw) + z * sin(yaw),
           at = d + (z * cos(yaw) - x * sin(yaw)) / r.track.metric(d);
         const pt = r.track.point(offset, at);

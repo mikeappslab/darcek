@@ -2501,3 +2501,48 @@ button[hidden] {
     background:radial-gradient(ellipse at 50% 19%, #3985a9,transparent 42%),linear-gradient(#07183e,#16396b 65%,#0b2148);
   }
 }
+
+.checkoutDialog {
+  background: linear-gradient(#1b477d, #0d2552);
+  width: min(390px, 94vw);
+  border: 2px solid #99cdf7;
+  border-radius: 24px;
+  padding: clamp(14px, 4vh, 26px);
+  color: white;
+  text-align: center;
+  box-shadow:
+    0 8px #06183b,
+    0 20px 70px #00102aaa;
+}
+.checkoutDialog::backdrop {
+  background: #020c25bf;
+}
+.checkoutDialog h2 {
+  font-size: clamp(23px, 6vw, 30px);
+  margin: 0;
+}
+.checkoutDialog p {
+  margin: 14px 0 6px;
+  font-size: 19px;
+}
+.checkoutDialog form > div {
+  color: #ffda56;
+  font-size: 24px;
+}
+.checkoutDialog small {
+  color: #baddff;
+}
+.checkoutDialog footer {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+.checkoutDialog button {
+  flex: 1;
+  font-size: 18px;
+  padding: 10px 6px;
+}
+.checkoutDialog button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}

@@ -52,7 +52,7 @@ try {
   await press("garage", "tab5", "wagon3", "hitch");
   assert.equal((await saved()).money, 250);
   assert.equal((await saved()).haul.selected, -1);
-  await press("wagon0", "paint5", "hitch");
+  await press("wagon0", "paint5", "hitch", "confirmBuy");
   assert.equal((await saved()).money, 50);
   await page.reload();
   await press("garage", "tab5");

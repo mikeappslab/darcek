@@ -121,7 +121,7 @@ try {
   await click("camera");
   await step("lowered", 32);
   assert.equal(await p.evaluate(() => r.workingBlade), true);
-  await click("endTest", "hitch");
+  await click("endTest", "hitch", "confirmBuy");
   const first = await save();
   assert.equal(first.money, 1000);
   assert.equal(first.haul.selected, 1);

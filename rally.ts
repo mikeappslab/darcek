@@ -1,3 +1,4 @@
+import { bladeFor } from "./content.ts";
 import { adventureObjects, buildDrive, type Drive } from "./kykula.ts";
 import { Delivery, Hitch, type Tow } from "./trailers.ts";
 import { startsInSnow } from "./drifts.ts";
@@ -776,7 +777,10 @@ export class Run {
   bladeLift = 1;
   lowering = false;
   get equippedBlade() {
-    return this.gear.includes(0) || this.gear.includes(3);
+    return !!this.blade;
+  }
+  get blade() {
+    return bladeFor(this.gear);
   }
   get workingBlade() {
     return this.equippedBlade && this.lowering && this.bladeLift === 0;
@@ -795,6 +799,7 @@ export class Run {
   yaw = 0;
   turn = 0;
   roll = 0;
+  bodyLean = 0;
   pitch = 0;
   slip = 0;
   time = 0;
@@ -1307,6 +1312,7 @@ export class Run {
           this.yaw =
           this.turn =
           this.roll =
+          this.bodyLean =
           this.pitch =
           this.stuck =
           this.land =
@@ -1424,7 +1430,7 @@ export class Run {
       const normal =
         1 +
         (i % 2 ? 1 : -1) * this.transfer +
-        (i < 2 ? 1 : -1) * this.roll * 0.74;
+        (i < 2 ? 1 : -1) * (this.roll + this.bodyLean) * 0.74;
       grip += wheel.traction * normal * 0.25;
     }
     grip = min(1.85, grip * p.grip * car.grip * this.running.grip);
@@ -1634,10 +1640,19 @@ export class Run {
       this.vy = min(this.vd * near.slope, 11.4);
     }
     const balance = car.stability * (has(4) ? 1.47 : 1) * p.balance;
-    const tilt = (steering * v * (1 + rough * 0.42)) / balance;
-    const lean = this.air ? 0 : Math.atan(bank) + tilt * 0.008;
-    this.roll +=
-      (1 - Math.exp(-dt * 9)) * (clamp(lean, -0.26, 0.26) - this.roll);
+    // Only the terrain banks the axles. Cornering loads the outside tyres
+    // and rocks the sprung body, without pulling a wheel away from the road.
+    const bankTarget = this.air ? 0 : clamp(Math.atan(bank), -0.26, 0.26);
+    this.roll += (1 - Math.exp(-dt * 9)) * (bankTarget - this.roll);
+    const lateralAccel = clamp(
+      (forward * turnStep) / dt,
+      -tractionLimit,
+      tractionLimit,
+    );
+    const leanTarget = this.air
+      ? 0
+      : clamp((lateralAccel * 0.0026) / balance, -0.038, 0.038);
+    this.bodyLean += (1 - Math.exp(-dt * 7)) * (leanTarget - this.bodyLean);
     const floorSpeed = this.air
       ? tr.grade(this.d) * this.vd
       : (floor - oldFloor) / dt;
@@ -1875,7 +1890,8 @@ export class Run {
         const away = o.x >= this.x ? 1 : -1;
         o.dodge = clamp((o.dodge ?? 0) + away * dt * 1.7, -1.15, 1.15);
       }
-      const blade = this.workingBlade && (!!o.kind || o.type === "wall");
+      const blade =
+        this.workingBlade && (!!o.kind || o.type === "wall") && this.blade;
       if (abs(this.d - o.d) * metric > o.r + 4) continue;
       let dx = this.x - obstacleX(o, this.time * p.pace),
         dd = (this.d - o.d) * metric;
@@ -1885,7 +1901,7 @@ export class Run {
       dd -= alongAxle * cs;
       let len = hypot(dx, dd) || 0.001;
       if (
-        len > o.r + (blade ? (this.gear.includes(3) ? 1.85 : 1.52) : 1.17) ||
+        len > o.r + (blade ? blade.reach : 1.17) ||
         this.y > floor + (o.kind === "giant" ? 3 : 2)
       )
         continue;
@@ -1944,7 +1960,7 @@ export class Run {
                 : o.type === "barrel"
                   ? 0.34
                   : 0.27;
-        const factor = blade ? (this.gear.includes(3) ? 0.07 : 0.25) : 1;
+        const factor = blade ? blade.impact : 1;
         let loss = min(
           0.7,
           (resistance *
@@ -1955,7 +1971,7 @@ export class Run {
             spec.mass,
         );
         if (o.member) {
-          const cap = blade ? (this.gear.includes(3) ? 0.05 : 0.12) : 0.3;
+          const cap = blade ? blade.loss : 0.3;
           loss = this.resistance.limit(
             this.time,
             loss,

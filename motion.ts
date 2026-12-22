@@ -10,6 +10,7 @@ const continuous = [
   "yaw",
   "pitch",
   "roll",
+  "bodyLean",
   "turn",
   "land",
   "transfer",

@@ -147,9 +147,20 @@ export const surfaces = [
   "Hlboký sneh|Deep snow",
   "Most|Bridge",
 ];
+// Attachment IDs are persisted in existing garages. Widths are half spans
+// in model units, scaled with the tractor in both modes.
+const blades = [
+  { id: 0, span: 1.8, sweep: 0.24, reach: 1.52, impact: 0.25, loss: 0.12 },
+  { id: 3, span: 2.33, sweep: 0.24, reach: 1.85, impact: 0.07, loss: 0.05 },
+  { id: 6, span: 1.45, sweep: 0, reach: 1.3, impact: 0.36, loss: 0.17 },
+  { id: 7, span: 2.65, sweep: 0, reach: 2.06, impact: 0.18, loss: 0.1 },
+];
+export function bladeFor(gear: number[]) {
+  return blades.find((b) => gear.includes(b.id));
+}
 export const attachments: [string, string, number, string][] = [
   [
-    "Snežný pluh|Snow plough",
+    "Pluh do V|V-plough",
     "Odhrň sneh a strať menej rýchlosti.|Clear snow and lose less speed on impact.",
     160,
     "front",
@@ -183,6 +194,18 @@ export const attachments: [string, string, number, string][] = [
     "Ďalších 32 m v hmle|32 m more visibility in fog",
     220,
     "roof",
+  ],
+  [
+    "Malá rovná radlica|Compact straight blade",
+    "Úzka radlica na dedinské uličky.|A narrow blade for village lanes.",
+    95,
+    "front",
+  ],
+  [
+    "Široký boxový pluh|Wide box plough",
+    "Najširší záber na veľké záveje.|Widest clearing path for large drifts.",
+    440,
+    "front",
   ],
 ];
 function stage(

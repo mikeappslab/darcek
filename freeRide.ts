@@ -1,3 +1,4 @@
+import { bladeFor } from "./content.ts";
 import { RoadSpray } from "./roadSpray";
 import { EnvironmentSystem } from "./environment";
 import { snowfall } from "./weather";
@@ -140,12 +141,12 @@ export function freeRide(
   function attach() {
     tow?.dispose();
     tow = r.tow ? wagon(scene, r.tow) : undefined;
-    rig.configure({
-      ...s,
-      vehicle: r.vehicle,
-      gear: r.trip?.id === 5 ? [...s.gear, 0] : s.gear,
-    });
-    driver.run.gear = r.trip?.id === 5 ? [...s.gear, 0] : s.gear;
+    const gear =
+      r.trip?.id === 5 && !bladeFor(s.gear)
+        ? [...s.gear.filter((i) => i !== 2), 0]
+        : s.gear;
+    rig.configure({ ...s, vehicle: r.vehicle, gear });
+    driver.run.gear = gear;
     driver.run.lowering = driver.run.equippedBlade;
     driver.run.bladeLift = driver.run.lowering ? 0 : 1;
     driver.sample();
@@ -623,6 +624,8 @@ export function freeRide(
     car.a.position.set(x, y - state.land + 0.4 * vibration, z);
     car.a.rotation.set(pitch, -yaw, roll, "YXZ");
     rig.poseWheels(state);
+    rig.suspension.rotation.z =
+      s.reduced || state.air ? 0 : state.bodyLean * (s.cockpit ? 0.18 : 1);
     car.pivot.rotation.y = r.vehicle === 5 ? turn * 0.26 : 0;
     car.steering.rotation.y = -turn * 1.9;
     car.shaft.rotation.z = -state.wheels[1].spin * 2;

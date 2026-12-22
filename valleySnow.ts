@@ -130,10 +130,12 @@ export class ValleySnow {
         );
     }
     if (!r.workingBlade || r.travelSpeed <= 0) return;
-    const width = (r.gear.includes(3) ? 2.17 : 1.75) * k;
+    const blade = r.blade!;
+    const width = blade.span * k;
     for (let a = -width; a <= width + 0.24; a += 0.16) {
-      const x = r.x + 2.84 * k * s + a * c,
-        z = -r.d - 2.84 * k * c + a * s;
+      const forward = 3.36 * k - blade.sweep * Math.abs(a);
+      const x = r.x + forward * s + a * c,
+        z = -r.d - forward * c + a * s;
       const kind = surface(x, z).kind;
       if (kind === 3 || kind === 6) continue;
       const snow =

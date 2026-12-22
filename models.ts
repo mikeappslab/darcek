@@ -338,10 +338,39 @@ export function tractor(p: Obj) {
   const variants = Array.from({ length: 6 }, () => group(a));
   const plough = group(a),
     heavy = group(plough),
+    vee = group(plough),
+    compact = group(plough),
+    boxBlade = group(plough),
+    bladeSnow = group(plough),
     bumper = group(a),
     roof = group(a),
     pivot = group(a);
   pivot.add(hitch);
+  for (const [part, span, colour] of [
+    [compact, 1.45, 0x1895ba],
+    [boxBlade, 2.65, 0xffb615],
+  ] as const) {
+    box(part, colour, 0, 0.76, -3.15, span * 2, 1.34, 0.21).rotation.x = -0.13;
+    box(part, dark, 0, 0.14, -3.27, span * 2, 0.18, 0.29);
+    box(part, 0xdbe8ff, 0, 1.41, -3.23, span * 2, 0.08, 0.19);
+    for (const sign of [-1, 1]) {
+      for (let j = 0; j < 3; j++)
+        box(
+          part,
+          dark,
+          sign * (span - 0.25 - j * 0.32),
+          0.84,
+          -3.29,
+          0.15,
+          0.74,
+          0.075,
+        ).rotation.set(-0.13, 0, sign * 0.36);
+      if (part === boxBlade) {
+        box(part, colour, sign * (span - 0.08), 0.75, -3.5, 0.16, 1.42, 0.91);
+        cyl(part, -gold, sign * (span - 0.08), 1.58, -3.21, 0.05, 1.44);
+      }
+    }
+  }
   const dual: Obj[] = [];
   const shaft = group(a, 0, 0.74, 0);
   cyl(shaft, 0x8291a3, 0, 0, 0, 0.2, 2.2).rotation.x = Math.PI / 2;
@@ -386,7 +415,7 @@ export function tractor(p: Obj) {
       ball(roof, -0xa5eeff, i * (0.2 + 0.33 * j), 4.56, 1, 0.17);
     box(bumper, 0xb5c4d2, 0, 0.65 + i * 0.23, -2.36, 3.4, 0.28, 0.36);
     box(plough, dark, i * 0.58, 0.56, -2.52, 0.18, 0.17, 1.5);
-    const blade = group(plough, i * 0.89, 0, -3);
+    const blade = group(vee, i * 0.89, 0, -3);
     blade.rotation.y = -i * 0.24;
     box(blade, 0xe46c20, 0, 0.76, 0, 1.84, 1.34, 0.2).rotation.x = -0.14;
     box(blade, dark, 0, 0.14, -0.12, 1.86, 0.19, 0.29);
@@ -427,6 +456,10 @@ export function tractor(p: Obj) {
     roof,
     plough,
     heavy,
+    vee,
+    compact,
+    boxBlade,
+    bladeSnow,
     bumper,
     flames,
     a,

@@ -218,6 +218,7 @@ export function create(
     snow: powderFX.snapshot(),
     steering: 0,
     pitch: 0,
+    lean: 0,
     damage: 0,
     braking: false,
     plough: 0,
@@ -1120,7 +1121,7 @@ export function create(
     const terrain = level.masks[Number(tr.fast)];
     const wheelSnow = (terrain.tyreSnow[0] + terrain.tyreSnow[1]) * 0.5;
     const response = motion * (cockpit ? 0.18 : 1);
-    rig.damage(r.dent, response * r.kick, response * r.recoil);
+    rig.damage(r.dent, response * (r.kick + r.bodyLean), response * r.recoil);
     powderFX.update(
       r,
       dt,
@@ -1388,6 +1389,7 @@ export function create(
         powderFX.snapshot(sample.snow);
         sample.steering = car.steering.rotation.y;
         sample.pitch = rig.suspension.rotation.x;
+        sample.lean = rig.suspension.rotation.z;
         sample.damage = r.dent;
         sample.braking = car.braking.visible;
         sample.plough = car.plough.position.y;
@@ -1728,7 +1730,7 @@ export function create(
           0,
           pose.towAir,
         );
-      rig.damage(pose.damage, 0, pose.pitch);
+      rig.damage(pose.damage, mix(pose.lean, next.lean), pose.pitch);
       level.update(
         run,
         playTime,

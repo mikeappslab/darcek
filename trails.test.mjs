@@ -144,6 +144,7 @@ for (let vehicle = 0; vehicle < 6; vehicle++)
           "d",
           "yaw",
           "roll",
+          "bodyLean",
           "pitch",
           "rpm",
           "driveGear",
@@ -175,4 +176,35 @@ assert.ok(maxHitchError < Math.PI / 900);
 console.log(
   "Maximum trailer yaw difference in degrees",
   (maxHitchError * 180) / Math.PI,
+);
+
+// Full-lock inputs must not tilt the axle plane or unload an inside wheel on flat roads.
+let peakLean = 0;
+for (let vehicle = 0; vehicle < 6; vehicle++)
+  for (const direction of [-1, 1]) {
+    const r = new Run(testTrack, vehicle, [], 1, false, []);
+    Object.assign(r, { vd: 17, d: 100, y: 0, pitch: 0, roll: 0 });
+    testTrack.surface = () => 0;
+    testTrack.grade = () => 0;
+    testTrack.ground = () => 0;
+    for (let i = 0; i < 38; i++) {
+      r.step({ gas: 1, turn: direction, brake: false });
+      assert.equal(r.roll, 0);
+      assert.ok(r.wheels.every((w) => w.contact));
+      assert.ok(
+        Math.abs(r.wheels[0].compression - r.wheels[2].compression) < 1e-8,
+      );
+      assert.ok(
+        Math.abs(r.wheels[1].compression - r.wheels[3].compression) < 1e-8,
+      );
+      peakLean = Math.max(peakLean, Math.abs(r.bodyLean));
+    }
+    assert.ok(r.bodyLean * direction > 0);
+    for (let i = 0; i < 90; i++) r.step({ gas: 0, turn: 0, brake: false });
+    assert.ok(Math.abs(r.bodyLean) < 0.001);
+  }
+assert.ok(peakLean <= 0.038);
+console.log(
+  "Full-lock steering passed both ways on all six tractors. Peak body lean in degrees",
+  (peakLean * 180) / Math.PI,
 );

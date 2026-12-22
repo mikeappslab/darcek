@@ -84,7 +84,7 @@ for (let rank = 0; rank <= 3; rank++) {
 // footprint, including on the coarsest grid.
 for (let rank = 0; rank < 4; rank++) {
   for (let vehicle = 0; vehicle < 6; vehicle++)
-    for (const blade of [0, 3]) {
+    for (const blade of [0, 3, 6, 7]) {
       cleared.reset(rank);
       const r = new Run(village, vehicle, [], 1, false, [blade]);
       r.lowering = true;
@@ -99,6 +99,18 @@ for (let rank = 0; rank < 4; rank++) {
       assert.ok(cleared.remaining(village, 0, 100) > 0.5);
       assert.equal(cleared.flow, 0);
     }
+}
+cleared.reset();
+// The starter tractor scales its tools to 94% of their nominal spans.
+for (const [id, halfWidth] of [[6, 1.45], [0, 1.8], [3, 2.33], [7, 2.65]]) {
+  cleared.reset(3);
+  const tool = setUp(village, [id]);
+  drive(cleared, tool);
+  for (const sign of [-1, 1]) {
+    const edge = halfWidth * 0.94;
+    assert.equal(cleared.remaining(village, sign * (edge - 0.1), 100), 0);
+    assert.ok(cleared.remaining(village, sign * (edge + 0.15), 100) > 0);
+  }
 }
 cleared.reset();
 const standard = setUp(village, [0]);
