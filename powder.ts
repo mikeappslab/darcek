@@ -1,8 +1,8 @@
 import * as T from "three";
-import { type Obj } from "./models";
-import { axle } from "./content";
-import type { machine } from "./vehicle";
-import { clamp, type Run, type Impact, type Track } from "./rally";
+import { type Obj } from "./models.ts";
+import { axle } from "./content.ts";
+import type { machine } from "./vehicle.ts";
+import { clamp, type Run, type Impact, type Track } from "./rally.ts";
 
 const { sin, cos, min, max, abs } = Math;
 export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
@@ -53,13 +53,13 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     if (i < 7)
       patch(
         suspension,
-        x,
-        1.75 - random() * 0.52,
-        -2.085,
+        x * 0.84,
+        1.72 - random() * 0.42,
+        -2.055,
         0.18,
         0.21,
-        0.077,
-        0.35,
+        0.118,
+        0.28,
       );
     for (const roof of [car.canopy, car.variants[4], car.variants[5]])
       patch(
@@ -83,27 +83,6 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
         0.067 + random() * 0.085,
         0.26,
       );
-      const x = sign * (0.1 + i * 0.2);
-      patch(
-        car.bladeSnow,
-        x,
-        1.41,
-        -3.04 + (abs(x) - 0.89) * 0.24,
-        0.24,
-        0.17,
-        0.24,
-        0.2,
-      );
-      patch(
-        car.bladeSnow,
-        x,
-        1.12,
-        -3.18 + (abs(x) - 0.89) * 0.24,
-        0.245,
-        0.38,
-        0.15,
-        0.4,
-      );
     }
     for (let i = 0; i < 4; i++)
       patch(
@@ -116,6 +95,35 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
         0.25,
         0.18,
       );
+  }
+  // Blade panels are unit boxes. Anchor each ridge on the lip or front
+  // face in mesh coordinates, including the two extra heavy-plough wings.
+  for (const panel of car.bladePanels) {
+    const { x: width, y: height, z: depth } = panel.scale;
+    const columns = Math.ceil(width / 0.21);
+    for (let i = 0; i < columns; i++) {
+      const x = (i + 0.5) / columns - 0.5;
+      const ridge = 0.5 + 0.5 * sin(i * 0.81 + width);
+      patch(
+        panel,
+        x,
+        0.49,
+        -0.12,
+        (0.17 + random() * 0.1) / width,
+        (0.044 + 0.055 * ridge + random() * 0.03) / height,
+        0.115 / depth,
+      );
+      patch(
+        panel,
+        x,
+        0.08 + 0.18 * ridge + random() * 0.1,
+        -0.49,
+        (0.13 + random() * 0.17) / width,
+        (0.08 + 0.09 * ridge + random() * 0.1) / height,
+        (0.048 + random() * 0.055) / depth,
+        0.32 / height,
+      );
+    }
   }
   car.wheels.forEach((wheel, i) => {
     const r = i % 2 ? axle.rear : axle.front;
@@ -162,20 +170,26 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
     if (!value) return;
     car.a.updateMatrixWorld(true);
     let count = 0;
-    for (const { parent, threshold, size, origin, slide } of patches) {
-      if (!parent.visible) continue;
+    // Instanced snow lives in the scene, outside the tractor hierarchy.
+    // Inherit visibility explicitly, including hidden attachments and tracks.
+    patchLoop: for (const {
+      parent,
+      threshold,
+      size,
+      origin,
+      slide,
+    } of patches) {
+      for (let part: Obj | null = parent; part; part = part.parent)
+        if (!part.visible) continue patchLoop;
+      const lateral =
+        parent instanceof T.Mesh
+          ? parent.position.x +
+            (parent.parent?.position.x ?? 0) +
+            origin.x * parent.scale.x
+          : origin.x + parent.position.x + (parent.userData.guardSide ?? 0);
       const f =
         clamp((value - threshold) * 3, 0, 1) *
-        clamp(
-          0.85 +
-            sideHit *
-              (origin.x +
-                parent.position.x +
-                (parent.userData.guardSide ?? 0)) *
-              0.56,
-          0.17,
-          1,
-        );
+        clamp(0.85 + sideHit * lateral * 0.56, 0.17, 1);
       if (f) {
         position.copy(origin);
         position.y -= slide * (1 - f);

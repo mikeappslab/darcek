@@ -315,12 +315,6 @@ export function machine(scene: T.Scene) {
       car.heavy.visible = blade?.id === 3;
       car.compact.visible = blade?.id === 6;
       car.boxBlade.visible = blade?.id === 7;
-      car.bladeSnow.scale.set(
-        blade && !blade.sweep ? blade.span / 1.8 : 1,
-        1,
-        blade?.sweep ? 1 : 0.1,
-      );
-      car.bladeSnow.position.z = blade?.sweep ? 0 : -2.97;
       car.bumper.visible = gear.includes(2);
       car.roof.visible = gear.includes(5);
       fit = runningGear(v, gear, s.setups?.[v]);

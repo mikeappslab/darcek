@@ -18,7 +18,7 @@
     "kykula": "node kykula.test.mjs",
     "kykula:views": "node kykula-views.mjs && node scripts/kykula-gallery.mjs",
     "preview": "vite preview",
-    "test": "node rally.test.mjs && node motion.test.mjs && node bonus.test.mjs && node learning.test.mjs && node winter.test.mjs && node rendering.test.mjs && node swarms.test.mjs && node winter-release.test.mjs && node road.test.mjs && node haul.test.mjs && node trails.test.mjs",
+    "test": "node rally.test.mjs && node motion.test.mjs && node bonus.test.mjs && node learning.test.mjs && node winter.test.mjs && node rendering.test.mjs && node swarms.test.mjs && node winter-release.test.mjs && node road.test.mjs && node powder.test.mjs && node haul.test.mjs && node trails.test.mjs",
     "free:views": "node ride-views.mjs",
     "free:offline": "node ride-browser.mjs",
     "haul:views": "node haul-views.test.mjs",

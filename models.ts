@@ -341,7 +341,7 @@ export function tractor(p: Obj) {
     vee = group(plough),
     compact = group(plough),
     boxBlade = group(plough),
-    bladeSnow = group(plough),
+    bladePanels: T.Mesh[] = [],
     bumper = group(a),
     roof = group(a),
     pivot = group(a);
@@ -350,7 +350,9 @@ export function tractor(p: Obj) {
     [compact, 1.45, 0x1895ba],
     [boxBlade, 2.65, 0xffb615],
   ] as const) {
-    box(part, colour, 0, 0.76, -3.15, span * 2, 1.34, 0.21).rotation.x = -0.13;
+    const panel = box(part, colour, 0, 0.76, -3.15, span * 2, 1.34, 0.21);
+    panel.rotation.x = -0.13;
+    bladePanels.push(panel);
     box(part, dark, 0, 0.14, -3.27, span * 2, 0.18, 0.29);
     box(part, 0xdbe8ff, 0, 1.41, -3.23, span * 2, 0.08, 0.19);
     for (const sign of [-1, 1]) {
@@ -417,12 +419,16 @@ export function tractor(p: Obj) {
     box(plough, dark, i * 0.58, 0.56, -2.52, 0.18, 0.17, 1.5);
     const blade = group(vee, i * 0.89, 0, -3);
     blade.rotation.y = -i * 0.24;
-    box(blade, 0xe46c20, 0, 0.76, 0, 1.84, 1.34, 0.2).rotation.x = -0.14;
+    const panel = box(blade, 0xe46c20, 0, 0.76, 0, 1.84, 1.34, 0.2);
+    panel.rotation.x = -0.14;
+    bladePanels.push(panel);
     box(blade, dark, 0, 0.14, -0.12, 1.86, 0.19, 0.29);
     for (let j = -1; j < 2; j++)
       box(blade, -gold, j * 0.53, 0.86, -0.13, 0.17, 0.81, 0.065).rotation.z =
         -0.42;
-    box(heavy, 0xc93228, i * 2, 0.91, -2.67, 0.67, 1.65, 0.27);
+    bladePanels.push(
+      box(heavy, 0xc93228, i * 2, 0.91, -2.67, 0.67, 1.65, 0.27),
+    );
     cyl(heavy, -gold, i * 2.2, 1.49, -2.61, 0.062, 2.57);
     const twin = group(wheels[i === -1 ? 1 : 3], i * 0.69, 0, 0);
     dual.push(twin);
@@ -459,7 +465,7 @@ export function tractor(p: Obj) {
     vee,
     compact,
     boxBlade,
-    bladeSnow,
+    bladePanels,
     bumper,
     flames,
     a,

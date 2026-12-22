@@ -95,9 +95,9 @@ svg {
 .menu {
   position: absolute;
   top: 50%;
-  left: 25%;
+  left: 50%;
   transform: translate(-50%, -50%);
-  width: 39vw;
+  width: 94vw;
   font-size: min(1vw, 1.58vh);
   text-align: center;
   display: grid;
@@ -291,8 +291,7 @@ small {
   }
   .menu {
     font-size: min(1.48vw, 1.43vh);
-    left: 32%;
-    top: 55%;
+    top: 54%;
   }
   .tools {
     gap: 6px;
@@ -710,8 +709,7 @@ html[lang="en"] h1 div:nth-child(2) {
     font-size: 15px;
   }
   .menu {
-    top: 62%;
-    left: 50%;
+    top: 54%;
     font-size: min(2.15vw, 1.23vh);
   }
   #cover {
@@ -766,7 +764,6 @@ html[lang="en"] h1 div:nth-child(2) {
   }
   .menu {
     top: 50%;
-    left: 25%;
     font-size: 1.55vh;
   }
   #cover {
@@ -1943,70 +1940,12 @@ button[hidden] {
 .graphics p {
   color: #c6e4ff;
 }
-#cover.animated::after,
-#cover.animated::before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-}
-#cover.animated::before {
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 79% 31%, #ffe4a32b, transparent 24%),
-    radial-gradient(circle at 54% 60%, #ff943754, transparent 18%);
-  animation: hearth 4s ease-in-out infinite alternate;
-}
-#cover.animated::after {
-  right: 4%;
-  bottom: -95px;
-  width: 102px;
-  height: 110px;
-  border-radius: 52%;
-  background:
-    radial-gradient(
-      ellipse at 37% 45%,
-      #102334 3%,
-      #b4ff72 4% 8%,
-      #213050 9% 12%,
-      transparent 13%
-    ),
-    radial-gradient(
-      ellipse at 69% 45%,
-      #102334 3%,
-      #b4ff72 4% 8%,
-      #213050 9% 12%,
-      transparent 13%
-    ),
-    radial-gradient(ellipse at 54% 61%, #ff8521 6%, transparent 7%),
-    linear-gradient(
-      #352954 17%,
-      #81e84b 17% 23%,
-      #302750 23% 29%,
-      #fff 30%,
-      #bedcff
-    );
-  animation: peek 18s ease-in-out infinite;
-  opacity: 0;
-}
 @keyframes hearth {
   from {
     opacity: 0.17;
   }
   to {
     opacity: 1;
-  }
-}
-@keyframes peek {
-  0%,
-  79%,
-  100% {
-    opacity: 0;
-    transform: translateY(25px);
-  }
-  84%,
-  95% {
-    opacity: 1;
-    transform: translateY(-68px) rotate(-14deg);
   }
 }
 .routeMap .current small {
@@ -2028,8 +1967,6 @@ button[hidden] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #cover.animated::before,
-  #cover.animated::after,
   .routeMap .current small {
     animation: none;
   }
@@ -2428,78 +2365,7 @@ button[hidden] {
 }
 
 #cover.winterSky {
-  background:
-    radial-gradient(ellipse at 73% 50%, #56cde488, transparent 44%),
-    radial-gradient(ellipse at 15% 0%, #274888, transparent 55%),
-    linear-gradient(#07183e, #123869 69%, #091d43);
-}
-#cover.winterSky::before {
-  background: radial-gradient(ellipse at 72% 45%, #68fff94a, transparent 40%);
-}
-.home .snowGlobe {
-  position: absolute;
-  width: min(49vw, 87vh);
-  aspect-ratio: 640/660;
-  top: 52%;
-  left: 72%;
-  transform: translate(-50%, -50%);
-  transition: none;
-  filter: none;
-  background: none;
-  border: none;
-  box-shadow: none;
-  border-radius: 48%;
-  padding: 0;
-}
-.snowGlobe svg {
-  transform-origin: 50% 91%;
-  display:block;
-  width:100%;
-  height:100%;
-  pointer-events:none;
-}
-.home:not(.reduced) .sparkles,
-.home:not(.reduced) .lamp {
-  animation: hearth 2s ease-in-out infinite alternate;
-}
-.home:not(.reduced) .lamp {
-  animation-delay: -1.6s;
-}
- .home .tools {
-  z-index: 1;
-}
-@media (max-aspect-ratio:6/5) and (orientation:landscape) {
-  .home .menu {
-    left:29%;
-    width:55vw;
-    font-size:1.28vw;
-  }
-  .home .snowGlobe {
-    left: 78%;
-    width: 43vw;
-  }
-}
-@media (orientation:landscape) and (max-height:600px) {
-  .home .snowGlobe {
-    top:56%;
-    width:min(46vw,77vh);
-  }
-}
-@media (orientation:portrait) {
-  .home .menu {
-    top: 65%;
-    width: 94vw;
-    left:50%;
-    font-size:min(2.12vw,1.08vh);
-  }
-  .home .snowGlobe {
-    left:50%;
-    top:max(19vh, calc(11vh + 54px));
-    width:min(57vw,24vh,calc(34vh - 60px));
-  }
-  #cover.winterSky {
-    background:radial-gradient(ellipse at 50% 19%, #3985a9,transparent 42%),linear-gradient(#07183e,#16396b 65%,#0b2148);
-  }
+  background: #112956;
 }
 
 .checkoutDialog {

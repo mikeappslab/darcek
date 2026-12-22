@@ -1,4 +1,3 @@
-import { menuGlobe } from "./menuGlobe";
 import { restore, type Ride } from "./trails";
 import {
   qualityNames,
@@ -280,7 +279,6 @@ function render(page: string) {
     (["graphics", "gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
   cover.classList.toggle("winterSky", page === "home");
-  cover.classList.toggle("animated", page === "home" && !s.reduced);
   ui.className = page + (s.reduced ? " reduced" : "");
   game?.pause(page !== "drive" && page !== "movie");
   if (page === "home" && !matchMedia("(pointer:coarse)").matches)
@@ -368,39 +366,6 @@ function render(page: string) {
       b("journal", "📖 Jurkov denník|📖 Jurko’s Journal", "journalBtn") +
       "</div>" +
       "</main>";
-    const still =
-      s.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const globe = document.createElement(still ? "div" : "button");
-    globe.className = "snowGlobe";
-    globe.innerHTML = menuGlobe;
-    if (!still) {
-      globe.setAttribute(
-        "aria-label",
-        t("Zatras snežnou guľou|Shake the snow globe"),
-      );
-      globe.onclick = () => {
-        const illustration = globe.querySelector("svg")!;
-        if (illustration.getAnimations().length) return;
-        illustration.animate(
-          [0, -5, 4, -3, 2, 0].map((angle) => ({
-            transform: `rotate(${angle}deg)`,
-          })),
-          { duration: 580, easing: "ease-in-out" },
-        );
-        globe
-          .querySelector(".flurry")!
-          .animate(
-            [
-              { transform: "translateY(0)" },
-              { transform: "translate(-18px,-145px)", offset: 0.22 },
-              { transform: "translate(16px,-95px)", offset: 0.5 },
-              { transform: "translateY(0)" },
-            ],
-            { duration: 2100, easing: "ease-out" },
-          );
-      };
-    }
-    ui.append(globe);
   } else if (page === "lang")
     panel(
       "Jazyk / Language",
