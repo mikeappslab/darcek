@@ -11,6 +11,7 @@ import {
   advanceLesson,
   words,
 } from "./learning";
+import { discoveries, discoveryState } from "./discoveries";
 import { effect, theme } from "./sound";
 type Translate = (s: string) => string;
 export function journal(book: Book, t: Translate, level: number) {
@@ -106,6 +107,11 @@ export function journal(book: Book, t: Translate, level: number) {
       )
       .join("") +
     "</details><section>" +
+    discoveryState(book)
+      .completed.map((id) => discoveries[id])
+      .filter(Boolean)
+      .map((d) => "<span>" + d.icon + " " + t(d.name) + " ✓</span>")
+      .join("") +
     badges
       .map(
         ([icon, name, ok]) =>
@@ -271,9 +277,10 @@ export function school(
         guide = pads.find((p) => possible(diff - Number(p))) ?? "clear";
       }
       body =
-        '<div class="formula">' +
-        cue +
-        '</div><div class="answer">' +
+        (k !== "number" || cue.includes("•") || r.mistakes > 0 || r.help
+          ? '<div class="formula">' + cue + "</div>"
+          : "") +
+        '<div class="answer">' +
         number +
         '</div><div class="keys ' +
         k +
@@ -352,7 +359,8 @@ export function school(
           "</div>" +
           btn("hide", t("Pamätám si!|Ready!"), "gold");
       else {
-        if (k === "choice") body = '<div class="formula">' + cue + "</div>";
+        if (k === "choice" && (q.topic !== "math" || r.mistakes || r.help))
+          body = '<div class="formula">' + cue + "</div>";
         if (order) body += btn("show", "↺");
         if (k === "star")
           body +=
@@ -419,8 +427,8 @@ export function school(
           : ""
       : help
         ? "💡 " + (k === "memory" ? cue : a.map(show).join(" → "))
-        : r.mistakes >= 2
-          ? tip
+        : r.mistakes >= 1
+          ? "💡 " + tip
           : "";
     const prev = (document.activeElement as HTMLElement)?.dataset.act;
     article.innerHTML =

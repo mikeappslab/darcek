@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
-import { lessons } from "./learning.ts";
+import { lessons, notebook, generate } from "./learning.ts";
 export async function solve(page, m, guided = false, shots = false) {
   const act = async (id) =>
     page
@@ -92,20 +92,35 @@ if (import.meta.main) {
       errors.push(e.message);
       console.log(e.message);
     });
-    await page.addInitScript(() => {
-      if (!localStorage["jurko-rally"])
-        localStorage.setItem(
-          "jurko-rally",
-          JSON.stringify({
-            version: 4,
-            level: 16,
-            seen: true,
-            money: 70,
-            reduced: true,
-            en: false,
-          }),
-        );
-    });
+    await page.addInitScript(
+      (learning) => {
+        if (!localStorage["jurko-rally"])
+          localStorage.setItem(
+            "jurko-rally",
+            JSON.stringify({
+              version: 4,
+              level: 16,
+              seen: true,
+              money: 70,
+              reduced: true,
+              en: false,
+              learning,
+            }),
+          );
+      },
+      {
+        ...notebook(),
+        sessions: {
+          0: {
+            id: "load",
+            step: 0,
+            task: generate("load", 0),
+            mistakes: 0,
+            help: false,
+          },
+        },
+      },
+    );
     await page.goto(process.env.URL || "http://127.0.0.1:5173/");
     const id = async (id) =>
       page

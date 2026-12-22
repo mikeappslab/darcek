@@ -36,11 +36,20 @@ import {
 } from "./trails";
 import { drawMap } from "./rideMap";
 import type { RenderPipeline } from "./graphics";
+import {
+  discoveries,
+  discoveryState,
+  discoveryCoins,
+  startDiscovery,
+  finishDiscovery,
+} from "./discoveries";
+import type { Book } from "./learning";
 import type { Preferences } from "./profiles";
 const { abs, sin, cos, min, max, PI, atan2 } = Math;
 type Settings = Equipment &
   Preferences & {
     gear: number[];
+    learning: Book;
     money: number;
     haul: Locker;
     reduced: boolean;
@@ -109,6 +118,39 @@ export function freeRide(
   const crumbs = Array.from({ length: 14 }, () =>
     ball(scene, -gold, 0, 0, 0, 0.21),
   );
+  function badgeTexture(completed: boolean, icon = "?") {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = completed ? "#237d57" : "#235d9a";
+    ctx.strokeStyle = "#ffe278";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(64, 64, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 65px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(completed ? "✓" : icon, 64, 65);
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+    return texture;
+  }
+  const completeBadge = badgeTexture(true);
+  const badgeMaps = discoveries.map((d) => badgeTexture(false, d.icon));
+  const challengeSprites = discoveries.map((d) => {
+    const sprite = new T.Sprite(
+      new T.SpriteMaterial({ map: badgeMaps[d.id], depthWrite: false }),
+    );
+    sprite.position.set(d.x, height(d.x, d.z) + 3.8, d.z);
+    sprite.scale.set(3.2, 3.2, 1);
+    scene.add(sprite);
+    return sprite;
+  });
+  let nearbyChallenge = -1,
+    activeChallenge = -1;
   const snow = snowfall();
   scene.add(snow.points);
   let s: Settings,
@@ -173,6 +215,8 @@ export function freeRide(
     world.refreshSign();
     attach();
     open = "";
+    nearbyChallenge = activeChallenge = -1;
+    discoveryState(s.learning);
     waypoint = -1;
     hud = stamp = signal = 0;
     theme("woods");
@@ -209,7 +253,59 @@ export function freeRide(
     }
     const a = r.trip;
     let content = "";
-    if (id === "map") {
+    if (id === "discovery" || id === "challenge") {
+      const d = discoveries[activeChallenge];
+      const data = discoveryState(s.learning);
+      const completed = data.completed.includes(d.id);
+      content = "<h2>" + d.icon + " " + t(d.name) + "</h2>";
+      if (id === "discovery") {
+        content +=
+          "<p>" +
+          t(
+            completed
+              ? "Už splnené! Chceš novú úlohu?|Completed! Try a fresh challenge?"
+              : "Objavil si vzdelávaciu úlohu. Chceš si ju vyskúšať?|You found a learning challenge. Want to try it?",
+          ) +
+          "</p>" +
+          button("beginChallenge", "Začať|Start challenge", "gold") +
+          button("close", "Neskôr|Later");
+      } else {
+        const run = data.sessions[d.id];
+        if (run.solved)
+          content +=
+            '<div class="bravo">🏅 ' +
+            t("Výborne!|Great job!") +
+            " +" +
+            discoveryCoins +
+            " 🪙</div><p>" +
+            t("Objav splnený.|Discovery completed.") +
+            "</p>" +
+            button("close", "Pokračovať v jazde|Continue driving", "gold");
+        else
+          content +=
+            "<h3>" +
+            t(run.task.title) +
+            '</h3><div class="challengeOptions">' +
+            run.task.options
+              .map((option, i) => button("answerChallenge" + i, option))
+              .join("") +
+            "</div>" +
+            (run.mistakes
+              ? '<p role="status">' +
+                t("Skús to znova!|Try again!") +
+                " 💡 " +
+                t(run.task.hint) +
+                (run.mistakes >= 3
+                  ? " · " +
+                    t("Správna odpoveď:|Correct answer:") +
+                    " " +
+                    t(run.task.answers[0])
+                  : "") +
+                "</p>"
+              : "") +
+            button("close", "Neskôr|Later");
+      }
+    } else if (id === "map") {
       updateHud();
       content =
         '<canvas id="bigMap" width="1050" height="1050"></canvas><div class="rideList">' +
@@ -290,6 +386,7 @@ export function freeRide(
           "WASD / šípky · medzerník brzdí · E akcia · M mapa · J úlohy · C kamera · H klaksón · L svetlá · R návrat na cestu|WASD / arrows · Space brakes · E interact · M map · J jobs · C camera · H horn · L lights · R recover",
         ) +
         '</p><div class="rideList">' +
+        `<p>🏅 ${discoveryState(s.learning).completed.length} / ${discoveries.length} ${t("objavov|discoveries")}</p>` +
         button("recover", "Späť na cestu|Recover to road") +
         button("lights", "Svetlá|Lights") +
         button("home", "Uložiť a skončiť|Save and exit") +
@@ -311,6 +408,25 @@ export function freeRide(
   }
   function action(id: string) {
     const a = r.trip;
+    if (id === "beginChallenge" && open === "discovery") {
+      startDiscovery(s.learning, activeChallenge);
+      menu("challenge");
+      return;
+    }
+    if (id.startsWith("answerChallenge") && open === "challenge") {
+      const run = discoveryState(s.learning).sessions[activeChallenge];
+      if (run.solved) return;
+      const option =
+        run.task.options[Number(id.slice("answerChallenge".length))];
+      if (option === run.task.answers[0]) {
+        s.money += finishDiscovery(s.learning, activeChallenge);
+        tone(990, 0.3, 0.15);
+      } else run.mistakes++;
+      menu("challenge");
+      return;
+    }
+    if ((open === "discovery" || open === "challenge") && id !== "close")
+      return;
     if (id === "close" || id === open) {
       menu();
       return;
@@ -602,7 +718,31 @@ export function freeRide(
       if (r.trip?.phase) driver.motion.capture();
       step(stepSeconds);
     }
+    const nearest = discoveries.find((d) => dist(d, r) < 7);
+    if (nearbyChallenge >= 0 && dist(discoveries[nearbyChallenge], r) > 14)
+      nearbyChallenge = -1;
+    if (
+      nearest &&
+      nearbyChallenge !== nearest.id &&
+      !r.trip?.phase &&
+      !(r.trip && canTransfer(r)) &&
+      dist(r, stops[0]) > 13
+    ) {
+      nearbyChallenge = activeChallenge = nearest.id;
+      menu("discovery");
+      return;
+    }
     if (hud <= 0) {
+      const completed = discoveryState(s.learning).completed;
+      challengeSprites.forEach((sprite, i) => {
+        const d = discoveries[i];
+        sprite.visible = dist(d, r) < 110;
+        sprite.material.map = completed.includes(i)
+          ? completeBadge
+          : badgeMaps[i];
+        sprite.position.y =
+          height(d.x, d.z) + 3.8 + (s.reduced ? 0 : 0.25 * sin(clock * 2 + i));
+      });
       updateHud();
       hud = 0.12;
     }

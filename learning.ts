@@ -127,6 +127,16 @@ export function notebook() {
     seen: [] as string[],
     known: [] as string[],
     stats: { math: stats(), english: stats(), logic: stats() },
+    discoveries: {
+      completed: [] as number[],
+      sessions: {} as Record<
+        number,
+        { task: Task; mistakes: number; solved: boolean }
+      >,
+      recent: {} as Record<number, string[]>,
+    },
+    orders: {} as Record<number, string[]>,
+    previousOrders: {} as Record<number, string[]>,
     sessions: {} as Record<
       number,
       {
@@ -162,8 +172,8 @@ export const lessons = [
   ["signal", "english", "constellation", "star", "code"],
 ];
 export function generate(id: string, l: number, review?: number): Task {
-  const a = int(l ? 45 : 10),
-    b = int(l ? 45 : 10),
+  const a = int([35, 120, 450][l]),
+    b = int([25, 100, 450][l]),
     x = int([3, 5, 9][l]) + 1,
     y = int([4, 7, 9][l]);
   const numeric = (
@@ -187,10 +197,82 @@ export function generate(id: string, l: number, review?: number): Task {
     options = shuffle(answers),
     slots?: string[],
   ): Task => ({ title, answers, hint, options, kind, slots, topic: "logic" });
-  const n = int(4) + 1;
+  const n = int(4 + l * 2) + 1;
   switch (id) {
+    case "giftGroups":
+      return numeric(
+        `Škriatok naplnil ${x} vriec, každé má ${y} darčekov. Koľko darčekov vezie?|The elf filled ${x} sacks with ${y} gifts each. How many gifts is he carrying?`,
+        x * y,
+        `${x} × ${y}`,
+      );
+    case "reindeerFeed":
+      return numeric(
+        `${x * y} mrkiev pre ${x} sobov. Koľko dostane každý?|Share ${x * y} carrots among ${x} reindeer. How many does each get?`,
+        y,
+        `${x * y} ÷ ${x}`,
+      );
+    case "bridgeBundles":
+      return numeric(
+        `Snehuliak potrebuje ${x} balíkov po ${y} dosiek. Koľko dosiek potrebuje?|The snowman needs ${x} bundles of ${y} planks. How many planks does he need?`,
+        x * y,
+        `${x} × ${y}`,
+      );
+    case "trainDelay": {
+      const minutes = 60 + 15 * int(8),
+        delay = 15 * int(4);
+      const clock = (v: number) =>
+        `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
+      return {
+        ...puzzle(
+          `Vlak má odísť o ${clock(minutes)}, ale mešká ${delay} minút. Kedy odíde?|The train should depart at ${clock(minutes)} but is ${delay} minutes late. When will it depart?`,
+          [clock(minutes + delay)],
+          "Pripočítaj meškanie k času odchodu.|Add the delay to the departure time.",
+          "choice",
+          shuffle([
+            clock(minutes + delay),
+            clock(minutes + delay + 15),
+            clock(minutes + delay - 15),
+          ]),
+        ),
+        topic: "math",
+      };
+    }
+    case "shopBudget": {
+      const budget = a + b + x;
+      return numeric(
+        `Máš ${budget} €. Snehuliak chce šál za ${a} € a klobúk za ${b} €. Koľko zostane?|You have €${budget}. The snowman wants a scarf for €${a} and a hat for €${b}. How much remains?`,
+        x,
+        `${budget} − (${a} + ${b})`,
+      );
+    }
+    case "toyCrates":
+      return numeric(
+        `Robot vyrobil ${x * y + 1} hračiek. Do krabice vojde ${x}. Koľko plných krabíc naplníš?|The robot made ${x * y + 1} toys. Each box holds ${x}. How many full boxes can you fill?`,
+        y,
+        `(${x * y + 1} − 1) ÷ ${x}`,
+      );
+    case "fortressPattern": {
+      const [u, v, w] = shuffle(["🧊", "🔑", "🐉"]);
+      return puzzle(
+        "Ktorý znak otvorí ľadovú bránu?|Which symbol opens the ice gate?",
+        [v],
+        `${u} ${v} ${v} ${u} ${v} ?`,
+        "choice",
+        shuffle([u, v, w]),
+      );
+    }
+    case "starCode": {
+      const step = int(4 + l * 4),
+        start = int(12),
+        list = [start, start + step, start + step * 2, start + step * 3];
+      return numeric(
+        "Hviezda stratila prostredné číslo. Doplň ho!|The star lost its middle number. Fill the gap!",
+        list[1],
+        `${list[0]} • ? • ${list[2]} • ${list[3]}`,
+      );
+    }
     case "parcel": {
-      const count = pick([2, 3, 4]),
+      const count = pick(l ? [3, 4, 5, 6] : [2, 3, 4]),
         colour = pick(words.slice(0, 4));
       const sentence = words[count + 9][0] + " " + colour[0] + " presents";
       const row = (n: number, c: string) => (c + "🎁").repeat(n);
@@ -212,14 +294,28 @@ export function generate(id: string, l: number, review?: number): Task {
         topic: "english",
       };
     }
-    case "prints":
+    case "prints": {
+      const animal = pick([
+        [
+          "Ktoré zviera tu zanechalo stopy kopýt?|Which animal left these hoofprints?",
+          "🦌",
+          "◖◗  ◖◗",
+        ],
+        [
+          "Kto má dlhé zadné labky a skáče?|Who has long hind paws and hops?",
+          "🐰",
+          "🐾  🐾",
+        ],
+        ["Kto tu nechal pierko?|Who left a feather here?", "🐦", "🪶"],
+      ]);
       return puzzle(
-        "Ktoré zviera tu zanechalo stopy kopýt?|Which animal left these hoofprints?",
-        ["🦌"],
-        "🦶  ◖◗  ◖◗",
+        animal[0],
+        [animal[1]],
+        animal[2],
         "choice",
         shuffle(["🦌", "🐰", "🐦"]),
       );
+    }
     case "load":
       return numeric(
         "Nalož na príves toľko darčekov, koľko vidíš.|Load as many presents as you see.",
@@ -229,17 +325,17 @@ export function generate(id: string, l: number, review?: number): Task {
       );
     case "sum":
       return numeric(
-        "Na traktore sú darčeky. Koľko ich bude spolu?|How many presents will ride on the tractor?",
+        `Na traktore je ${a} darčekov. Škriatok našiel ďalších ${b} pod klobúkom. Koľko vezie spolu?|There are ${a} gifts on the tractor. The elf found ${b} more under his hat. How many altogether?`,
         a + b,
         a + " + " + b,
       );
     case "compare": {
-      const c = a + int(6);
+      const c = a + int(6 + l * 10);
       return {
         ...puzzle(
           "Kde je viac balíkov?|Which load is larger?",
           [String(c)],
-          a + " < " + c,
+          "Porovnaj počty balíkov.|Compare the parcel counts.",
           "choice",
           shuffle([String(a), String(c)]),
         ),
@@ -276,7 +372,7 @@ export function generate(id: string, l: number, review?: number): Task {
       );
     case "signal":
       return numeric(
-        "Počet stôp včera bol " +
+        pick(["Počet stôp včera bol ", "Škriatok včera našiel toľko stôp: "]) +
           a +
           ", dnes je " +
           b +
@@ -335,7 +431,7 @@ export function generate(id: string, l: number, review?: number): Task {
     }
     case "list":
       return numeric(
-        "Na zozname sú dve položky. Koľko eur potrebuješ?|Two items on the list. How many euros do you need?",
+        `Mrkva stojí ${a} € a jablká ${b} €. Koľko stojí nákup pre hladného snehuliaka?|Carrots cost €${a} and apples €${b}. How much for the hungry snowman’s shopping?`,
         a + b,
         "🥕 " + a + " € + 🍎 " + b + " €",
       );
@@ -371,8 +467,8 @@ export function generate(id: string, l: number, review?: number): Task {
     case "series":
     case "sequence":
     case "code": {
-      const step = int(2 + l * 2),
-        start = int(7);
+      const step = int(2 + l * 3) * (l && Math.random() < 0.4 ? -1 : 1),
+        start = int(7) + (step < 0 ? -step * 4 : 0);
       return numeric(
         id === "code"
           ? "Doplň posledné číslo kódu.|Complete the final code number."
@@ -398,7 +494,7 @@ export function generate(id: string, l: number, review?: number): Task {
     }
     case "boards":
     case "order": {
-      const list = [a, a + 1, a + 3, a + 6].map(String);
+      const list = [a, a + int(4), a + 5 + int(6), a + 12 + int(8)].map(String);
       return puzzle(
         id === "boards"
           ? "Ulož dosky od najkratšej.|Lay the shortest plank first."
@@ -445,22 +541,38 @@ export function generate(id: string, l: number, review?: number): Task {
       );
     }
     case "odd": {
-      const other = pick(["🥕", "🐟", "🍎"]);
+      const group = pick([
+        [
+          "dopravné prostriedky|vehicles",
+          ["🚜", "🚗", "🚂"],
+          ["🥕", "🐟", "🍎"],
+        ],
+        ["ovocie|fruit", ["🍎", "🍌", "🍐"], ["🚜", "🧤", "🎩"]],
+        ["zvieratá|animals", ["🐮", "🐰", "🐶"], ["🎁", "🛞", "🔧"]],
+      ] as const);
+      const [sk, en] = group[0].split("|");
+      const other = pick([...group[2]]);
       return puzzle(
-        "Čo nepatrí medzi dopravné prostriedky?|Which is not a vehicle?",
+        `Čo nepatrí medzi ${sk}?|Which does not belong among ${en}?`,
         [other],
-        "Čo nás neodvezie?|What cannot carry us?",
+        "Tri obrázky patria do rovnakej skupiny.|Three pictures belong to the same group.",
         "choice",
-        shuffle(["🚜", "🚗", "🚂", other]),
+        shuffle([...group[1], other]),
       );
     }
-    case "star":
+    case "star": {
+      const start = int(10 + l * 10),
+        step = l + 1;
+      const pieces = Array.from({ length: 5 }, (_, i) =>
+        String(start + step * i),
+      );
       return puzzle(
         "Poskladaj hviezdu podľa čísel.|Rebuild the star by number.",
-        ["1", "2", "3", "4", "5"],
-        "1 → 2 → 3 → 4 → 5",
+        pieces,
+        "Od najmenšieho po najväčšie.|From smallest to largest.",
         "star",
       );
+    }
     default: {
       const group =
         (
@@ -531,19 +643,51 @@ export function generate(id: string, l: number, review?: number): Task {
   }
 }
 export function taskFor(book: Book, m: number, step: number) {
-  const scheduled = lessons[m][step];
+  book.orders ??= {};
+  book.previousOrders ??= {};
+  if (step === 0 || !book.orders[m]) {
+    const source = lessons[m];
+    let order = shuffle(source);
+    if (order.join() === book.previousOrders[m]?.join())
+      order = [...order.slice(1), order[0]];
+    // Existing saved sessions continue the original sequence until their next visit.
+    book.orders[m] = step === 0 ? order : source.slice();
+  }
+  const scheduled = book.orders[m][step];
   const review = book.practice.find(
     (id) =>
       id !== scheduled &&
       generate(id, 0).topic === generate(scheduled, 0).topic,
   );
-  const id = review && step === 0 && book.done.includes(m) ? review : scheduled;
-  let task = generate(id, 0);
+  const id =
+    review &&
+    step === 0 &&
+    book.done.includes(m) &&
+    !book.orders[m].includes(review)
+      ? review
+      : scheduled;
+  const alternatives: Record<string, string> = {
+    load: "giftGroups",
+    food: "reindeerFeed",
+    timber: "bridgeBundles",
+    clock: "trainDelay",
+    list: "shopBudget",
+    divide: "toyCrates",
+    pipe: "fortressPattern",
+    code: "starCode",
+  };
+  // Use different mechanics within a familiar theme, with harder versions as mastery increases.
+  const variant = alternatives[id];
+  const useVariant =
+    variant &&
+    (Math.random() < 0.6 || (id === "load" && book.stats.math.level > 0));
+  const taskId = useVariant ? variant : id;
+  let task = generate(taskId, 0);
   const stat = book.stats[task.topic];
-  const level = Math.min(stat.level, Math.floor(m / 2) + 1);
+  const level = stat.level;
   for (let i = 0; i < 36; i++) {
-    task = generate(id, level);
-    const key = id + task.hint + task.answers.join();
+    task = generate(taskId, level);
+    const key = taskId + task.title + task.hint + task.answers.join();
     if (!stat.recent.includes(key) || i === 35) {
       stat.recent = [...stat.recent.slice(-9), key];
       break;
@@ -553,14 +697,9 @@ export function taskFor(book: Book, m: number, step: number) {
     book.seen = [...new Set([...book.seen, ...task.word.split(",")])];
   return { id, task, step, mistakes: 0, help: false };
 }
-export function advanceLesson(book: Book, m: number) {
-  const run = book.sessions[m];
-  if (!run || !run.solved) return;
-  const s = book.stats[run.task.topic],
-    solo = !run.mistakes && !run.help;
+export function recordLearning(book: Book, task: Task, solo: boolean) {
+  const s = book.stats[task.topic];
   s.total++;
-  book.practice = book.practice.filter((id) => id !== run.id);
-  if (!solo) book.practice.push(run.id);
   if (solo) {
     s.solo++;
     s.miss = 0;
@@ -568,8 +707,8 @@ export function advanceLesson(book: Book, m: number) {
       s.level = Math.min(2, s.level + 1);
       s.streak = 0;
     }
-    if (run.task.word)
-      book.known = [...new Set([...book.known, ...run.task.word.split(",")])];
+    if (task.word)
+      book.known = [...new Set([...book.known, ...task.word.split(",")])];
   } else {
     s.streak = 0;
     if (++s.miss >= 2) {
@@ -577,10 +716,21 @@ export function advanceLesson(book: Book, m: number) {
       s.miss = 0;
     }
   }
+}
+export function advanceLesson(book: Book, m: number) {
+  const run = book.sessions[m];
+  if (!run || !run.solved) return;
+  const solo = !run.mistakes && !run.help;
+  recordLearning(book, run.task, solo);
+  book.practice = book.practice.filter((id) => id !== run.id);
+  if (!solo) book.practice.push(run.id);
   if (run.step + 1 < lessons[m].length) {
     book.sessions[m] = taskFor(book, m, run.step + 1);
     return;
   }
+  book.previousOrders ??= {};
+  book.previousOrders[m] = book.orders?.[m] ?? lessons[m].slice();
+  if (book.orders) delete book.orders[m];
   delete book.sessions[m];
   if (!book.done.includes(m)) book.done.push(m);
 }

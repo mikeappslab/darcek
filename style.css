@@ -2412,3 +2412,18 @@ button[hidden] {
   outline: 3px solid white;
   outline-offset: 3px;
 }
+.challengeOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.25rem 0;
+}
+.challengeOptions button {
+  min-height: 3.5rem;
+  white-space: normal;
+}
+@media (max-width: 500px) {
+  .challengeOptions {
+    grid-template-columns: 1fr;
+  }
+}

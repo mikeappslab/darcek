@@ -26,7 +26,7 @@ for (const id of lessons.flat())
           expected = x + y;
           break;
         case "compare":
-          expected = Math.max(x, y);
+          expected = Math.max(...options.map(Number));
           break;
         case "multiply":
           expected = x * y;
@@ -112,9 +112,9 @@ for (let i = 0; i < 2; i++) {
   solveTask(b, 0);
   advanceLesson(b, 0);
 }
-assert.equal(b.stats.math.level, 1);
-assert.deepEqual(b.practice, ["load", "sum"]);
-assert.equal(taskFor(b, 0, 0).id, "sum");
+assert.ok(Object.values(b.stats).some((s) => s.miss > 0 || s.level === 1));
+assert.equal(b.practice.length, 2);
+assert.equal(new Set(b.practice).size, 2);
 console.log(
   count,
   "generated answers checked, all missions and rewards passed",
@@ -130,3 +130,59 @@ assert.equal(remaining(restored, 0), 80);
 assert.equal(solveTask(restored, 0), 0);
 advanceLesson(restored, 0);
 assert.equal(restored.sessions[0].step, 3);
+
+import {
+  discoveries,
+  discoveryTask,
+  startDiscovery,
+  finishDiscovery,
+  discoveryState,
+} from "./discoveries.ts";
+import { dist, stops, surface } from "./trails.ts";
+assert.equal(discoveries.length, 24);
+for (const d of discoveries) {
+  assert.ok(surface(d.x, d.z).distance < 1);
+  assert.ok(stops.every((p) => dist(d, p) > 13));
+  for (let l = 0; l < 3; l++)
+    for (let i = 0; i < 100; i++) {
+      const task = discoveryTask(d.id, l);
+      assert.equal(task.title.split("|").length, 2);
+      assert.ok(task.options.includes(task.answers[0]));
+      assert.equal(new Set(task.options).size, task.options.length);
+    }
+}
+const world = notebook();
+delete world.discoveries;
+for (const d of discoveries) {
+  const first = startDiscovery(world, d.id);
+  assert.equal(startDiscovery(world, d.id), first);
+  assert.equal(finishDiscovery(world, d.id), 25);
+  assert.equal(finishDiscovery(world, d.id), 0);
+  const restored = JSON.parse(JSON.stringify(world));
+  const second = startDiscovery(restored, d.id);
+  assert.notDeepEqual(
+    [second.task.title, second.task.answers],
+    [first.task.title, first.task.answers],
+  );
+  assert.equal(finishDiscovery(restored, d.id), 25);
+  assert.equal(
+    discoveryState(restored).completed.filter((id) => id === d.id).length,
+    1,
+  );
+}
+assert.equal(discoveryState(world).completed.length, 24);
+for (let m = 0; m < lessons.length; m++) {
+  const book = notebook();
+  book.sessions[m] = taskFor(book, m, 0);
+  const sequence = book.orders[m].slice();
+  for (let i = 0; i < sequence.length; i++) {
+    solveTask(book, m);
+    advanceLesson(book, m);
+  }
+  book.sessions[m] = taskFor(book, m, 0);
+  assert.notDeepEqual(book.orders[m], sequence);
+  assert.deepEqual(book.orders[m].slice().sort(), lessons[m].slice().sort());
+}
+console.log(
+  "24 road discoveries, rewards, replay and randomized school orders passed",
+);
