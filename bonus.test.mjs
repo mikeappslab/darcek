@@ -23,7 +23,7 @@ function challenge(i) {
       c.gas = 1;
       c.brake = false;
     }
-    if (i === 15 && r.d > 315 && r.d < 330 && r.time < 31.4) {
+    if (i === 15 && r.d > 315 && r.d < 330 && r.time < 33.5) {
       c.brake = true;
       c.gas = 0;
     }

@@ -139,7 +139,7 @@ r.x = -2;
 r.y = r.track.ground(-2, 70);
 r.vd = 14;
 
-for (let i = 0; i < 110; i++) {
+for (let i = 0; i < 300 && r.snowmen < 12; i++) {
   r.step({
     gas: 1,
     brake: false,

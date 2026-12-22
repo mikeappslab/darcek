@@ -41,6 +41,7 @@ import "./style.css";
 import {
   fleet,
   bladeFor,
+  transportRatio,
   chassis,
   upgrades,
   finishes,
@@ -534,6 +535,11 @@ function render(page: string) {
       '</div><div class="raceTools">' +
       (tr.practice ? b("endTest", icon("garage")) : "") +
       b("camera", s.cockpit ? "🚜" : "📷") +
+      '<button data-id="recenter" title="' +
+      t("Vycentrovať kameru|Recenter camera") +
+      '" aria-label="' +
+      t("Vycentrovať kameru|Recenter camera") +
+      '">↺</button>' +
       b("lights", "☀") +
       b("horn", "📯") +
       b("pause", icon("pause")) +
@@ -854,7 +860,7 @@ function garagePage() {
   function values(v: number, g: typeof fit, kit: number[]) {
     const car = fleet[v];
     return [
-      Math.round(g.speed * 3.6),
+      Math.round(g.speed * transportRatio * 3.6),
       Math.round(car.power * (kit.includes(2) ? 1.35 : 1)),
       Math.round(
         Math.min(
@@ -1599,6 +1605,10 @@ async function click(id: string) {
     render(last);
     return;
   }
+  if (id === "recenter" && screen === "drive") {
+    game.recenterCamera();
+    return;
+  }
   if (id === "camera" && screen === "drive") {
     s.cockpit = !s.cockpit;
     game.perspective(s.cockpit);
@@ -1802,8 +1812,8 @@ ui.onclick = (e) => {
 };
 window.addEventListener("keydown", (e) => {
   if (e.repeat || document.querySelector(".checkoutDialog")) return;
-  if (screen === "drive" && e.code === "KeyC") {
-    click("camera");
+  if (screen === "drive" && (e.code === "KeyC" || e.code === "KeyX")) {
+    click(e.code === "KeyX" ? "recenter" : "camera");
     return;
   }
   if (screen === "movie" && ["Space", "Escape", "Enter"].includes(e.code)) {

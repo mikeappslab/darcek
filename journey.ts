@@ -181,8 +181,8 @@ export const challenges = [
     "Zastav pred traťou|Stop before tracks",
   ],
   [
-    "Udrž 60 km/h 8 sekúnd v kuse|Hold 60 km/h for 8 seconds straight",
-    "60 km/h|60 km/h",
+    "Udrž 42 km/h 8 sekúnd v kuse|Hold 42 km/h for 8 seconds straight",
+    "42 km/h|42 km/h",
   ],
   [
     "Doskoč v lome bez poškodenia|Clear the quarry jump without landing damage",

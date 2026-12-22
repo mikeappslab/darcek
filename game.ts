@@ -1,3 +1,4 @@
+import { cameraLook } from "./cameraLook";
 import { clearingGoal } from "./plough";
 import { clearChime } from "./sound";
 import { freeRide } from "./freeRide";
@@ -73,6 +74,7 @@ export function create(
     rig = machine(scene);
   const pipeline = new RenderPipeline(renderer),
     viewpoint = new CameraController(camera, rig, scene);
+  const lookInput = cameraLook(renderer.domElement);
   const film = director(scene, rig, camera);
   const powderFX = powder(scene, rig);
   let bay: ReturnType<typeof garage> | undefined;
@@ -605,6 +607,7 @@ export function create(
     drive?: import("./kykula").Drive,
   ) {
     if (bay) bay.room.visible = false;
+    lookInput.reset();
     powderFX.reset();
     movie = intro ? "intro" : "";
     filmTime = 0;
@@ -1254,6 +1257,7 @@ export function create(
     }
     const lift =
       (settings.reduced ? 0.6 : 1) * max(rampView * 1.65, forkView * 1.35);
+    lookInput.step(dt);
     let dist =
         9.55 +
         (trailer ? 6.75 : 0) +
@@ -1262,10 +1266,11 @@ export function create(
         min(2, v * 0.083),
       look =
         worldYaw +
+        (cockpit || win ? 0 : lookInput.yaw) +
         (win && !settings.reduced && tr.id !== finalStage ? ending * 1.45 : 0);
     // Follow the long slope, ignoring ruts and the height of the jump.
     // Look farther over the lip of a descent without losing sight of the hood.
-    const facing = cos(h) / tr.metric(r.d);
+    const facing = cos(h + (cockpit ? 0 : lookInput.yaw)) / tr.metric(r.d);
     const behind = r.d - dist * facing;
     const rise = (tr.elevationAt(r.d + 18 * facing) - tr.elevationAt(r.d)) / 18;
     const crest = max(0, tr.grade(behind) * facing - rise);
@@ -1279,7 +1284,11 @@ export function create(
       lift;
     eye.set(
       pt.x - dist * sin(look),
-      y + (trailer ? 3.0 : 0),
+      Math.max(
+        r.y + 1.6,
+        tr.elevationAt(behind) + 1.4,
+        y + lookInput.pitch * 5 + (trailer ? 3.0 : 0),
+      ),
       pt.z + dist * cos(look),
     );
     const lateral = trailer ? min(3.35, 2.4 * camera.aspect) : 0;
@@ -1324,6 +1333,8 @@ export function create(
     }
     const smooth = instant ? 1 : 1 - Math.exp(-dt * 14);
     viewpoint.follow(eye, target, body.position, dt, instant);
+    if (!cockpit && lookInput.yaw)
+      focus.lerp(body.position, Math.min(0.8, Math.abs(lookInput.yaw) * 0.34));
     target.lerp(focus, smooth);
     camera.lookAt(target);
     camera.fov =
@@ -1343,6 +1354,10 @@ export function create(
         powderFX.surprise,
       );
     else viewpoint.set(false);
+    if (cockpit) {
+      camera.rotateY(-lookInput.yaw * 0.66);
+      camera.rotateX(lookInput.pitch);
+    }
     if (trailer && r.job?.phase && !settings.reduced) {
       const orbit = r.job.progress;
       camera.position.copy(
@@ -1857,7 +1872,7 @@ export function create(
       garageCanvas = undefined;
       resizeBay = undefined;
       renderer.domElement.hidden = false;
-      roam ??= freeRide(pipeline, t, held, clear, renderer);
+      roam ??= freeRide(pipeline, t, held, clear, renderer, lookInput);
       roam.start(...args);
       exploring = true;
     },
@@ -1876,6 +1891,9 @@ export function create(
     transfer,
     skip,
     pause,
+    recenterCamera() {
+      lookInput.reset();
+    },
     perspective(value: boolean) {
       settings.cockpit = value;
       instant = true;

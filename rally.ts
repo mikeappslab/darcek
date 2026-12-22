@@ -18,6 +18,7 @@ import { routes, kykulaAdventure, rocketShortcut } from "./routes.ts";
 import { profiles, lengths, cashPrize } from "./journey.ts";
 import {
   fleet,
+  transportRatio,
   stages,
   chassis,
   axle,
@@ -945,7 +946,7 @@ export class Run {
     hill: number,
     dt: number,
   ) {
-    const speed = this.speed / this.spec.speed;
+    const speed = this.speed / (this.spec.speed * transportRatio);
     this.throttle +=
       (Math.abs(pedal) - this.throttle) *
       (1 - Math.exp(-dt * (braking ? 24 : pedal ? 8 : 6)));
@@ -1478,7 +1479,7 @@ export class Run {
       this.award("Lavína! Drž sa vľavo.|Avalanche! Keep left.");
     }
     if (tr.id === 7) {
-      this.sprint = v >= 60 / 3.6 && this.vd > 0 ? this.sprint + dt : 0;
+      this.sprint = v >= 42 / 3.6 && this.vd > 0 ? this.sprint + dt : 0;
       this.bestSprint = max(this.bestSprint, this.sprint);
     }
     if (tr.id === 11 && this.boost && tr.grade(this.d) > 0.035)
@@ -1630,8 +1631,37 @@ export class Run {
             max(0, 1 - v / car.speed) * 0.43 +
             (this.boost ? 0.4 : 0));
       this.load += (min(1, demand) - this.load) * (1 - Math.exp(-dt * 5));
+      // Allow the designed run-up speed near rally jumps. Elsewhere use a
+      // transport gear and progressively lower working gears under snow load.
+      const runUp =
+        !tr.openWorld &&
+        tr.ramps.some((ramp) => {
+          const ahead = (ramp.at - this.d) * metric;
+          return ahead >= -ramp.gap && ahead < ramp.run + 68;
+        });
+      const work =
+        this.workingBlade && gas >= 0 ? clamp(this.ploughLoad, 0, 1) : 0;
+      const travelRatio = runUp || this.boost ? 1 : transportRatio;
+      const workingRatio = runUp
+        ? 1
+        : (this.equippedBlade ? 0.97 : 1) *
+          (this.workingBlade && gas >= 0 ? 0.92 - 0.55 * Math.sqrt(work) : 1);
+      // Snow work is limited by available engine torque, rather than the
+      // tractor's highest road gear. Larger engines retain a higher working
+      // speed and an engine upgrade increases it even at full throttle.
+      const snowEffort =
+        this.road === 5 || this.road === 1
+          ? rough + (1 - rough) * (this.road === 1 ? 0.35 : 0)
+          : 0;
+      const workingShare = runUp ? 0 : min(1, max(snowEffort, work * 3));
+      const engineReserve = (car.power * (has(2) ? 1.35 : 1)) / fleet[0].power;
+      const workingSpeed = fleet[0].speed * Math.pow(engineReserve, 0.55);
+      const effectiveSpeed =
+        car.speed + (workingSpeed - car.speed) * workingShare;
       const cap =
-        car.speed *
+        effectiveSpeed *
+        travelRatio *
+        workingRatio *
         (this.boost ? 1.55 : 1) *
         (gas < 0 ? 0.45 : 1) *
         (1 - rough * (drive ? 0.17 : this.road === 5 ? 0.58 : 0.42)) *
@@ -1672,7 +1702,10 @@ export class Run {
           dt *
           gas *
           this.throttle *
-          ((pull + (this.boost ? 5 : 0)) * usable + lowGear);
+          ((pull + (this.boost ? 5 : 0)) *
+            usable *
+            (runUp || this.boost ? 1 : 0.83 - 0.28 * work) +
+            lowGear);
         if (abs(forward) > cap)
           forward =
             Math.sign(forward) * max(cap, abs(forward) - dt * (power + 6));

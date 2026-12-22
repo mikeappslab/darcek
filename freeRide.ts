@@ -62,6 +62,7 @@ export function freeRide(
   held: (...codes: string[]) => boolean,
   clear: () => void,
   renderer: T.WebGLRenderer,
+  lookInput: ReturnType<typeof import("./cameraLook").cameraLook>,
 ) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(63, 1, 0.12, 500),
@@ -205,6 +206,7 @@ export function freeRide(
     message: (v: string) => void,
     leave: (garage: boolean) => void,
   ) {
+    lookInput.reset();
     s = state;
     r = ride;
     save = persist;
@@ -232,6 +234,11 @@ export function freeRide(
       '<div id="trip"></div></div><div class="rideTools">' +
       button("jobs", "📋 Úlohy|📋 Jobs") +
       button("camera", "📷") +
+      '<button data-free="recenter" title="' +
+      t("Vycentrovať kameru|Recenter camera") +
+      '" aria-label="' +
+      t("Vycentrovať kameru|Recenter camera") +
+      '">↺</button>' +
       button("horn", "📯") +
       button("blade", "P ↕") +
       button("angle", "B ↑") +
@@ -493,6 +500,7 @@ export function freeRide(
       return;
     }
     if (open) return;
+    if (id === "recenter") lookInput.reset();
     if (id === "camera") {
       s.cockpit = !s.cockpit;
       save();
@@ -559,6 +567,7 @@ export function freeRide(
       KeyP: "blade",
       KeyB: "angle",
       KeyC: "camera",
+      KeyX: "recenter",
       KeyL: "lights",
       Escape: open ? "close" : "pause",
     };
@@ -902,14 +911,20 @@ export function freeRide(
           : 0;
     const sn = sin(yaw),
       cs = cos(yaw);
-    const X = x - sn * behind + cs * side,
-      Z = z + cs * behind + sn * side;
+    lookInput.step(dt);
+    const bearing = yaw + (transfer || cab ? 0 : lookInput.yaw);
+    const X = x - sin(bearing) * behind + cos(bearing) * side,
+      Z = z + cos(bearing) * behind + sin(bearing) * side;
     const rise = (height(x + sn * 18, z - cs * 18) - height(x, z)) / 18;
     eye.set(
       X,
       transfer
         ? y + 4.7
-        : max(y + 1.35, height(X, Z) + 4.95, y + 5.23 - behind * rise * 0.83) +
+        : max(
+            y + 1.35,
+            height(X, Z) + 4.95 + lookInput.pitch * 5,
+            y + 5.23 + lookInput.pitch * 5 - behind * rise * 0.83,
+          ) +
             (tow ? 3 : state.equippedBlade ? 1.12 : 0) -
             (s.reduced ? 0 : state.transfer * 0.66),
       Z,
@@ -924,7 +939,7 @@ export function freeRide(
         }
       }
     }
-    const ahead = transfer ? -4 : tow ? 1 : 4;
+    const ahead = transfer ? -4 : (tow ? 1 : 4) * Math.cos(lookInput.yaw * 0.5);
     focus.set(
       x + sn * ahead,
       y + (tow ? 0.93 : 1.53) + rise * (tow ? 1.65 : 4.65),
@@ -947,6 +962,10 @@ export function freeRide(
         false,
       );
     else viewpoint.set(false);
+    if (cab) {
+      camera.rotateY(-lookInput.yaw * 0.66);
+      camera.rotateX(lookInput.pitch);
+    }
     camera.updateProjectionMatrix();
     instant = false;
     sun.position.set(x - 32, y + 51, z + 20);

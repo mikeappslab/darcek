@@ -46,13 +46,19 @@ try {
     const res = await req.fetch();
     const body = (await res.text()).replace(
       /driver = new Driver/,
-      "window.testRide={camera,renderer,frame,action,world,r,s,pipeline,sun,scene,step,driver:()=>driver};driver = new Driver",
+      "window.testRide={lookInput,camera,renderer,frame,action,world,r,s,pipeline,sun,scene,step,driver:()=>driver};driver = new Driver",
     );
     await req.fulfill({ response: res, body });
   });
   await p.goto(server.resolvedUrls.local[0]);
   await p.locator("[data-id=free]").click();
   await p.waitForSelector("#trip");
+  await p.evaluate(async () => {
+    const { discoveries, discoveryState } = await import("/discoveries.ts");
+    discoveryState(testRide.s.learning).completed = discoveries.map(
+      (d) => d.id,
+    );
+  });
   const advance = async (steps, name) => {
     const info = await p.evaluate((steps) => {
       const { r, driver, world, frame, s, step } = testRide;
@@ -70,12 +76,49 @@ try {
     await p.screenshot({ path: "/tmp/plough-" + name + ".jpg", quality: 94 });
   };
   await advance(0, "initial");
+  const position = () =>
+    p.evaluate(() => {
+      // Let camera damping settle without advancing driving physics.
+      for (let i = 0; i < 20; i++) testRide.lookInput.step(0.05);
+      for (let i = 0; i < 5; i++) testRide.frame(0.12);
+      return testRide.camera.position.toArray();
+    });
+  const center = await position();
+  await p.mouse.move(930, 315);
+  const hover = await position();
+  assert.ok(Math.hypot(center[0] - hover[0], center[2] - hover[2]) < 0.2);
+  await p.mouse.move(580, 315);
+  await p.mouse.down();
+  await p.mouse.move(930, 315, { steps: 5 });
+  await p.mouse.up();
+  const turned = await position();
+  assert.ok(Math.hypot(turned[0] - center[0], turned[2] - center[2]) > 2);
+  await p.mouse.move(580, 315);
+  const held = await position();
+  assert.ok(Math.hypot(turned[0] - held[0], turned[2] - held[2]) < 0.5);
+  await p.locator("[data-free=recenter]").tap();
+  const centered = await position();
+  assert.ok(Math.hypot(held[0] - centered[0], held[2] - centered[2]) > 2);
+  const touch = await p.context().newCDPSession(p);
+  for (const [type, x] of [
+    ["touchStart", 690],
+    ["touchMove", 420],
+    ["touchEnd", 0],
+  ])
+    await touch.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x ? [{ x, y: 280 }] : [],
+    });
+  const dragged = await position();
+  assert.ok(Math.hypot(centered[0] - dragged[0], centered[2] - dragged[2]) > 2);
+  await p.touchscreen.tap(540, 320);
+  await position();
   await p.keyboard.press("b");
   await p.keyboard.down("w");
-  await advance(145, "start");
-  await advance(65, "mid");
+  await advance(255, "start");
+  await advance(175, "mid");
   await p.locator("[data-free=angle]").tap();
-  await advance(42, "left");
+  await advance(210, "left");
   await p.keyboard.up("w");
   await p.keyboard.down("Space");
   await advance(100, "end");

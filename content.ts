@@ -15,6 +15,7 @@ export const axle = {
 };
 export const replayDistance = 11;
 export const jumpGoals = [12, 14];
+export const transportRatio = 0.72;
 export const fleet = [
   {
     name: "Hrdzavček|Little Rusty",

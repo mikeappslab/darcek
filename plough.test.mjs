@@ -93,3 +93,82 @@ for (const angle of [0, tilt, -tilt]) {
 console.log(
   "Angled blades, re-ploughing, fast curves, tile boundaries and all job drifts passed",
 );
+
+// Compare the same starter tractor at full throttle on level ground.
+function drivingSpeed(gear, lowered, x) {
+  const track = new ValleyTrack();
+  track.ground = () => 0;
+  const r = new Run(track, 0, [], 1, false, gear);
+  const snow = new ValleySnow();
+  Object.assign(r, {
+    x,
+    d: -350,
+    y: 0,
+    lowering: lowered,
+    bladeLift: lowered ? 0 : 1,
+  });
+  for (let tick = 0; tick < 420; tick++) {
+    r.step({ gas: 1, turn: 0, brake: false });
+    snow.stamp(r);
+  }
+  return r.speed * 3.6;
+}
+const transport = drivingSpeed([], false, 0);
+const raised = drivingSpeed([0], false, 0);
+const clearing = drivingSpeed([0], true, 0);
+const deep = drivingSpeed([0], true, 82);
+assert.ok(transport > 45 && transport < 51);
+assert.ok(raised < transport && raised > 0.9 * transport);
+assert.ok(clearing < 0.7 * raised && clearing > 12);
+assert.ok(deep < clearing && deep > 4);
+console.log("Starter tractor speeds in km/h", {
+  transport,
+  raised,
+  clearing,
+  deep,
+});
+
+// Compare sustained speed on identical surfaces, using a fixed blade load
+// to isolate the drivetrain from variations in the valley's snow cover.
+function sustainedSnowSpeed(vehicle, kit, surface, load) {
+  const track = new ValleyTrack();
+  track.ground = () => 0;
+  track.surface = () => surface;
+  track.weather = () => 0;
+  const r = new Run(track, vehicle, kit, 1, false, load ? [0] : []);
+  Object.assign(r, {
+    x: 0,
+    d: 0,
+    y: 0,
+    ploughLoad: load,
+    lowering: !!load,
+    bladeLift: load ? 0 : 1,
+  });
+  for (let tick = 0; tick < 600; tick++)
+    r.step({ gas: 1, turn: 0, brake: false });
+  return r.speed * 3.6;
+}
+// Engine ratings in ascending order, regardless of purchase price.
+for (const [surface, load] of [
+  [0, 0.5],
+  [5, 0],
+  [5, 1],
+]) {
+  let previous = 0;
+  for (const vehicle of [0, 2, 1, 3, 4, 5]) {
+    const standard = sustainedSnowSpeed(vehicle, [], surface, load);
+    const upgraded = sustainedSnowSpeed(vehicle, [2], surface, load);
+    assert.ok(
+      standard > previous,
+      `vehicle ${vehicle}: ${standard} vs ${previous}`,
+    );
+    assert.ok(
+      upgraded > standard * 1.1,
+      `engine upgrade for vehicle ${vehicle}`,
+    );
+    previous = standard;
+  }
+}
+console.log(
+  "All six tractor engines and power upgrades improve sustained speed under snow load",
+);

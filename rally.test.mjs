@@ -174,7 +174,10 @@ if (import.meta.main) {
   }
   assert.ok(slide(4) > slide(0) * 1.3);
   for (let i of [3, 4, 6, 8, 11, 12, 13, 14, 15]) {
-    const r = start(i);
+    // Transport gear is deliberately forgiving now. Check the same
+    // high-speed braking challenge with the rocket fitted and engaged.
+    const r = start(i, 0, 1, [1]);
+    r.boost = 5;
     r.d = r.track.merge + 6;
     r.vd = r.spec.speed;
     r.y = r.track.height(r.d);
