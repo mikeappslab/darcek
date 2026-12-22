@@ -3,6 +3,10 @@ import { axle, chassis } from "./content.ts";
 import type { Run, Track } from "./rally.ts";
 import type { SnowSystem } from "./snow.ts";
 
+type SpraySource = Pick<
+  SnowSystem,
+  "detail" | "spray" | "tyreSnow" | "flow" | "roll" | "bankHeight"
+>;
 const { abs, min, max, sin, cos } = Math;
 const maxParticles = 640,
   moundLimit = 540;
@@ -107,9 +111,9 @@ export class RoadSpray {
       4294967296
     );
   }
-  step(r: Run, mask: SnowSystem, reduced: boolean) {
+  step(r: Run, mask: SpraySource, reduced: boolean) {
     const tr = r.track,
-      speed = min(35, abs(r.vd)),
+      speed = min(35, abs(r.travelSpeed)),
       scale = chassis[r.vehicle].scale;
     const wind = tr.weather(r.d) * 4,
       dt = 1 / 60;
@@ -191,8 +195,8 @@ export class RoadSpray {
         const out =
             side * (0.6 + this.random() * speed * (blade ? 0.55 : 0.23)),
           along = blade
-            ? r.vd * (0.43 + 0.58 * this.random())
-            : -r.vd * (0.07 + 0.3 * this.random());
+            ? r.travelSpeed * (0.43 + 0.58 * this.random())
+            : -r.travelSpeed * (0.07 + 0.3 * this.random());
         p.vx = c * out + h * along + r.vx * 0.31;
         p.vd = c * along - h * out;
         p.vy =
@@ -230,7 +234,13 @@ export class RoadSpray {
     this.chunks.setMatrixAt(this.chunks.count, m.matrix);
     this.chunks.setColorAt(this.chunks.count++, this.tint.setHex(colour));
   }
-  draw(r: Run, mask: SnowSystem, d: number, replay: boolean, reduced: boolean) {
+  draw(
+    r: Run,
+    mask: SpraySource,
+    d: number,
+    replay: boolean,
+    reduced: boolean,
+  ) {
     this.chunks.count = 0;
     let count = 0;
     for (const p of this.mounds) {
@@ -279,11 +289,17 @@ export class RoadSpray {
           );
         }
       }
-    if (!replay && mask.flow > 0.025 && !r.air && !r.recover && r.vd > 0.2) {
+    if (
+      !replay &&
+      mask.flow > 0.025 &&
+      !r.air &&
+      !r.recover &&
+      r.travelSpeed > 0.2
+    ) {
       const size = chassis[r.vehicle].scale,
         w = (r.gear.includes(3) ? 2.33 : 1.8) * size;
       const yaw = r.yaw,
-        phase = reduced ? 0 : r.d * 0.65;
+        phase = reduced ? 0 : r.track.openWorld ? r.time * 6 : r.d * 0.65;
       for (let j = 0; j < 32; j++) {
         const side = j % 2 ? 1 : -1,
           u = ((j * 0.5) / 16 + phase * 0.57) % 1;

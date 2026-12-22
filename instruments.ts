@@ -134,10 +134,14 @@ export class Instruments {
     }
     dial(167, Math.round(r.speed * 3.6), 130, "km/h");
     dial(793, Math.round(r.rpm / 10) * 10, 4000, "RPM");
-    const grade = Math.round(r.track.grade(r.d) * 100);
+    const grade = Math.round(
+      (r.track.openWorld ? Math.tan(r.pitch) : r.track.grade(r.d)) * 100,
+    );
     const warning = r.road === 3 || r.slip > 2;
     const gear =
-      r.vd < -0.1 || r.driveGear < 0 ? "R" : String(r.driveGear || "L");
+      r.travelSpeed < -0.1 || r.driveGear < 0
+        ? "R"
+        : String(r.driveGear || "L");
     rect(416, 51, 128, 116, accent, 16);
     print(gear, 480, 112, 96, "#10192a");
     print((grade > 0 ? "+" : "") + grade + "%", 480, 202, 43, accent);

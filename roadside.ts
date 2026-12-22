@@ -57,7 +57,7 @@ function neighbour(parent: Obj, coat: number) {
   });
   return { body, head, arms };
 }
-function family(a: Obj) {
+export function family(a: Obj) {
   const adult = neighbour(a, 0x18867f),
     child = neighbour(a, red);
   adult.body.position.x = -1.52;
@@ -93,7 +93,7 @@ function family(a: Obj) {
     head.rotation.z = 1.6 * (1 - build);
   };
 }
-function hound(a: Obj) {
+export function hound(a: Obj) {
   const dog = group(a);
   ball(dog, 0xab552e, 0, 0.66, 0, 0.37, 0.4, 0.7);
   for (const side of [-1, 1]) {
@@ -124,7 +124,7 @@ function hound(a: Obj) {
     dog.position.y = beat * 0.23 * max(0, sin(t * 8));
   };
 }
-function hare(a: Obj) {
+export function hare(a: Obj) {
   ball(a, 0xb5a69c, 0, 0.39, 0, 0.33, 0.36, 0.51);
   ball(a, white, 0, 0.42, 0.46, 0.17);
   ball(a, 0xd7c9b8, 0, 0.65, -0.35, 0.306);
@@ -170,7 +170,7 @@ function flock(a: Obj) {
     }
   };
 }
-function snowplough(a: Obj) {
+export function snowplough(a: Obj) {
   const wheels: Obj[] = [];
   for (const side of [-1, 1])
     for (const z of [-1, 1]) {

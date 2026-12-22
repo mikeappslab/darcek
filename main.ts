@@ -1,3 +1,5 @@
+import { menuGlobe } from "./menuGlobe";
+import { restore, type Ride } from "./trails";
 import {
   qualityNames,
   options,
@@ -61,6 +63,7 @@ let s = {
   en: false,
   version: 7,
   haul: locker(),
+  ride: undefined as Ride | undefined,
   quality: "auto" as Quality,
   cockpit: false,
   visual: {} as Preferences["visual"],
@@ -262,11 +265,19 @@ function render(page: string) {
   document.documentElement.lang = s.en ? "en" : "sk";
   document.title = t("Jurko zachraňuje Vianoce|Jurko Saves Christmas");
   inGame =
-    ["drive", "movie", "pause", "result", "fail", "card", "delivered"].includes(
-      page,
-    ) ||
+    [
+      "free",
+      "drive",
+      "movie",
+      "pause",
+      "result",
+      "fail",
+      "card",
+      "delivered",
+    ].includes(page) ||
     (["graphics", "gear", "lang"].includes(page) && inGame);
   cover.hidden = snow.hidden = inGame;
+  cover.classList.toggle("winterSky", page === "home");
   cover.classList.toggle("animated", page === "home" && !s.reduced);
   ui.className = page + (s.reduced ? " reduced" : "");
   game?.pause(page !== "drive" && page !== "movie");
@@ -350,8 +361,44 @@ function render(page: string) {
         )
         .join("") +
       "</div>" +
+      '<div class="moreModes">' +
+      b("free", "❄ Voľná jazda|❄ Free Ride", "freeBtn") +
       b("journal", "📖 Jurkov denník|📖 Jurko’s Journal", "journalBtn") +
+      "</div>" +
       "</main>";
+    const still =
+      s.reduced || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const globe = document.createElement(still ? "div" : "button");
+    globe.className = "snowGlobe";
+    globe.innerHTML = menuGlobe;
+    if (!still) {
+      globe.setAttribute(
+        "aria-label",
+        t("Zatras snežnou guľou|Shake the snow globe"),
+      );
+      globe.onclick = () => {
+        const illustration = globe.querySelector("svg")!;
+        if (illustration.getAnimations().length) return;
+        illustration.animate(
+          [0, -5, 4, -3, 2, 0].map((angle) => ({
+            transform: `rotate(${angle}deg)`,
+          })),
+          { duration: 580, easing: "ease-in-out" },
+        );
+        globe
+          .querySelector(".flurry")!
+          .animate(
+            [
+              { transform: "translateY(0)" },
+              { transform: "translate(-18px,-145px)", offset: 0.22 },
+              { transform: "translate(16px,-95px)", offset: 0.5 },
+              { transform: "translateY(0)" },
+            ],
+            { duration: 2100, easing: "ease-out" },
+          );
+      };
+    }
+    ui.append(globe);
   } else if (page === "lang")
     panel(
       "Jazyk / Language",
@@ -450,6 +497,8 @@ function render(page: string) {
         "  →  " +
         t(spec.destination) +
         "</div><p>" +
+        (spec.to - spec.from - 12) +
+        " m · " +
         t(spec.cargo) +
         " · " +
         t(spec.name) +
@@ -1166,7 +1215,9 @@ function garagePage() {
       ) +
       '</small></div></div><div class="row">' +
       back() +
-      b("play", "Trate →|Tracks →", "gold") +
+      (fromGarage === "free"
+        ? b("free", "Voľná jazda →|Free Ride →", "gold")
+        : b("play", "Trate →|Tracks →", "gold")) +
       "</div>",
   );
   game.display(state, el("preview") as HTMLCanvasElement);
@@ -1329,6 +1380,8 @@ function money(n: number) {
 }
 async function click(id: string) {
   if (busy) return;
+  if (screen === "garage" && fromGarage === "free" && id === "back")
+    id = "free";
   audio(s.sound, s.music, s.effects);
   tone(660, 0.09, 0.07);
   if (
@@ -1420,6 +1473,7 @@ async function click(id: string) {
   if (id === "pause" && game.run.outcome) return;
   if (
     drive ||
+    id === "free" ||
     id === "garage" ||
     id === "start" ||
     id === "replay" ||
@@ -1459,7 +1513,23 @@ async function click(id: string) {
         );
       } else if (!game.assets.ready(s.vehicle, s.quality))
         await game.assets.prepare(s.vehicle, s.quality);
-      if (id !== "garage") {
+      if (id === "free") {
+        const ride = (s.ride = restore(s.ride, s.vehicle, equipment(s.haul)));
+        if (screen === "garage" || !s.garage.includes(ride.vehicle)) {
+          ride.vehicle = s.vehicle;
+          if (!ride.trip) ride.tow = equipment(s.haul);
+        }
+        if (!game.assets.ready(ride.vehicle, s.quality))
+          await game.assets.prepare(ride.vehicle, s.quality);
+        render("free");
+        game.explore(s, ride, save, notify, (garage) => {
+          game.leaveRide();
+          if (garage) {
+            s.vehicle = ride.vehicle;
+            void click("garage");
+          } else render("home");
+        });
+      } else if (id !== "garage") {
         const intro =
           job < 0 && selected === 0 && !s.trial && (!s.seen || id === "replay");
         if (drive) {
@@ -1495,7 +1565,8 @@ async function click(id: string) {
           );
         render(!drive && intro ? "movie" : "drive");
       } else {
-        fromGarage = screen === "home" ? "home" : "play";
+        fromGarage =
+          screen === "free" ? "free" : screen === "home" ? "home" : "play";
         view = s.vehicle;
         tab = 0;
         draft = undefined;
@@ -1713,6 +1784,11 @@ ui.oninput = (e) => {
   }
 };
 ui.onclick = (e) => {
+  if (screen === "free") {
+    const id = (e.target as HTMLElement).closest("button")?.dataset.free;
+    if (id) game.roam?.action(id);
+    return;
+  }
   let id = (e.target as HTMLElement).closest("button")?.dataset.id;
   if (id) void click(id);
 };
@@ -1743,7 +1819,14 @@ window.addEventListener("keydown", (e) => {
   )
     click("start");
 });
+window.addEventListener("pagehide", () => {
+  if (screen === "free") save();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && screen === "free") game.roam?.pause();
+});
 window.addEventListener("blur", () => {
+  if (screen === "free") game.roam?.pause();
   if (screen === "drive" && !game.run.outcome) render("pause");
 });
 let ctx = snow.getContext("2d")!,

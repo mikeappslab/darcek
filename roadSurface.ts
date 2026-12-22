@@ -55,6 +55,9 @@ uniform vec4 grid;
 varying vec3 roadUV,terrainPos;
 varying float cover;
 vec4 imprint(vec2 p){
+ #ifdef VALLEY
+ return texture2D(marks, (terrainPos.xz-grid.xy)*grid.z+grid.w);
+ #else
  float res=grid.z;
  float d=(p.y-grid.w)*res;float cols=grid.x/(16.*res);
  if(abs(p.x)>=8.||d<0.||d>=grid.y*cols)return vec4(0.);
@@ -62,6 +65,7 @@ vec4 imprint(vec2 p){
  vec2 at=vec2(mod(tile,cols)*16.*res+clamp((8.+p.x)*res+.5,.5,16.*res-.5),
   floor(tile/cols)*32.*res+min(mod(d,32.*res)+.5,32.*res-.5));
  return texture2D(marks,at/grid.xy);
+ #endif
 }
 float relief(vec4 tr,float depth){
  return depth*(1.-tr.a)*(.093-.054*tr.r)-tr.r*.02-tr.b*.011+tr.g*.185;
@@ -71,6 +75,13 @@ export const colour = `
 #include <color_fragment>
 vec2 pos=terrainPos.xz+terrainPos.y*vec2(.31,.67);
 float kind=roadUV.z;
+#ifdef VALLEY
+// Use a continuous shoulder distance so a snow/asphalt transition never
+// samples the intermediate material IDs (ice, gravel or mud).
+float edge=roadUV.x;
+kind=floor(kind+.5);
+if(edge>0.)kind=5.;
+#endif
 float nearFade=1.-smoothstep(9.,44.,length(vViewPosition));
 vec4 tr=imprint(roadUV.xy);
 vec4 noiseTile=texture2D(grainMap,pos/4.7);
@@ -81,6 +92,18 @@ float patchiness=driftTile.b-.5;
 float mud=1.-step(.4,abs(kind-4.));
 float snowAmount=clamp(cover*(1.+.5*patchiness+.24*clod),0.,1.);
 float powder=smoothstep(.02,.53,snowAmount)*(1.-tr.a);
+#ifdef VALLEY
+if(kind!=3. && kind!=6.){
+ float track=1.-smoothstep(.19,.62,abs(roadUV.y-1.12));
+ float verge=smoothstep(-1.25,.25,edge+clod*.56+patchiness*.46);
+ powder=mix(powder*(1.-track*.43),1.-tr.a,verge);
+ diffuseColor.rgb*=1.-.19*track;
+ if(kind==0.){
+ float stripe=(1.-smoothstep(.06,.13,abs(edge+1.08+grit*.045)))*.68;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,.89,.83),stripe);
+ }
+}
+#endif
 float poolWater=0.;
 float rut=tr.r*.34+tr.b*.21;
 diffuseColor.rgb*=1.+(.2*grit+.18*clod)*nearFade+.12*patchiness;

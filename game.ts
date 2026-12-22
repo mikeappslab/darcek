@@ -1,3 +1,4 @@
+import { freeRide } from "./freeRide";
 import { wagon, loadingBays } from "./wagon.ts";
 import {
   towPose,
@@ -190,6 +191,8 @@ export function create(
     );
     dust.instanceColor!.needsUpdate = true;
   }
+  let roam: ReturnType<typeof freeRide> | undefined,
+    exploring = false;
   let level: ReturnType<typeof landscape>,
     run: Run,
     low = false,
@@ -335,6 +338,12 @@ export function create(
     instant = true;
   }
   window.addEventListener("keydown", (e) => {
+    if (exploring) {
+      if (!e.repeat) roam!.key(e.code);
+      if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+      keys.add(e.code);
+      return;
+    }
     if (!paused && movie === "end" && ["KeyW", "ArrowUp"].includes(e.code)) {
       keys.add(e.code);
       e.preventDefault();
@@ -371,7 +380,7 @@ export function create(
   });
   window.addEventListener("keyup", (e) => keys.delete(e.code));
   window.addEventListener("pointerdown", (e) => {
-    if (paused || movie === "intro") return;
+    if (!exploring && (paused || movie === "intro")) return;
     let a = (e.target as HTMLElement).closest<HTMLElement>("[data-key]");
     if (a) {
       e.preventDefault();
@@ -1035,17 +1044,7 @@ export function create(
     }
     if (r.outcome === "crash") body.rotation.x += 0.26 * sin(ending * 12);
 
-    car.wheels.forEach((q, i) => {
-      q.rotation.order = "YXZ";
-      q.rotation.y =
-        i % 2 || r.running.pair[0].tyre === 6
-          ? 0
-          : -r.turn *
-            (r.vehicle === 5 ? 0.15 : 0.41) *
-            (1 + (i < 2 ? -1 : 1) * r.turn * 0.12);
-      q.rotation.x = -r.wheels[i].spin;
-      q.position.y = r.running.radii[i % 2] + r.wheels[i].compression;
-    });
+    rig.poseWheels(r);
     driver.head.rotation.y = win
       ? 0.53 * sin(ending * 5)
       : -r.turn * 0.43 +
@@ -1655,6 +1654,10 @@ export function create(
     let dtReal = (ms - time) * 0.001,
       dt = min(0.099, dtReal);
     time = ms;
+    if (exploring) {
+      roam!.frame(dt);
+      return;
+    }
     if (preview) {
       if (
         rotatePreview &&
@@ -1795,6 +1798,23 @@ export function create(
   requestAnimationFrame(frame);
   return {
     assets,
+    explore(...args: Parameters<ReturnType<typeof freeRide>["start"]>) {
+      preview = false;
+      garageCanvas = undefined;
+      resizeBay = undefined;
+      renderer.domElement.hidden = false;
+      roam ??= freeRide(pipeline, t, held, clear, renderer);
+      roam.start(...args);
+      exploring = true;
+    },
+    leaveRide() {
+      exploring = false;
+      clear();
+      motor(-1);
+    },
+    get roam() {
+      return roam;
+    },
     start,
     blade,
     horn,

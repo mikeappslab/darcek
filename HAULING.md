@@ -16,9 +16,23 @@ Choose the green job button on an unlocked stage to start a delivery. An owned m
 | 1 · Christmas Village | Market to workshop | Three presents | 200 | 80 |
 | 2 · Frozen Farm | Meadow to barn | Two hay bales | 300 | 100 |
 | 6 · Lumberjack Valley | Timber yard to sawmill | Three logs | 450 | 120 |
-| 14 · Blizzard Pass | Village depot to road crew | Grit | 550 | 140 |
+| 14 · Blizzard Pass | Pass depot to road crew | Grit | 550 | 140 |
 
-The last job returns to the village. The tipper unloads through its rear gate. The approach slows automatically in each bay. Park the trailer inside the markers, or reverse to approach again. A recovery keeps the load. A restart returns to pickup. Leaving early keeps the reward available. Completed jobs can be repeated for fun. The four first completions add 440 coins independently of the 1,020 available lesson coins.
+Deliveries now start at the beginning of each story route. Load 12 m from the start and haul the cargo to the finish. Delivery roads continue across the race jumps. The tipper unloads through its rear gate. The approach slows automatically in each bay. Park the trailer inside the markers, or reverse to approach again. A recovery keeps the load. A restart returns to pickup. Leaving early keeps the reward available. Completed jobs can be repeated for fun. The four first completions add 440 coins independently of the 1,020 available lesson coins.
+
+## Free Ride · Voľná jazda
+
+Choose Free Ride on the main menu. The garage sits on the left of the home village street. Stop nearby and press **E** or tap the gold prompt. The garage, upgrades and wallet are shared with the campaign.
+
+- Use **WASD**, the arrows or touch controls to steer, drive and reverse. **Space** brakes and **Shift** boosts. With a plough fitted, use **P** to lower the blade before clearing drifts and raise it after the pass. **C** changes the camera, **H** honks and **L** switches the headlights.
+- Open **J** or **Jobs** to accept or cancel a contract. The first marked stop supplies any required trailer. Use **E** at each stop. The time bonus starts after pickup. Even a late or damaged shipment earns base pay. Slow down off road and straighten the trailer inside the gold circle.
+- Tap the minimap or press **M** for the valley map. Pick a destination when off duty. During a job, follow the gold trail. Explore the shore and woods for hidden routes. The narrow forest trail stays out of towing directions.
+- **R** returns the rig to a road with its load. Recovery costs 10 condition points during a job, or 20 for fragile cargo, before protection upgrades. Use **Esc** for the pause menu and touch recovery.
+- Your browser saves the rig, cargo, transfer, job, time left and discoveries under `ride` in the same local save. Jobs pay on every completion. They leave story unlocks alone.
+
+Free Ride uses the Normal story driving model regardless of campaign difficulty. Reverse assistance uses speed along the tractor’s heading so it works in any direction.
+
+Run `node trails.test.mjs` to compare handling across tractors, surfaces and loads. Run `npm run free:views` for the two-way road, snow imprint and contract checks. After `npm run offline`, run `npm run free:offline` for the standalone browser checks.
 
 ## Simulation
 

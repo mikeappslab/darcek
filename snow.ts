@@ -130,63 +130,14 @@ export class SnowSystem {
     this.texture.dispose();
   }
   material() {
-    const m = new T.MeshStandardMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      roughness: 0.79,
+    return snowMaterial({
+      marks: this.marks,
+      grid: this.grid,
+      detail: this.detail,
+      beam: this.beam,
+      reach: this.reach,
+      spindrift: this.spindrift,
     });
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.marks = this.marks;
-      shader.uniforms.grid = this.grid;
-      shader.uniforms.spindrift = this.spindrift;
-      shader.uniforms.grainMap = { value: roadNoise() };
-      shader.uniforms.detail = this.detail;
-      shader.uniforms.beam = this.beam;
-      shader.uniforms.reach = this.reach;
-      shader.vertexShader =
-        shared +
-        "attribute vec3 station;attribute float snowCover;\n" +
-        shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
- roadUV=station;terrainPos=position;cover=snowCover;
- if(detail>0.){vec4 tr=imprint(station.xy);transformed.y+=relief(tr,cover);}`,
-        );
-      shader.fragmentShader =
-        shared +
-        "uniform vec4 beam;uniform float reach;uniform sampler2D grainMap;uniform vec3 spindrift;\n" +
-        shader.fragmentShader
-          .replace("#include <color_fragment>", colour)
-          .replace("#include <normal_fragment_maps>", normals)
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>
- if(abs(kind-3.)<.5)roughnessFactor=.18;else if(mud>.5)roughnessFactor=mix(.68,.16,poolWater);
- roughnessFactor=mix(roughnessFactor,.88,powder)-tr.r*.095;
- roughnessFactor=max(.11,roughnessFactor-.19*tr.a*(1.-powder));`,
-          )
-          .replace(
-            "#include <opaque_fragment>",
-            `
- // Wide dipped-beam spill. Preserve the underlying surface colour and ruts.
- if(reach>0.){
-   vec2 delta=terrainPos.xz-beam.xy;
-   float ahead=dot(delta,beam.zw);
-   float across=abs(dot(delta,vec2(-beam.w,beam.z)));
-   float width=1.84+max(0.,ahead)*.33;
-   float pool=(1.-smoothstep(.12,1.,across/width))*smoothstep(2.35,6.8,ahead)*(1.-smoothstep(reach*.36,reach,ahead));
-   outgoingLight+=pool*vec3(1.,.79,.49)*min(vec3(.29),sqrt(max(vec3(.0),diffuseColor.rgb))*.51);
- }
- if(spindrift.y>.03){
-   vec2 slip=terrainPos.xz-spindrift.x*vec2(8.,2.8);
-   vec2 uv=vec2(dot(slip,vec2(.945,.326))*.029,dot(slip,vec2(-.326,.945))*.089);
-   vec4 veil=texture2D(grainMap,uv);
-   outgoingLight=mix(outgoingLight,vec3(.69,.8,.93),nearFade*spindrift.y*(.135+.184*spindrift.z)*smoothstep(.41,.8,veil.b+.12*veil.g));
- }
- #include <opaque_fragment>`,
-          );
-    };
-    return m;
   }
   private row(v: number) {
     const { x: width, y: height, z: res } = this.grid.value;
@@ -496,4 +447,75 @@ export class SnowSystem {
       this.dirty.clear();
     }
   }
+}
+
+// Both road layouts use identical surface grain, relief, ice and headlight shaders.
+export function snowMaterial(
+  inputs: Pick<
+    SnowSystem,
+    "grid" | "detail" | "beam" | "reach" | "spindrift"
+  > & { marks: { value: T.DataTexture } },
+  world = false,
+) {
+  const m = new T.MeshStandardMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    roughness: 0.79,
+  });
+  if (world) m.defines = { ...m.defines, VALLEY: 1 };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.marks = inputs.marks;
+    shader.uniforms.grid = inputs.grid;
+    shader.uniforms.spindrift = inputs.spindrift;
+    shader.uniforms.grainMap = { value: roadNoise() };
+    shader.uniforms.detail = inputs.detail;
+    shader.uniforms.beam = inputs.beam;
+    shader.uniforms.reach = inputs.reach;
+    shader.vertexShader =
+      shared +
+      "attribute vec3 station;attribute float snowCover;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+ roadUV=station;terrainPos=position;cover=snowCover;
+ #ifdef VALLEY
+ terrainPos=(modelMatrix*vec4(position,1.)).xyz;
+ #endif
+ if(detail>0.){vec4 tr=imprint(roadUV.xy);transformed.y+=relief(tr,cover);}`,
+      );
+    shader.fragmentShader =
+      shared +
+      "uniform vec4 beam;uniform float reach;uniform sampler2D grainMap;uniform vec3 spindrift;\n" +
+      shader.fragmentShader
+        .replace("#include <color_fragment>", colour)
+        .replace("#include <normal_fragment_maps>", normals)
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+ if(abs(kind-3.)<.5)roughnessFactor=.18;else if(mud>.5)roughnessFactor=mix(.68,.16,poolWater);
+ roughnessFactor=mix(roughnessFactor,.88,powder)-tr.r*.095;
+ roughnessFactor=max(.11,roughnessFactor-.19*tr.a*(1.-powder));`,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+ // Wide dipped-beam spill. Preserve the underlying surface colour and ruts.
+ if(reach>0.){
+   vec2 delta=terrainPos.xz-beam.xy;
+   float ahead=dot(delta,beam.zw);
+   float across=abs(dot(delta,vec2(-beam.w,beam.z)));
+   float width=1.84+max(0.,ahead)*.33;
+   float pool=(1.-smoothstep(.12,1.,across/width))*smoothstep(2.35,6.8,ahead)*(1.-smoothstep(reach*.36,reach,ahead));
+   outgoingLight+=pool*vec3(1.,.79,.49)*min(vec3(.29),sqrt(max(vec3(.0),diffuseColor.rgb))*.51);
+ }
+ if(spindrift.y>.03){
+   vec2 slip=terrainPos.xz-spindrift.x*vec2(8.,2.8);
+   vec2 uv=vec2(dot(slip,vec2(.945,.326))*.029,dot(slip,vec2(-.326,.945))*.089);
+   vec4 veil=texture2D(grainMap,uv);
+   outgoingLight=mix(outgoingLight,vec3(.69,.8,.93),nearFade*spindrift.y*(.135+.184*spindrift.z)*smoothstep(.41,.8,veil.b+.12*veil.g));
+ }
+ #include <opaque_fragment>`,
+        );
+  };
+  return m;
 }

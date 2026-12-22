@@ -171,6 +171,19 @@ export function machine(scene: T.Scene) {
     }
   }
   return {
+    poseWheels(r: import("./rally").Run) {
+      car.wheels.forEach((q, i) => {
+        q.rotation.order = "YXZ";
+        q.rotation.y =
+          i % 2 || r.running.pair[0].tyre === 6
+            ? 0
+            : -r.turn *
+              (r.vehicle === 5 ? 0.15 : 0.41) *
+              (1 + (i < 2 ? -1 : 1) * r.turn * 0.12);
+        q.rotation.x = -r.wheels[i].spin;
+        q.position.y = r.running.radii[i % 2] + r.wheels[i].compression;
+      });
+    },
     liftBlade,
     car,
     finish,

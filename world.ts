@@ -47,7 +47,7 @@ function ornament(
   mesh.userData.garland = true;
 }
 const plank = 0x875041;
-function pine(a: Obj, s: number, lit = false, ornaments = lamps) {
+export function pine(a: Obj, s: number, lit = false, ornaments = lamps) {
   // Independent aspect ratios and uneven layers break up repeated silhouettes.
   const variation = sin(a.position.z * 8.351 + a.position.x * 1.14);
   a.scale.set(s, s * (1 + 0.21 * variation), s);
@@ -93,7 +93,7 @@ function pine(a: Obj, s: number, lit = false, ornaments = lamps) {
 }
 // Secondary rows keep the same scalloped outline and snow caps with
 // fewer triangles. Their lower branches are mostly hidden by nearby trees.
-function forestFir(a: Obj, size: number) {
+export function forestFir(a: Obj, size: number) {
   a.scale.setScalar(size);
   cyl(a, plank, 0, 1.15, 0, 0.22, 2.4);
   for (let i = 0; i < 3; i++) {
@@ -103,7 +103,7 @@ function forestFir(a: Obj, size: number) {
     peak(a, white, 0, y + 0.61, 0, r * 0.86, 3.48);
   }
 }
-function house(a: Obj, color: number, big = false) {
+export function house(a: Obj, color: number, big = false) {
   let h = big ? 6 : 3.85;
   box(a, color, 0, h / 2, 0, 8, h, 7);
   box(a, brown, 0, 0.36, 0, 8.26, 0.72, 7.22);

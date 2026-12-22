@@ -387,7 +387,15 @@ export function wagon(parent: Obj, option: Tow) {
         c.setHex([0x875639, 0xd19357, 0xffcf97, 0xac8861][i % 4]),
       );
   }
-  function draw(p: TowPose, loaded: boolean, phase = 0, u = 0, air = false) {
+  function draw(
+    p: TowPose,
+    loaded: boolean,
+    phase = 0,
+    u = 0,
+    air = false,
+    delivered = 0,
+    share = 1,
+  ) {
     root.position.set(p.x, p.y, p.z);
     root.rotation.set(p.pitch, -p.yaw, p.roll, "YXZ");
     suspension.position.y = -p.sag;
@@ -427,9 +435,13 @@ export function wagon(parent: Obj, option: Tow) {
     for (let i = 0; i < loads.length; i++) {
       const a = loads[i],
         n = loads.length;
-      const step = u * n - (phase === 2 ? n - 1 - i : i);
+      // Multi-stop contracts leave the remaining packages on the deck.
+      const removed = Math.round(n * delivered);
+      const portion = Math.round(n * (delivered + share)) - removed;
+      const step =
+        phase === 2 ? removed + u * portion - (n - 1 - i) : u * n - i;
       const f = phase === 1 ? 1 - smooth(step) : phase === 2 ? smooth(step) : 0;
-      a.visible = phase ? f < 1 : loaded;
+      a.visible = phase ? f < 1 : loaded && (index === 3 || i < n - removed);
       const x = index === 2 ? (i === 2 ? 0 : i === 0 ? -0.51 : 0.51) : 0;
       const z =
         index === 2 || index === 3
@@ -447,11 +459,14 @@ export function wagon(parent: Obj, option: Tow) {
       if (index === 3) {
         if (phase === 2) {
           // Retreat down the bed in local coordinates. Only separated grains cross the lip.
-          const left = 1 - smooth((u - 0.18) * 1.85);
+          const left = 1 - delivered - share * smooth((u - 0.18) * 1.85);
           a.visible = left > 0.001;
           a.scale.set(1, Math.sqrt(left), left);
           a.position.set(0, 0.15, -D * 0.5 * left);
-        } else a.scale.setScalar(1);
+        } else {
+          a.scale.set(1, Math.sqrt(1 - delivered), 1 - delivered);
+          a.position.z *= 1 - delivered;
+        }
       }
       if (step >= 0 && step <= 1 && helper.visible) {
         const cx = a.position.x,

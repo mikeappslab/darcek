@@ -148,7 +148,11 @@ console.log(
 );
 function start(v, index, owned = false) {
   const tr = new Track(trailers[index].map);
+  assert.equal(tr.id, trailers[index].stage);
+  assert.equal(tr.length, trailers[index].to);
+  assert.ok(tr.ramps.length > 0);
   prepareJob(tr);
+  assert.equal(tr.ramps.length, 0);
   const loan = equipment(
     owned ? locker({ ...garage, owned: [0, 1, 2, 3] }) : locker(),
     index,
@@ -165,7 +169,7 @@ function start(v, index, owned = false) {
 function job(v, i, owned) {
   const r = start(v, i, owned);
   let transfers = 0;
-  for (let f = 0; f < 6000 && !r.outcome; f++) {
+  for (let f = 0; f < 18000 && !r.outcome; f++) {
     if (!r.job.phase && r.job.canPark(r)) {
       transfers++;
       r.job.action(r);
@@ -198,6 +202,8 @@ for (let i = 0; i < 4; i++) {
   r.job.action(r);
   r.job.action(r);
   r.step(idle);
+  while (r.checkpoint <= 12 && r.time < 90) r.step(pilot(r));
+  assert.ok(r.checkpoint > 12);
   r.fail("fall");
   for (let j = 0; j < 93; j++) r.step(idle);
   assert.ok(r.job.loaded && r.tow.config.loaded);

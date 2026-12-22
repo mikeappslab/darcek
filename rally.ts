@@ -94,6 +94,9 @@ export type Controls = {
 // d is distance along the route, x is lateral displacement. Integrate the
 // heading at metre intervals so bends can turn through 180 degrees.
 export class Track {
+  get openWorld(): boolean {
+    return false;
+  }
   spec: (typeof stages)[number];
   length;
   bridge;
@@ -225,6 +228,12 @@ export class Track {
     const s = (this.spec = stages[id]);
     this.length = lengths[id];
     this.side = id % 2 ? -1 : 1;
+    if (this.openWorld) {
+      this.fork = this.bridge = this.merge = this.jump = this.event = Infinity;
+      this.elevation = new Float64Array();
+      this.woods = new Uint8Array();
+      return;
+    }
     if (drive && (practice || drive === "quiet")) {
       this.fork = this.bridge = this.merge = this.jump = this.event = 0;
       this.woods = new Uint8Array();
@@ -862,6 +871,13 @@ export class Run {
   transfer = 0;
   private hold = 0;
   private shiftLock = 0;
+  // Race velocity follows the lane. In the valley the axes stay fixed to the map.
+  get travelSpeed() {
+    return this.track.openWorld
+      ? this.vx * sin(this.yaw) + this.vd * cos(this.yaw)
+      : this.vd;
+  }
+  cargoMass = 0;
   private drivetrain(
     pedal: number,
     braking: boolean,
@@ -877,7 +893,7 @@ export class Run {
     const ratios = [0.27, 0.39, 0.61, 0.82, 1.08];
     const pull = clamp(hill * 1.6, 0, 0.4) * this.throttle;
     let next = this.driveGear;
-    if (pedal < 0 && this.vd < 0.4) next = -1;
+    if (pedal < 0 && this.travelSpeed < 0.4) next = -1;
     else if (next < 0 && pedal > 0) next = 1;
     else if (next >= 0) {
       if (hill > 0.23 && speed < 0.32) next = 0;
@@ -898,7 +914,7 @@ export class Run {
     }
     const ratio = ratios[Math.max(0, this.driveGear)];
     this.engineBrake =
-      !braking && !pedal && this.vd > 0 ? clamp(-hill * 2.7, 0, 1) : 0;
+      !braking && !pedal && this.travelSpeed > 0 ? clamp(-hill * 2.7, 0, 1) : 0;
     const engine = clamp(
       speed / ratio +
         0.12 * this.throttle +
@@ -1023,6 +1039,7 @@ export class Run {
     this.lowering = this.equippedBlade && startsInSnow(track, this.d);
     this.bladeLift = this.lowering ? 0 : 1;
     if (tow && (!trial || track.practice)) this.tow = new Hitch(this, tow);
+    if (track.openWorld) return;
     track.layout(trial);
     for (const lane of [track.main, track.main.shortcut!]) {
       for (const swarm of lane.swarms) {
@@ -1322,7 +1339,7 @@ export class Run {
       !brake &&
       gas >= 0 &&
       !this.air &&
-      this.vd >= 0
+      this.travelSpeed >= 0
     ) {
       this.boost = 5;
       this.award("Raketový štart!|Blast off!");
@@ -1418,7 +1435,10 @@ export class Run {
     this.road = tr.surface(this.x, this.d);
     let forward = this.vx * sn + this.vd * cs,
       side = this.vx * cs - this.vd * sn;
-    this.drivetrain(gas, brake, tr.grade(this.d) * cs, dt);
+    const hill = tr.openWorld
+      ? (fl.height + fr.height - rl.height - rr.height) / (4 * half)
+      : tr.grade(this.d) * cs;
+    this.drivetrain(gas, brake, hill, dt);
     const response =
       (this.vehicle === 5 ? 7.3 : this.vehicle === 2 ? 10 : 9) /
       Math.sqrt(spec.mass);
@@ -1454,11 +1474,13 @@ export class Run {
       const stop = brake || gas * forward < -0.4;
       const drive = has(5);
       const power =
-        (car.power / Math.sqrt(spec.mass) / (1 + (job?.mass ?? 0))) *
+        (car.power /
+          Math.sqrt(spec.mass) /
+          (1 + (job?.mass ?? this.cargoMass))) *
         (this.boost ? 1.8 : 1) *
         (has(2) ? 1.35 : 1) *
         (1 - rough * (drive ? 0.04 : 0.36));
-      const hill = tr.grade(this.d) * cs;
+
       const climbing = hill * (gas || Math.sign(forward));
       const traction = min(1, 0.62 + grip * 0.38 + (drive ? 0.23 : 0));
       const strain = clamp(
@@ -1489,7 +1511,9 @@ export class Run {
       if (v > 0.25 || gas) forward -= gravity * dt;
       if (stop || !gas) {
         const braking =
-          ((car.brake * 0.56) / spec.mass / (1 + (job?.mass ?? 0) * 0.62)) *
+          ((car.brake * 0.56) /
+            spec.mass /
+            (1 + (job?.mass ?? this.cargoMass) * 0.62)) *
           (has(3) ? 1.35 : 1) *
           p.brake *
           (0.28 + 0.72 * grip) *
@@ -1743,10 +1767,15 @@ export class Run {
         (1 - Math.exp(-dt * (wheel.contact ? 32 : 4)));
       wheel.spin += (wheel.velocity * dt) / (radius * spec.scale);
     }
+    if (tr.openWorld) return;
     if (tr.danger(this.x, this.d)) {
       this.fail("fall");
       return;
     }
+    if (!tr.fast && (!job || job.loaded))
+      for (const d of tr.checkpoints)
+        if (d <= this.d && d > this.checkpoint && !this.air)
+          this.checkpoint = d;
     if (job) {
       if (this.d < job.spec.from - 2 || this.d > job.stop + 4) {
         this.d = clamp(this.d, job.spec.from - 2, job.stop + 4);
@@ -1756,10 +1785,6 @@ export class Run {
         this.vd = this.vx = 0;
       return;
     }
-    if (!tr.fast)
-      for (const d of tr.checkpoints)
-        if (d <= this.d && d > this.checkpoint && !this.air)
-          this.checkpoint = d;
     if (
       this.furthest < tr.bridge &&
       previousD < tr.bridge &&

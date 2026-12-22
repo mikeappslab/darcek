@@ -2220,3 +2220,284 @@ button[hidden] {
     padding: 1px 3px;
   }
 }
+
+.moreModes {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  font-size: 1.55em;
+}
+.moreModes .journalBtn {
+  margin: 0;
+}
+.freeBtn {
+  background: linear-gradient(#138f85, #04525f);
+  border-color: #95f8dc;
+  white-space: nowrap;
+}
+.free {
+  touch-action: none;
+  font-size: clamp(13px, 1.25vw, 19px);
+}
+.rideBar,
+.rideTools,
+#rideBottom {
+  position: absolute;
+  display: flex;
+  gap: 0.55em;
+  align-items: flex-start;
+}
+.rideBar {
+  top: 2.5vh;
+  left: 2vw;
+}
+.rideTools {
+  right: 2vw;
+  top: 2.5vh;
+}
+.free button:not(.pad button) {
+  padding: 0.55em 0.76em;
+  min-height: 40px;
+}
+.free .rideBar button.mini {
+  position: relative;
+  width: clamp(112px, 21vh, 210px);
+  aspect-ratio: 1;
+  border: 3px solid #d5faff;
+  border-radius: 26%;
+  padding: 0;
+  overflow: hidden;
+}
+.free canvas {
+  position: static;
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.mini small {
+  position: absolute;
+  bottom: 3px;
+  right: 15%;
+  color: #ffe397;
+}
+#trip,
+#rideSpeed,
+.ridePanel {
+  background: linear-gradient(150deg, #102f52f2, #091e3bef);
+  border: 1px solid #a2dcfa85;
+  box-shadow: 0 6px 20px #14263e35;
+  border-radius: 18px;
+  padding: 0.65em 1em;
+}
+#trip {
+  line-height: 1.55;
+}
+#trip strong {
+  color: #ffdc71;
+}
+#trip span {
+  display: inline-block;
+  color: #ffda4f;
+  rotate: -90deg;
+}
+#rideBottom {
+  bottom: 4vh;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  white-space: nowrap;
+  flex-direction: column-reverse;
+}
+#rideBottom .gold {
+  font-size: 1.12em;
+}
+#rideOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: #061d3d8c;
+  display: grid;
+  place-items: center;
+  touch-action: pan-y;
+}
+.ridePanel {
+  pointer-events: auto;
+  position: relative;
+  max-height: 92vh;
+  width: min(760px, 94vw);
+  overflow: auto;
+  padding: 1.5em;
+  text-align: center;
+  border: 2px solid #8cc6df;
+}
+.ridePanel h2 {
+  margin: 0.25em 1em;
+  color: #ffda68;
+  font-size: 1.9em;
+}
+.ridePanel .closeRide {
+  float: right;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.ridePanel.map {
+  display: flex;
+  align-items: flex-start;
+  width: fit-content;
+  gap: 1em;
+}
+.ridePanel.map .closeRide {
+  order: 3;
+}
+.free #bigMap {
+  width: min(78vh, 62vw);
+  border-radius: 1em;
+}
+.rideList {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.65em;
+}
+.map .rideList {
+  width: 12em;
+  display: grid;
+}
+.jobList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1em;
+}
+.jobList article {
+  background: #21517b;
+  border-radius: 16px;
+  padding: 1em;
+  line-height: 1.55;
+}
+.jobList strong {
+  color: #ffdb78;
+  font-size: 1.12em;
+}
+.jobList p {
+  font-weight: 600;
+  margin: 0.55em;
+}
+.jobList button {
+  margin-top: 0.65em;
+}
+@media (max-width: 680px) {
+  .rideBar {
+    top: calc(3vh + 47px);
+  }
+  .rideTools {
+    top: 1vh;
+  }
+  .ridePanel.map {
+    display: block;
+    width: 94vw;
+  }
+  .free #bigMap {
+    width: 100%;
+  }
+  .map .rideList {
+    width: auto;
+    display: flex;
+    margin-top: 1em;
+  }
+  .moreModes {
+    font-size: 1.8em;
+  }
+}
+@media (max-height: 500px) {
+  .free .rideBar button.mini {
+    width: 92px;
+  }
+  #rideBottom {
+    bottom: 2vh;
+  }
+  .ridePanel {
+    padding: 0.8em;
+  }
+  .moreModes button {
+    padding: 5px 9px;
+  }
+}
+#rideOverlay[hidden] {
+  display: none;
+}
+
+#cover.winterSky {
+  background:
+    radial-gradient(ellipse at 73% 50%, #56cde488, transparent 44%),
+    radial-gradient(ellipse at 15% 0%, #274888, transparent 55%),
+    linear-gradient(#07183e, #123869 69%, #091d43);
+}
+#cover.winterSky::before {
+  background: radial-gradient(ellipse at 72% 45%, #68fff94a, transparent 40%);
+}
+.home .snowGlobe {
+  position: absolute;
+  width: min(49vw, 87vh);
+  aspect-ratio: 640/660;
+  top: 52%;
+  left: 72%;
+  transform: translate(-50%, -50%);
+  transition: none;
+  filter: none;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 48%;
+  padding: 0;
+}
+.snowGlobe svg {
+  transform-origin: 50% 91%;
+  display:block;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.home:not(.reduced) .sparkles,
+.home:not(.reduced) .lamp {
+  animation: hearth 2s ease-in-out infinite alternate;
+}
+.home:not(.reduced) .lamp {
+  animation-delay: -1.6s;
+}
+ .home .tools {
+  z-index: 1;
+}
+@media (max-aspect-ratio:6/5) and (orientation:landscape) {
+  .home .menu {
+    left:29%;
+    width:55vw;
+    font-size:1.28vw;
+  }
+  .home .snowGlobe {
+    left: 78%;
+    width: 43vw;
+  }
+}
+@media (orientation:landscape) and (max-height:600px) {
+  .home .snowGlobe {
+    top:56%;
+    width:min(46vw,77vh);
+  }
+}
+@media (orientation:portrait) {
+  .home .menu {
+    top: 65%;
+    width: 94vw;
+    left:50%;
+    font-size:min(2.12vw,1.08vh);
+  }
+  .home .snowGlobe {
+    left:50%;
+    top:max(19vh, calc(11vh + 54px));
+    width:min(57vw,24vh,calc(34vh - 60px));
+  }
+  #cover.winterSky {
+    background:radial-gradient(ellipse at 50% 19%, #3985a9,transparent 42%),linear-gradient(#07183e,#16396b 65%,#0b2148);
+  }
+}

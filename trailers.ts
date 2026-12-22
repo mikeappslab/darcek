@@ -1,3 +1,4 @@
+import { lengths } from "./journey.ts";
 import type { Run, Track } from "./rally.ts";
 import { chassis } from "./content.ts";
 
@@ -9,9 +10,6 @@ export const trailers = [
     price: 200,
     reward: 80,
     stage: 0,
-    map: 0,
-    from: 170,
-    to: 325,
     length: 3.98,
     deck: 3.22,
     mass: 0.13,
@@ -27,9 +25,6 @@ export const trailers = [
     price: 300,
     reward: 100,
     stage: 1,
-    map: 1,
-    from: 180,
-    to: 360,
     length: 4.65,
     deck: 4.24,
     mass: 0.2,
@@ -45,9 +40,6 @@ export const trailers = [
     price: 450,
     reward: 120,
     stage: 5,
-    map: 5,
-    from: 185,
-    to: 380,
     length: 4.9,
     deck: 4.48,
     mass: 0.32,
@@ -63,9 +55,6 @@ export const trailers = [
     price: 550,
     reward: 140,
     stage: 13,
-    map: 0,
-    from: 745,
-    to: 890,
     length: 4.24,
     deck: 3.52,
     mass: 0.28,
@@ -74,7 +63,12 @@ export const trailers = [
     destination: "Cestári|Road crew",
     cargo: "Posyp|Grit",
   },
-];
+].map((spec) => ({
+  ...spec,
+  map: spec.stage,
+  from: 0,
+  to: lengths[spec.stage],
+}));
 export const paints = [
   0xcb2536, 0x1265b8, 0x07826a, 0xff9f16, 0x8e44c9, 0xf5f2e3,
 ];
@@ -180,7 +174,7 @@ export class Hitch {
     this.lane = run.track;
     this.update(run, 1 / 60, true);
   }
-  update(run: Run, dt: number, reset = false) {
+  update(run: Run, dt: number, reset = false, initialYaw?: number) {
     const p = this.current,
       track = run.track,
       k = chassis[run.vehicle].scale;
@@ -201,7 +195,7 @@ export class Hitch {
       dz = p.z - this.prev.z,
       rear = yaw - joint;
     if (reset || hypot(dx, dz) > 3) {
-      p.yaw = rear;
+      p.yaw = initialYaw ?? rear;
       reset = true;
       this.vy = 0;
       this.air = false;
@@ -215,8 +209,8 @@ export class Hitch {
       );
       p.yaw += turn;
       const delta = wrap(rear - p.yaw);
-      if (run.vd < -0.05)
-        p.yaw += delta * min(0.32, -run.vd * dt * (0.31 + abs(delta)));
+      if (run.travelSpeed < -0.05)
+        p.yaw += delta * min(0.32, -run.travelSpeed * dt * (0.31 + abs(delta)));
       p.yaw += delta - limit(delta, run.running.dual ? 0.66 : 0.86);
     }
     this.articulation = wrap(rear - p.yaw);
@@ -348,6 +342,8 @@ export class Delivery {
 // Delivery sessions get a fresh road instance, independent of the race cache.
 export function prepareJob(track: Track) {
   for (const lane of [track, track.shortcut!]) {
+    // The delivery road continues at grade across race jumps.
+    lane.ramps = [];
     lane.swarms = [];
     lane.hazards = lane.hazards.filter(
       (h) => h.type === "pine" && Math.abs(h.x) > lane.width(h.d) + 1,
