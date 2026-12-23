@@ -41,6 +41,7 @@ import "@fontsource/lilita-one";
 import "@fontsource/nunito/900.css";
 import "@fontsource/nunito/700.css";
 import "./style.css";
+import { showGift } from "./gift";
 import menuGarage from "./assets/menu/garage.png?url";
 import menuRecords from "./assets/menu/records.png?url";
 import menuJournal from "./assets/menu/journal.png?url";
@@ -1352,7 +1353,7 @@ async function money(n: number, item: string) {
   return true;
 }
 async function click(id: string) {
-  if (busy || document.querySelector(".checkoutDialog")) return;
+  if (ui.inert || busy || document.querySelector(".checkoutDialog")) return;
   if (screen === "garage" && fromGarage === "free" && id === "back")
     id = "free";
   audio(s.sound, s.music, s.effects);
@@ -1786,7 +1787,7 @@ ui.onclick = (e) => {
   if (id) void click(id);
 };
 window.addEventListener("keydown", (e) => {
-  if (e.repeat || document.querySelector(".checkoutDialog")) return;
+  if (ui.inert || e.repeat || document.querySelector(".checkoutDialog")) return;
   if (screen === "drive" && (e.code === "KeyC" || e.code === "KeyX")) {
     click(e.code === "KeyX" ? "recenter" : "camera");
     return;
@@ -1830,7 +1831,7 @@ let ctx = snow.getContext("2d")!,
   ]);
 function flakes(ms: number) {
   requestAnimationFrame(flakes);
-  if (inGame) return;
+  if (inGame || ui.inert) return;
   if (s.reduced) {
     ctx.clearRect(0, 0, snow.width, snow.height);
     return;
@@ -1855,3 +1856,4 @@ function flakes(ms: number) {
 }
 requestAnimationFrame(flakes);
 render("home");
+showGift(ui, s.reduced);
