@@ -144,6 +144,11 @@ export const upgrades: [string, string, number][] = [
     80,
   ],
 ];
+// Upgrade IDs are shared across the garage and persisted in saves.
+export const tankUpgrades = new Set([2, 3, 4, 7]); // Engine, brakes, suspension, high beams
+export function fittedUpgrades(vehicle: number, kit: number[]) {
+  return vehicle === tankId ? kit.filter((id) => tankUpgrades.has(id)) : kit;
+}
 export const finishes = [
   "Modrý lak|Blue paint",
   "Ružový lak|Pink paint",

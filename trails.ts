@@ -532,7 +532,7 @@ export class Driver {
       setup,
     );
     this.motion = new RenderPose(this.run);
-    this.kit = kit;
+    this.kit = this.run.mods;
     this.blocked = blocked;
     if (this.collision(r.x, r.z, r.yaw, r.tail)) this.recover(false);
     this.sample();

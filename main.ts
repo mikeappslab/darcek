@@ -64,6 +64,8 @@ import garageTrailer from "./assets/garage/trailer.png?url";
 import {
   fleet,
   tankId,
+  tankUpgrades,
+  fittedUpgrades,
   bladeFor,
   transportRatio,
   chassis,
@@ -797,6 +799,12 @@ function routePage(records: boolean) {
 let axleIndex = 0,
   draft: Setup | undefined,
   previewPart = "";
+function tankSupports(id: string) {
+  const i = Number(id.slice(1));
+  if (id.startsWith("u")) return tankUpgrades.has(i);
+  if (id.startsWith("a")) return !!bladeFor([i]);
+  return id.startsWith("m") && [0, 1, 4, 5, 6, 7].includes(i);
+}
 function fitPart(state: typeof s, id: string) {
   const i = +id.slice(1);
   if (id[0] === "a") {
@@ -847,7 +855,8 @@ function garagePage() {
     pair = state.setups[view];
   const fit = runningGear(view, state.gear, pair);
   const stock = runningGear(s.vehicle, s.gear, s.setups[s.vehicle]);
-  function values(v: number, g: typeof fit, kit: number[]) {
+  function values(v: number, g: typeof fit, ownedKit: number[]) {
+    const kit = fittedUpgrades(v, ownedKit);
     const car = fleet[v];
     return [
       Math.round(g.speed * transportRatio * 3.6),
@@ -910,11 +919,8 @@ function garagePage() {
     rows = order
       .map((i) => {
         const [name, detail, cost] = parts[i];
-        if (
-          view === tankId &&
-          ((tab === 3 && !bladeFor([i])) || (tab === 2 && [2, 3].includes(i)))
-        )
-          return "";
+        const id = (tab === 1 ? "u" : tab === 3 ? "a" : "m") + i;
+        if (view === tankId && !tankSupports(id)) return "";
         if (tab === 2 && i >= 6 && !s.owned.includes(i)) return "";
         let active = (tab === 1 ? s.kit : tab === 3 ? s.gear : s.mods).includes(
           i,
@@ -925,7 +931,6 @@ function garagePage() {
               (tab === 3 && s.equipment.includes(i))
             ? "+"
             : "🪙 " + cost;
-        const id = (tab === 1 ? "u" : tab === 3 ? "a" : "m") + i;
         const blade = tab === 3 && bladeFor([i]);
         const width = blade
           ? (2 * blade.span * chassis[view].scale).toLocaleString(
@@ -1154,13 +1159,12 @@ function garagePage() {
     ["Kolesá|Wheels", garageWheel],
     ["Prívesy|Trailers", garageTrailer],
   ];
-  const locked = view === tankId && !own && s.level < finale;
   if (view === tankId) shelves.splice(4);
   const shelfNote = t(
     tab === 5
       ? "Na rozvoz požičiame príves zadarmo. V časovke ostane v garáži.|Free loans on deliveries. Trailers stay parked for time trials."
       : tab === 1
-        ? "Diely platia pre všetky traktory.|Parts work on every tractor."
+        ? "Diely platia pre všetky kompatibilné vozidlá.|Parts work on all compatible vehicles."
         : tab === 3
           ? "✓ nasadené • + nasadiť|✓ fitted • + fit part"
           : "",
@@ -1188,7 +1192,7 @@ function garagePage() {
     </div>
     <footer class="garageFooter">
       <div class="garageActions">
-        ${b("buy", locked ? t("🔒 Dosiahni úroveň 16|🔒 Reach level 16") : !own ? t("Kúpiť|Buy") + " · 🪙 " + m.cost : view === s.vehicle ? t("✓ Vybrané|✓ Selected") : t("Vybrať|Select"), locked ? "locked" : view === s.vehicle ? "active" : "gold")}
+        ${b("buy", !own ? t("Kúpiť|Buy") + " · 🪙 " + m.cost : view === s.vehicle ? t("✓ Vybrané|✓ Selected") : t("Vybrať|Select"), view === s.vehicle ? "active" : "gold")}
         ${b("testDrive", "Skúšobná jazda|Test drive")}
       </div>
       ${fromGarage === "free" ? b("free", "Voľná jazda →|Free Ride →", "gold") : b("play", "Trate →|Tracks →", "gold")}
@@ -1377,6 +1381,11 @@ async function money(n: number, item: string) {
 }
 async function click(id: string) {
   if (ui.inert || busy || document.querySelector(".checkoutDialog")) return;
+  if (screen === "garage" && view === tankId) {
+    const part = id.replace(/^try/, "");
+    if (/^[uam]\d/.test(part) && !tankSupports(part)) return;
+    if (["tab4", "tab5", "install", "hitch"].includes(id)) return;
+  }
   if (screen === "garage" && fromGarage === "free" && id === "back")
     id = "free";
   audio(s.sound, s.music, s.effects);
@@ -1751,8 +1760,6 @@ async function click(id: string) {
     previewPart = "";
   } else if (id === "buy") {
     if (!s.garage.includes(view)) {
-      if (view === tankId && s.level < finale)
-        return notify("Dosiahni úroveň 16|Reach level 16");
       if (!(await money(fleet[view].cost, t(fleet[view].name)))) return;
       s.garage.push(view);
     }

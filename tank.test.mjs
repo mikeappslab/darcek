@@ -37,6 +37,14 @@ assert.deepEqual(run.gear, []);
 assert.ok(!run.tow && !run.job);
 assert.ok(run.running.pair.every((a) => a.tyre === 6));
 
+// Upgrades bought for tractors stay in the shared garage.
+const kit = [0, 1, 2, 3, 4, 5, 6, 7];
+const tankKit = [2, 3, 4, 7];
+assert.deepEqual(new Run(new Track(0), tankId, kit).mods, tankKit);
+const driver = new Driver({ ...ride }, [], kit, undefined, () => false);
+assert.deepEqual(driver.kit, tankKit);
+assert.deepEqual(new Run(new Track(0), 0, kit).mods, [0, 1, 2, 3, 4, 5, 6, 7]);
+
 const buffer = readFileSync("assets/tank.glb");
 const asset = await new GLTFLoader().parseAsync(
   buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),

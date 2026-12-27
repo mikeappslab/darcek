@@ -1,5 +1,5 @@
 import { tilt, bladePoint } from "./plough.ts";
-import { bladeFor, tankId } from "./content.ts";
+import { bladeFor, fittedUpgrades, tankId } from "./content.ts";
 import { adventureObjects, buildDrive, type Drive } from "./kykula.ts";
 import { Delivery, Hitch, type Tow } from "./trailers.ts";
 import { startsInSnow, snowDepth } from "./drifts.ts";
@@ -1093,7 +1093,7 @@ export class Run {
     this.trial = trial;
     this.track = track;
     this.vehicle = vehicle;
-    this.mods = mods;
+    this.mods = fittedUpgrades(vehicle, mods);
     this.running = runningGear(vehicle, gear, setup);
     this.spec = { ...fleet[vehicle], speed: this.running.speed };
     this.y = track.height(0);

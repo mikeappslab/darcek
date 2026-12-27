@@ -1,5 +1,5 @@
 import { tankRig } from "./tankRig.ts";
-import { bladeFor, bladeOffset, tankId } from "./content.ts";
+import { bladeFor, bladeOffset, fittedUpgrades, tankId } from "./content.ts";
 import { FenderRig, wheelEnvelope } from "./fenders.ts";
 import type { Quality } from "./profiles.ts";
 import { assets } from "./assets.ts";
@@ -291,6 +291,7 @@ export function machine(scene: T.Scene) {
     },
     configure(s: Equipment) {
       const v = s.vehicle;
+      const kit = fittedUpgrades(v, s.kit);
       const tracked = v === tankId;
       if (tracked && !tank) {
         const model = assets.clone("tank");
@@ -388,14 +389,14 @@ export function machine(scene: T.Scene) {
       car.a.scale.setScalar(chassis[v].scale);
       driver.cap.visible = s.hat;
       for (let wheel of car.wheels)
-        wheel.scale.x = s.kit.includes(1) ? 1.21 : 1;
+        wheel.scale.x = kit.includes(1) ? 1.21 : 1;
       car.canopy.visible = v === 1;
       car.exhaust.scale.y = v === 1 || v >= 4 ? 0.79 : 1;
       car.jets.visible = gear.includes(1);
 
-      car.chains.visible = s.kit.includes(0);
-      car.cage.visible = s.kit.includes(6);
-      car.lamps.visible = s.kit.includes(7);
+      car.chains.visible = kit.includes(0);
+      car.cage.visible = kit.includes(6);
+      car.lamps.visible = kit.includes(7);
       car.garland.visible = s.mods.includes(3) || s.mods.includes(6);
       body.color.setHex(
         s.mods.includes(7)

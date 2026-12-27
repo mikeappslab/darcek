@@ -33,7 +33,7 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 
 ### Lynx 55 medium tank
 
-Reach stage 16 by completing the first 15 stages. The Lynx 55 costs 1,800 coins in the garage. Use **Test drive** to try it for free. Its tracks stay fitted, and it accepts the compact, V, heavy and wide box blades. Your trailer stays in the garage. Select a tractor for towing jobs.
+The Lynx 55 is available in the garage from the start for 1,800 coins. Use **Test drive** to try it for free. It shares engine, brake, suspension and high beam upgrades with tractors. Snow chains, winter tyres, all-wheel drive and the roll cage only apply to tractors. Its tracks stay fitted, and it accepts the compact, V, heavy and wide box blades. Your trailer stays in the garage. Select a tractor for towing jobs.
 
 - Hold left or right at a standstill to pivot. Use the usual accelerator, reverse and brake controls while turning.
 - Drag on the scenery to traverse and elevate the gun. **U / O** turn the turret, **I / K** raise and lower the barrel, **X** recenters, and **C** switches to the magnified gunner view.

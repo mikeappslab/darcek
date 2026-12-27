@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { tankId } from "./content.ts";
 const browser = await chromium.launch({
   args: ["--enable-unsafe-swiftshader"],
 });
@@ -18,7 +19,8 @@ try {
         en: true,
         version: 7,
         quality: "low",
-        money: 2500,
+        money: 4440,
+        level: 0,
         seen: true,
         sound: false,
         reduced: true,
@@ -50,11 +52,33 @@ try {
     assert.equal((await saved()).money, before.money - price);
     console.log(id, price);
   }
-  await press("garage", "forward");
+  await press("garage", "prev");
+  await p.locator(".model").getByText("Lynx 55").waitFor();
+  assert.match(await p.locator('[data-id="buy"]').innerText(), /Buy.*1800/s);
+  await buy("buy", 1800);
+  const tankPurchase = await saved();
+  assert.equal(tankPurchase.level, 0);
+  assert.ok(tankPurchase.garage.includes(tankId));
+  assert.equal(tankPurchase.vehicle, tankId);
+  assert.equal(await p.locator('[data-id="tab4"], [data-id="tab5"]').count(), 0);
+  const offered = () =>
+    p.locator(".partRow button").evaluateAll((buttons) =>
+      buttons.map((b) => b.dataset.id).filter((id) => !id.startsWith("try")),
+    );
+  await press("tab1");
+  assert.deepEqual(await offered(), ["u2", "u3", "u4", "u7"]);
+  await buy("u2", 140);
+  await press("tab2");
+  assert.deepEqual(await offered(), ["m0", "m1", "m4", "m5"]);
+  await press("tab3");
+  assert.deepEqual(await offered(), ["a6", "a0", "a3", "a7"]);
+  await press("tab0", "forward", "forward");
   await p.locator(".model").getByText("Big Green").waitFor();
   await buy("buy", 280);
   await press("tab1");
+  assert.equal((await offered()).length, 8);
   await buy("u0", 90);
+  assert.deepEqual((await saved()).kit, [2, 0]);
   await press("tab2");
   await buy("m1", 50);
   await press("tab3", "trya6");
