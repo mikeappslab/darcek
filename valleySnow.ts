@@ -2,7 +2,7 @@ import { soilTyre } from "./runningGear.ts";
 import { Plough } from "./plough.ts";
 import * as T from "three";
 import { snowMaterial } from "./snow.ts";
-import { axle, chassis } from "./content.ts";
+import { axle, chassis, tankId } from "./content.ts";
 import type { Run } from "./rally";
 import { surface, drifts, type Trip } from "./trails.ts";
 
@@ -228,7 +228,14 @@ export class ValleySnow extends Plough {
   stamp(r: Run) {
     this.tyreSnow.fill(0);
     this.sweep(r, res);
-    if (r.air || r.recover || (r.speed < 0.05 && r.wheelspin < 0.1)) return;
+    if (
+      r.air ||
+      r.recover ||
+      (r.speed < 0.05 &&
+        r.wheelspin < 0.1 &&
+        !(r.vehicle === tankId && Math.abs(r.turn) > 0.01))
+    )
+      return;
     const c = Math.cos(r.yaw),
       s = Math.sin(r.yaw),
       k = chassis[r.vehicle].scale;
@@ -241,9 +248,15 @@ export class ValleySnow extends Plough {
       const side = i < 2 ? -1 : 1,
         end = i % 2 ? -1 : 1;
       const x =
-        r.x + k * (side * axle.halfWidth * c + end * axle.halfLength * s);
+        r.x +
+        k *
+          (side * axle.halfWidth * c +
+            end * (r.vehicle === tankId ? 1.64 : axle.halfLength) * s);
       const z =
-        -r.d + k * (side * axle.halfWidth * s - end * axle.halfLength * c);
+        -r.d +
+        k *
+          (side * axle.halfWidth * s -
+            end * (r.vehicle === tankId ? 1.64 : axle.halfLength) * c);
       const kind = surface(x, z).kind;
       const depth =
         valleyDepth(kind, x, z) *
@@ -252,7 +265,13 @@ export class ValleySnow extends Plough {
         this.read(x, z, 1);
       soilTyre(wheel, kind, depth);
       if (i % 2) this.tyreSnow[i >> 1] = depth;
-      this.track(i, x, z, k * (i % 2 ? 0.37 : 0.3), wheel.spin);
+      this.track(
+        i,
+        x,
+        z,
+        k * (r.vehicle === tankId ? 0.45 : i % 2 ? 0.37 : 0.3),
+        wheel.spin,
+      );
       if (i % 2 && r.running.dual)
         this.track(
           i + 4,

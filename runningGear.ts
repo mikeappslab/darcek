@@ -1,4 +1,4 @@
-import { axle, fleet } from "./content.ts";
+import { axle, fleet, tankId } from "./content.ts";
 
 export type AxleChoice = { tyre: number; size: number };
 export type Setup = [AxleChoice, AxleChoice];
@@ -22,7 +22,7 @@ export const tyres = [
   ],
 ] as const;
 export function factory(v: number): Setup {
-  const part = () => ({ tyre: v === 2 ? tracks : 0, size: 1 });
+  const part = () => ({ tyre: v === 2 || v === tankId ? tracks : 0, size: 1 });
   return [part(), part()];
 }
 export function geometry(a: AxleChoice, rear: boolean) {
@@ -54,6 +54,7 @@ export function runningGear(
   pair: Setup = factory(v),
 ) {
   const base = fleet[v];
+  if (v === tankId) pair = factory(v);
   const dual = pair[1].tyre !== tracks && (gear.includes(4) || v === 5);
   const average = (f: (a: AxleChoice) => number) =>
     (f(pair[0]) + f(pair[1])) / 2;

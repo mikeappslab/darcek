@@ -1,7 +1,14 @@
-import { drivingPad, hudIcon, utilityMenu, ploughButton, touchHud } from "./drivingHud";
+import {
+  tankHud,
+  drivingPad,
+  hudIcon,
+  utilityMenu,
+  ploughButton,
+  touchHud,
+} from "./drivingHud";
 import { coinHTML, setCoinText } from "./currency";
 import { routes, rocketShortcut } from "./routes";
-import { restore, type Ride } from "./trails";
+import { jobs, restore, type Ride } from "./trails";
 import {
   qualityNames,
   options,
@@ -47,6 +54,7 @@ import menuRecords from "./assets/menu/records.png?url";
 import menuJournal from "./assets/menu/journal.png?url";
 import levelJournal from "./assets/levels/journal.png?url";
 import levelTractor from "./assets/levels/tractor.png?url";
+import tankIcon from "./assets/garage/tank.svg?url";
 import garageTractor from "./assets/garage/tractor.png?url";
 import garageParts from "./assets/garage/parts.png?url";
 import garagePaint from "./assets/garage/paint.png?url";
@@ -55,6 +63,7 @@ import garageWheel from "./assets/garage/wheel.png?url";
 import garageTrailer from "./assets/garage/trailer.png?url";
 import {
   fleet,
+  tankId,
   bladeFor,
   transportRatio,
   chassis,
@@ -193,7 +202,7 @@ s.unlockAllMaps = s.unlockAllMaps === true;
 const accessibleLevel = () => (s.unlockAllMaps ? stages.length : s.level);
 s.records = s.boards[s.mode];
 if (s.kykulaDone) medal(0);
-if (s.garage.length === fleet.length) medal(5);
+if (fleet.slice(0, tankId).every((_, i) => s.garage.includes(i))) medal(5);
 function medal(i: number) {
   if (!s.won.includes(i)) s.won.push(i);
 }
@@ -547,7 +556,7 @@ function render(page: string) {
       ${game.run.job ? '<button id="transfer" data-id="transfer" class="gold" hidden></button>' : ""}
       ${game.run.gear.includes(1) ? '<button id="boost" data-key="ShiftLeft" aria-label="Turbo">🚀 Turbo</button>' : ""}
       <div class="meter"><div class="speedReadout"><strong id="km">0</strong> km/h</div><div id="gearbox"></div><div id="surface"></div><div class="healthReadout"><div id="health">♥ <span id="healthValue">100%</span></div><div class="bar" role="progressbar" aria-label="${t("Zdravie|Health")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="condition"></i></div></div></div>
-      ${drivingPad(t)}`);
+      ${game.run.vehicle === tankId ? tankHud(t) : ""}${drivingPad(t)}`);
   } else if (page === "pause")
     panel(
       "Prestávka|Paused",
@@ -637,7 +646,11 @@ function routePage(records: boolean) {
         cashPrize(selected) +
         " 🪙</b></div>") +
     "</div>" +
-    b("garage", `<img src="${levelTractor}" alt="" draggable="false"><span>${t(fleet[s.vehicle].name)} ›</span>`, "levelVehicle") +
+    b(
+      "garage",
+      `<img src="${s.vehicle === tankId ? tankIcon : levelTractor}" alt="" draggable="false"><span>${t(fleet[s.vehicle].name)} ›</span>`,
+      "levelVehicle",
+    ) +
     b(
       "start",
       s.trial ? "Časovka|Time trial" : "Štart|Start",
@@ -811,7 +824,7 @@ function previewState() {
     ...s,
     vehicle: view,
     trial: false,
-    tow: tab === 5 ? draftTow : equipment(s.haul),
+    tow: view === tankId ? undefined : tab === 5 ? draftTow : equipment(s.haul),
     kit: [...s.kit],
     gear: [...s.gear],
     mods: [...s.mods],
@@ -897,6 +910,11 @@ function garagePage() {
     rows = order
       .map((i) => {
         const [name, detail, cost] = parts[i];
+        if (
+          view === tankId &&
+          ((tab === 3 && !bladeFor([i])) || (tab === 2 && [2, 3].includes(i)))
+        )
+          return "";
         if (tab === 2 && i >= 6 && !s.owned.includes(i)) return "";
         let active = (tab === 1 ? s.kit : tab === 3 ? s.gear : s.mods).includes(
           i,
@@ -1126,13 +1144,18 @@ function garagePage() {
       .join("　") +
     "</div>";
   const shelves = [
-    ["Traktor|Tractor", garageTractor],
+    [
+      view === tankId ? "Tank|Tank" : "Traktor|Tractor",
+      view === tankId ? tankIcon : garageTractor,
+    ],
     ["Diely|Parts", garageParts],
     ["Štýl|Style", garagePaint],
     ["Výbava|Gear", garagePlough],
     ["Kolesá|Wheels", garageWheel],
     ["Prívesy|Trailers", garageTrailer],
   ];
+  const locked = view === tankId && !own && s.level < finale;
+  if (view === tankId) shelves.splice(4);
   const shelfNote = t(
     tab === 5
       ? "Na rozvoz požičiame príves zadarmo. V časovke ostane v garáži.|Free loans on deliveries. Trailers stay parked for time trials."
@@ -1155,7 +1178,7 @@ function garagePage() {
       </div>
       <div class="shelf">
         <div class="tabs">${shelves.map(([name, art], i) => b("tab" + i, `<img src="${art}" alt="" draggable="false"><span>${t(name)}</span>`, tab === i ? "active" : "")).join("")}</div>
-        ${tab === 0 ? `<h3>${t("Vlastnosti traktora|Tractor stats")}</h3>` : ""}
+        ${tab === 0 ? `<h3>${t(view === tankId ? "Vlastnosti tanku|Tank stats" : "Vlastnosti traktora|Tractor stats")}</h3>` : ""}
         ${editor}
         <div class="stock${tab === 0 ? " tractorStats" : ""}">${rows}</div>
         ${checkout}
@@ -1165,7 +1188,7 @@ function garagePage() {
     </div>
     <footer class="garageFooter">
       <div class="garageActions">
-        ${b("buy", !own ? t("Kúpiť|Buy") + " · 🪙 " + m.cost : view === s.vehicle ? t("✓ Vybrané|✓ Selected") : t("Vybrať|Select"), view === s.vehicle ? "active" : "gold")}
+        ${b("buy", locked ? t("🔒 Dosiahni úroveň 16|🔒 Reach level 16") : !own ? t("Kúpiť|Buy") + " · 🪙 " + m.cost : view === s.vehicle ? t("✓ Vybrané|✓ Selected") : t("Vybrať|Select"), locked ? "locked" : view === s.vehicle ? "active" : "gold")}
         ${b("testDrive", "Skúšobná jazda|Test drive")}
       </div>
       ${fromGarage === "free" ? b("free", "Voľná jazda →|Free Ride →", "gold") : b("play", "Trate →|Tracks →", "gold")}
@@ -1462,6 +1485,8 @@ async function click(id: string) {
           ? (game.run.job?.index ?? -1)
           : -1;
     if (id === "dispatch" && (job < 0 || s.trial)) return;
+    if (job >= 0 && s.vehicle === tankId)
+      return notify("Na rozvoz vyber traktor|Select a tractor for deliveries");
     busy = true;
     try {
       if (!game) {
@@ -1489,10 +1514,19 @@ async function click(id: string) {
         await game.assets.prepare(s.vehicle, s.quality);
       if (id === "free") {
         const ride = (s.ride = restore(s.ride, s.vehicle, equipment(s.haul)));
-        if (screen === "garage" || !s.garage.includes(ride.vehicle)) {
+        if (
+          (screen === "garage" &&
+            !(
+              s.vehicle === tankId &&
+              ride.trip &&
+              jobs[ride.trip.id].load >= 0
+            )) ||
+          !s.garage.includes(ride.vehicle)
+        ) {
           ride.vehicle = s.vehicle;
           if (!ride.trip) ride.tow = equipment(s.haul);
         }
+        if (ride.vehicle === tankId) ride.tow = undefined;
         if (!game.assets.ready(ride.vehicle, s.quality))
           await game.assets.prepare(ride.vehicle, s.quality);
         render("free");
@@ -1510,7 +1544,11 @@ async function click(id: string) {
           selected = finale;
           game.start(
             2,
-            { ...s, trial: false, tow: equipment(s.haul) },
+            {
+              ...s,
+              trial: false,
+              tow: s.vehicle === tankId ? undefined : equipment(s.haul),
+            },
             false,
             false,
             -1,
@@ -1534,7 +1572,11 @@ async function click(id: string) {
         else
           game.start(
             selected,
-            { ...s, tow: s.trial ? undefined : equipment(s.haul) },
+            {
+              ...s,
+              tow:
+                s.trial || s.vehicle === tankId ? undefined : equipment(s.haul),
+            },
             intro,
           );
         render(!drive && intro ? "movie" : "drive");
@@ -1699,6 +1741,7 @@ async function click(id: string) {
     view = (view + (id === "prev" ? fleet.length - 1 : 1)) % fleet.length;
     busy = true;
     try {
+      if (view === tankId && tab >= 4) tab = 0;
       if (!game.assets.ready(view, s.quality))
         await game.assets.prepare(view, s.quality);
     } finally {
@@ -1708,11 +1751,21 @@ async function click(id: string) {
     previewPart = "";
   } else if (id === "buy") {
     if (!s.garage.includes(view)) {
+      if (view === tankId && s.level < finale)
+        return notify("Dosiahni úroveň 16|Reach level 16");
       if (!(await money(fleet[view].cost, t(fleet[view].name)))) return;
       s.garage.push(view);
     }
     s.vehicle = view;
-    if (s.garage.length === fleet.length) medal(5);
+    if (
+      s.ride &&
+      !s.ride.trip &&
+      (view === tankId || s.ride.vehicle === tankId)
+    ) {
+      s.ride.vehicle = view;
+      s.ride.tow = view === tankId ? undefined : equipment(s.haul);
+    }
+    if (fleet.slice(0, tankId).every((_, i) => s.garage.includes(i))) medal(5);
   } else if (/^a[0-9]/.test(id)) {
     const i = Number(id.slice(1));
     if (!s.equipment.includes(i)) {

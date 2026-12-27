@@ -1,4 +1,6 @@
 // Shared by the chassis, wheel contacts and suspension solver.
+export const tankId = 6;
+export const bladeOffset = (vehicle: number) => (vehicle === tankId ? 0.9 : 0);
 export const chassis = [
   { scale: 0.94, mass: 0.92, spring: 15, damping: 0.61 },
   { scale: 1.02, mass: 1.04, spring: 17, damping: 0.75 },
@@ -6,6 +8,7 @@ export const chassis = [
   { scale: 0.97, mass: 0.98, spring: 22, damping: 0.78 },
   { scale: 1.11, mass: 1.23, spring: 18, damping: 0.81 },
   { scale: 1.16, mass: 1.36, spring: 17, damping: 0.88 },
+  { scale: 1.18, mass: 3.25, spring: 21, damping: 0.81 },
 ];
 export const axle = {
   halfWidth: 1.14,
@@ -85,6 +88,18 @@ export const fleet = [
     stability: 1.7,
     tough: 2.1,
     detail: "Kĺbový obor s dvojmontážou.|Articulated giant with twin wheels.",
+  },
+  {
+    name: "Rys 55|Lynx 55",
+    cost: 1800,
+    speed: 22,
+    power: 23,
+    grip: 1.65,
+    brake: 27,
+    stability: 2.4,
+    tough: 3.2,
+    detail:
+      "Stredný tank • Otáča sa na mieste. Bez prívesu.|Medium tank • Pivot turns, ploughs, no trailers.",
   },
 ];
 export const upgrades: [string, string, number][] = [

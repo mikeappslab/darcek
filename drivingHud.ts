@@ -27,3 +27,12 @@ export function utilityMenu(t: Translate, items: string) {
 export function ploughButton() {
   return `<img class="hudPloughArt" src="${ploughArt}" alt=""><span class="bladeLabel"></span>`;
 }
+
+export function tankHud(t: Translate) {
+  const fire = t("Páľ|Fire");
+  return `<button id="tankFire" data-key="KeyF" aria-label="${fire}" data-ready="${fire}">
+  <svg viewBox="0 0 32 32" width="28" height="28" stroke="currentColor" stroke-width="2.8" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="10"/><path d="M16 1v9m0 12v9M1 16h9m12 0h9"/><circle cx="16" cy="16" r="1"/></svg>
+  <span>${fire}</span></button>
+  <div class="aimHint">${t(touchHud() ? "Mier potiahnutím|Drag to aim" : "Potiahni na mierenie · F páli · X vycentruje|Drag to aim · F fire · X center")}</div>
+  ${[0, 1, 2].map((i) => '<i class="rangeDot" id="bore' + i + '"></i>').join("")}`;
+}

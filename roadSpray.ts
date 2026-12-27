@@ -1,6 +1,6 @@
 import { bladePoint } from "./plough.ts";
 import * as T from "three";
-import { axle, chassis } from "./content.ts";
+import { axle, chassis, tankId } from "./content.ts";
 import type { Run, Track } from "./rally.ts";
 import type { SnowSystem } from "./snow.ts";
 
@@ -122,7 +122,12 @@ export class RoadSpray {
   }
   step(r: Run, mask: SpraySource, reduced: boolean) {
     const tr = r.track,
-      speed = min(35, abs(r.travelSpeed)),
+      speed = min(
+        35,
+        r.vehicle === tankId
+          ? max(abs(r.wheels[1].velocity), abs(r.wheels[3].velocity))
+          : abs(r.travelSpeed),
+      ),
       scale = chassis[r.vehicle].scale;
     const wind = tr.weather(r.d) * 4,
       dt = 1 / 60;
@@ -176,7 +181,8 @@ export class RoadSpray {
       const spin = blade ? 0 : wheel.spinSpeed;
       if (depth < 0.02 && !mud && !rock) continue;
       const width = axle.halfWidth * scale,
-        forward = -scale * (axle.halfLength + 0.23);
+        forward =
+          -scale * (r.vehicle === tankId ? 1.9 : axle.halfLength + 0.23);
       const origin = blade
         ? bladePoint(r, side, 0.19)
         : {

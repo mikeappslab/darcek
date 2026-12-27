@@ -272,13 +272,15 @@ export function powder(scene: T.Scene, rig: ReturnType<typeof machine>) {
       (hit.rocket ? 1.45 : clamp(0.16 + hit.speed / 20, 0.19, 1.2));
     const org = tr.point(hit.x, o.d),
       ground = tr.ground(hit.x, o.d);
-    const overlap = coat > 0 && age < 0.35;
-    coat = min(
-      1,
-      coat * 0.85 + min(0.88, 0.2 + power * 0.65) * (soft ? 0.52 : 1),
-    );
-    sideHit = overlap ? sideHit * 0.5 - hit.side * 0.5 : -hit.side;
-    age = 0;
+    if (!hit.shell) {
+      const overlap = coat > 0 && age < 0.35;
+      coat = min(
+        1,
+        coat * 0.85 + min(0.88, 0.2 + power * 0.65) * (soft ? 0.52 : 1),
+      );
+      sideHit = overlap ? sideHit * 0.5 - hit.side * 0.5 : -hit.side;
+      age = 0;
+    }
     // A burst shares a rolling allowance with nearby hits. Keep a little
     // powder for every contact even when several hats fly off at once.
     allowance = min(budget, allowance + (hit.time - lastEmit) * budget * 1.7);

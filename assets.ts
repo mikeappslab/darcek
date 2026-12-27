@@ -1,4 +1,5 @@
 import * as T from "three";
+import { tankId } from "./content.ts";
 export class AssetManager {
   wood?: T.Texture;
   private models = new Map<string, T.Group>();
@@ -43,15 +44,27 @@ export class AssetManager {
     return job;
   }
   ready(v: number, quality: string) {
+    if (v === tankId) return this.models.has("tank");
     return (
       this.models.has("engine" + v) &&
       (!["high", "ultra"].includes(quality) || this.models.has("trim" + v))
     );
   }
   async prepare(v = 0, quality = "auto") {
-    const names = ["wood", "jurko", "bonnet", "snowball", "engine" + v];
-    if (quality === "high" || quality === "ultra") names.push("trim" + v);
+    const names = [
+      "wood",
+      "jurko",
+      "bonnet",
+      "snowball",
+      v === tankId ? "tank" : "engine" + v,
+    ];
+    if (v !== tankId && (quality === "high" || quality === "ultra"))
+      names.push("trim" + v);
     await Promise.all(names.map((k) => this.load(k)));
+    if (v === tankId && !this.models.has("tank")) {
+      this.jobs.delete("tank");
+      throw new Error("Tank model unavailable");
+    }
   }
   clone(name: string) {
     return this.models.get(name)?.clone();

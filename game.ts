@@ -34,9 +34,12 @@ type Options = Equipment &
   };
 import * as T from "three";
 import { landscape } from "./world";
+import { cannon } from "./cannon";
+import { tankId } from "./content.ts";
 import { machine, type Equipment } from "./vehicle";
 import {
   starter,
+  cannonSound,
   contact as contactSound,
   forestCue,
   pickupCue,
@@ -221,6 +224,8 @@ export function create(
       rotation: new T.Euler(),
       film: new T.Vector2(),
     })),
+    aim: new V(),
+    bogies: new Float32Array(6),
     pivot: 0,
     fov: 0,
     jets: false,
@@ -270,6 +275,7 @@ export function create(
     for (const code of pointers.values()) if (codes.includes(code)) return true;
     return false;
   }
+  const gun = cannon(scene, rig, lookInput, held, cannonSound);
   const glints = new Map<string, Animation>();
   function resetGlints() {
     for (const a of glints.values()) a.cancel();
@@ -277,6 +283,7 @@ export function create(
   }
   function clear() {
     resetGlints();
+    lookInput.clearFire();
     boostRequested = false;
     keys.clear();
     pointers.clear();
@@ -354,6 +361,13 @@ export function create(
     instant = true;
   }
   window.addEventListener("keydown", (e) => {
+    if (
+      e.code === "KeyF" &&
+      !e.repeat &&
+      document.querySelector("#tankFire") &&
+      !document.querySelector("#rideOverlay:not([hidden])")
+    )
+      lookInput.requestFire();
     if (exploring) {
       if (!e.repeat) roam!.key(e.code);
       if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
@@ -402,6 +416,7 @@ export function create(
     if (a) {
       e.preventDefault();
       if (a.dataset.key === "ShiftLeft") boostRequested = true;
+      if (a.dataset.key === "KeyF") lookInput.requestFire();
       a.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, a.dataset.key!);
       a.classList.add("held");
@@ -433,7 +448,7 @@ export function create(
   const { car, lamp, driver } = rig;
   function paintPreview(canvas: HTMLCanvasElement) {
     car.a.rotation.y = azimuth;
-    const offset = trailer ? 3.22 : 0;
+    const offset = trailer ? 3.22 : rig.tank?.model.visible ? -0.84 : 0;
     car.a.position.set(-sin(azimuth) * offset, 0, -cos(azimuth) * offset);
     bay!.shadow.position.set(car.a.position.x, 0.009, car.a.position.z);
     if (trailer) {
@@ -469,6 +484,7 @@ export function create(
     bay.room.visible = true;
     bay.extend(!!s.tow);
     powderFX.reset();
+    gun.reset();
     preview = true;
     garageCanvas = canvas;
     film.hide();
@@ -521,7 +537,21 @@ export function create(
         camera.position.set(-10.2, 6.6, -10.65);
         fov = 42 * max(1, 1.42 / camera.aspect);
       }
-      camera.lookAt(0, s.vehicle >= 4 ? 1.99 : 1.62, 0);
+      if (s.vehicle === tankId) {
+        camera.position.set(-7.35, 4.52, -8.25);
+        fov = (car.plough.visible ? 55 : 47) * max(1, 1.36 / camera.aspect);
+      }
+      camera.lookAt(
+        0,
+        s.vehicle === tankId
+          ? car.plough.visible
+            ? 0.8
+            : 1.32
+          : s.vehicle >= 4
+            ? 1.99
+            : 1.62,
+        0,
+      );
       repaint();
     };
     function repaint() {
@@ -660,6 +690,7 @@ export function create(
       s.tow,
       job,
     );
+    gun.reset();
     level.life.reset(roadsideSound);
     hitchSetup(run.tow?.config);
     bays = run.job ? loadingBays(level.root, run) : undefined;
@@ -807,6 +838,7 @@ export function create(
   }
   function advance(dt: number) {
     if (run.outcome) {
+      gun.fx.visible = false;
       run.impacts.length = 0;
       if (run.outcome === "win" && run.track.drive && !run.trial && !notified) {
         movie = "end";
@@ -851,6 +883,8 @@ export function create(
       },
       dt,
     );
+    if (run.vehicle === tankId) lookInput.step(dt, held);
+    gun.step(run, dt, settings.reduced);
     boostRequested = false;
     const terrain = level.masks[Number(run.track.fast)];
     const before = clearedArea();
@@ -1040,7 +1074,12 @@ export function create(
       h = r.yaw;
     const pt = tr.point(r.x, r.d),
       worldYaw = h + pt.a;
-    const cockpit = settings.cockpit && !r.outcome && !movie && !r.job?.phase;
+    const cockpit =
+      r.vehicle !== tankId &&
+      settings.cockpit &&
+      !r.outcome &&
+      !movie &&
+      !r.job?.phase;
     if (!r.time) idleTime += dt;
     level.update(
       r,
@@ -1141,6 +1180,11 @@ export function create(
     driver.a.rotation.z = -r.turn * motion * 0.085;
     driver.a.rotation.x = r.transfer * motion * 0.14;
     contact.visible = !r.air && !r.outcome;
+    contact.scale.set(
+      r.vehicle === tankId ? 1.94 : 1.63,
+      r.vehicle === tankId ? 3.1 : 2.38,
+      1,
+    );
     contact.position.set(pt.x, tr.ground(r.x, r.d) + 0.053, pt.z);
     contact.rotation.set(r.pitch - Math.PI / 2, -worldYaw, 0, "YXZ");
     const terrain = level.masks[Number(tr.fast)];
@@ -1259,7 +1303,7 @@ export function create(
     }
     const lift =
       (settings.reduced ? 0.6 : 1) * max(rampView * 1.65, forkView * 1.35);
-    lookInput.step(dt);
+    if (r.vehicle !== tankId) lookInput.step(dt);
     let dist =
         9.55 +
         (trailer ? 6.75 : 0) +
@@ -1375,6 +1419,8 @@ export function create(
       camera.fov = camera.aspect < 1 ? 79 : 53;
     }
     instant = false;
+    if (r.vehicle === tankId && !r.outcome)
+      gun.view(r, camera, settings.cockpit, settings.reduced);
     camera.updateProjectionMatrix();
     dome.position.copy(camera.position);
     // Larger near-camera streaks against the pale sky on the last ascent.
@@ -1421,6 +1467,8 @@ export function create(
         sample.d = r.d;
         sample.fov = camera.fov;
         sample.pivot = car.pivot.rotation.y;
+        if (r.vehicle === tankId) sample.aim.copy(gun.aim);
+        if (r.bogies) sample.bogies.set(r.bogies);
         sample.jets = car.flames.visible;
         sample.coating = powderFX.coverage;
         powderFX.snapshot(sample.snow);
@@ -1756,6 +1804,7 @@ export function create(
       return;
     }
     if (replay >= 0 && poses.length) {
+      gun.fx.visible = false;
       const index = Math.floor(replay),
         pose = poses.at(index);
       const next = poses.at(Math.min(index + 1, poses.length - 1));
@@ -1796,6 +1845,20 @@ export function create(
         w.rotation.x = mix(a.rotation.x, b.rotation.x);
         w.rotation.y = mix(a.rotation.y, b.rotation.y);
       });
+      if (run.vehicle === tankId && rig.tank) {
+        rig.tank.tracks(
+          car.wheels.map((w, i) => ({
+            spin: -w.rotation.x,
+            compression: w.position.y - run.running.radii[i % 2],
+          })),
+          pose.bogies,
+        );
+        rig.tank.aim(
+          mix(pose.aim.x, next.aim.x),
+          mix(pose.aim.y, next.aim.y),
+          mix(pose.aim.z, next.aim.z),
+        );
+      }
       rig.wheels();
       car.steering.rotation.y = pose.steering;
       car.braking.visible = pose.braking;

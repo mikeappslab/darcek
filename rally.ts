@@ -1,5 +1,5 @@
 import { tilt, bladePoint } from "./plough.ts";
-import { bladeFor } from "./content.ts";
+import { bladeFor, tankId } from "./content.ts";
 import { adventureObjects, buildDrive, type Drive } from "./kykula.ts";
 import { Delivery, Hitch, type Tow } from "./trailers.ts";
 import { startsInSnow, snowDepth } from "./drifts.ts";
@@ -78,6 +78,7 @@ export type Impact = {
   vd: number;
   plough: boolean;
   rocket: boolean;
+  shell?: boolean;
 };
 export type ContactSound = {
   id: Obstacle | Track;
@@ -1081,6 +1082,12 @@ export class Run {
     delivery = -1,
   ) {
     this.difficulty = difficulty;
+    if (vehicle === tankId) {
+      this.bogies = new Float32Array(6);
+      this.bogieSpeed = new Float32Array(6);
+      tow = undefined;
+      gear = gear.filter((id) => !!bladeFor([id]));
+    }
     this.gear = gear;
     this.profile = profiles[difficulty];
     this.trial = trial;
@@ -1295,6 +1302,10 @@ export class Run {
     this.hits++;
     if (!this.health) this.fail("crash");
   }
+  // The outer four contacts support the chassis. Each intermediate road
+  // wheel has independent spring travel and carries the belt over local bumps.
+  bogies?: Float32Array;
+  private bogieSpeed?: Float32Array;
   wheels = Array.from({ length: 4 }, () => ({
     height: 0,
     compression: 0,
@@ -1323,6 +1334,50 @@ export class Run {
   snowCaught = false;
   get train() {
     return this.track.id === 6 && this.eventTime >= 0 && this.eventTime < 7;
+  }
+  shellHit(o: Obstacle, x: number, vx: number, vd: number) {
+    if (this.vehicle !== tankId || o.broken || !o.kind) return;
+    const hit: Impact = {
+      o,
+      time: this.time,
+      x,
+      speed: 22,
+      side: 0,
+      vx,
+      vd,
+      plough: false,
+      rocket: false,
+      shell: true,
+    };
+    o.contact = hit;
+    o.broken = true;
+    this.impacts.push(hit);
+    this.contacts.push({
+      id: o,
+      material: o.kind,
+      normal: 22,
+      side: 0,
+      x,
+      d: o.d,
+    });
+    if (o.kind !== "friend") {
+      this.smashes++;
+      this.rewardSnowman(o.kind === "giant" ? 2 : 1);
+    }
+  }
+  private rewardSnowman(tough: number) {
+    this.snowmen++;
+    if (!this.trial) this.zombieCoins += 5 * tough + this.combo.hit(this.time);
+    this.award(
+      this.trial
+        ? "Čaro zlomené!|Spell broken!"
+        : "Čaro zlomené! +" +
+            5 * tough +
+            " 🪙|Spell broken! +" +
+            5 * tough +
+            " 🪙",
+      100 * tough,
+    );
   }
   step(input: Controls, dt = 1 / 60) {
     if (this.outcome) return;
@@ -1405,6 +1460,8 @@ export class Run {
         this.hold = 0.66;
         this.cooldown = 1;
         this.wheelspin = 0;
+        this.bogies?.fill(0);
+        this.bogieSpeed?.fill(0);
         this.wheels.forEach((w) => {
           w.velocity = w.spinSpeed = 0;
           w.compression = 0;
@@ -1413,7 +1470,8 @@ export class Run {
       }
       return;
     }
-    if (this.time || gas || boost) this.time += dt;
+    if (this.time || gas || boost || (turn && this.vehicle === tankId))
+      this.time += dt;
     if (this.boost > 0) {
       this.boost = brake || gas < 0 ? 0 : max(0, this.boost - dt);
       if (!this.boost) this.recharge = 20;
@@ -1437,7 +1495,7 @@ export class Run {
     let metric = this.track.metric(this.d),
       tr = this.track;
     const spec = chassis[this.vehicle],
-      half = spec.scale * axle.halfLength,
+      half = spec.scale * (this.vehicle === tankId ? 1.64 : axle.halfLength),
       width = spec.scale * axle.halfWidth;
     const previousD = this.d,
       car = this.spec,
@@ -1533,12 +1591,13 @@ export class Run {
     this.turn +=
       (turn - this.turn) *
       (1 - Math.exp((-dt * (response + (!turn ? 1.4 : 0))) / (1 + v * 0.012)));
+    const tracked = this.vehicle === tankId;
     const steering =
       this.turn *
       min(1, v / 2.5) *
       (forward < 0 ? -1 : 1) *
       (0.72 + 0.28 * min(1.4, grip)) *
-      [1.13, 1, 0.97, 1.06, 0.92, 0.82][this.vehicle] *
+      [1.13, 1, 0.97, 1.06, 0.92, 0.82, 1][this.vehicle] *
       (this.air ? 0.12 : 1) *
       p.turn *
       this.running.steering;
@@ -1552,8 +1611,23 @@ export class Run {
       this.difficulty === 0 && !tr.inJunction(this.d, 22)
         ? clamp(tr.bend(this.d + 5) * v * 0.24 - this.yaw * 0.45, -0.32, 0.32)
         : 0;
-    const turnStep =
-      dt * (steering * yawRate + (v > 3 && !this.air ? assist : 0));
+    // A differential can drive the belts in opposite directions from rest.
+    // The weaker contact limits available yaw torque, including on split ice.
+    let angular = steering * yawRate;
+    let beltSlip = 0;
+    if (tracked) {
+      const bite = min(
+        1,
+        (fl.traction + rl.traction) * 0.82,
+        (fr.traction + rr.traction) * 0.82,
+      );
+      const differential = this.turn * width * min(1.47, yawRate);
+      const left = forward + differential,
+        right = forward - differential;
+      angular = this.air ? 0 : ((left - right) * bite) / (2 * width);
+      beltSlip = this.air ? 0 : differential * (1 - bite);
+    }
+    const turnStep = dt * (angular + (v > 3 && !this.air ? assist : 0));
     this.yaw += turnStep;
     let old = forward;
     forward = this.vx * sin(this.yaw) + this.vd * cos(this.yaw);
@@ -1561,7 +1635,8 @@ export class Run {
     // Estimate traction demand at each driven contact before applying torque.
     // Spin rises under power and winds down quickly when grip returns.
     const stop = brake || gas * forward < -0.4;
-    const allWheel = has(5) || this.vehicle === 2 || this.vehicle === 5;
+    const allWheel =
+      tracked || has(5) || this.vehicle === 2 || this.vehicle === 5;
     const uphill = clamp((hill * gas - 0.035) / 0.16, 0, 1);
     const launch = max(0, 1 - abs(forward) / 10);
     const demandSpin =
@@ -1605,7 +1680,7 @@ export class Run {
     }
     this.wheelspin = excess / (allWheel ? 4 : 2);
     if (!this.air) {
-      const drive = has(5);
+      const drive = tracked || has(5);
       const power =
         (car.power /
           Math.sqrt(spec.mass) /
@@ -1939,7 +2014,8 @@ export class Run {
         driven && gas && !stop && wheel.surface === 3
           ? gas * max(0, 1 - wheel.traction * car.grip) * this.load * 8
           : wheel.spinSpeed;
-      const rolling = forward + ((i < 2 ? 1 : -1) * turnStep * width) / dt;
+      const rolling =
+        forward + (i < 2 ? 1 : -1) * ((turnStep * width) / dt + beltSlip);
       const contactSpeed = brake
         ? rolling * min(1, wheel.traction * 1.48)
         : rolling + skid;
@@ -1952,6 +2028,34 @@ export class Run {
           wheel.velocity) *
         (1 - Math.exp(-dt * (wheel.contact ? 32 : 4)));
       wheel.spin += (wheel.velocity * dt) / (radius * spec.scale);
+    }
+    if (this.bogies && this.bogieSpeed) {
+      for (let i = 0; i < 6; i++) {
+        const a = i < 3 ? -width : width,
+          b = (1 - (i % 3)) * half * 0.5;
+        const x = this.x + c * a + s * b,
+          d = this.d + (c * b - s * a) / metric;
+        const target =
+          this.air || tr.gap(d)
+            ? -0.085
+            : clamp(
+                (tr.ground(x, d) -
+                  this.y +
+                  this.land -
+                  a * Math.tan(this.roll) -
+                  b * Math.tan(this.pitch)) /
+                  spec.scale,
+                -0.18,
+                0.15,
+              );
+        const delta = target - this.bogies[i];
+        this.bogieSpeed[i] += (625 * delta - 42 * this.bogieSpeed[i]) * dt;
+        this.bogies[i] = clamp(
+          this.bogies[i] + this.bogieSpeed[i] * dt,
+          -0.18,
+          0.15,
+        );
+      }
     }
     if (tr.openWorld) return;
     if (tr.danger(this.x, this.d)) {
@@ -2063,18 +2167,33 @@ export class Run {
       }
       const blade =
         this.workingBlade && (!!o.kind || o.type === "wall") && this.blade;
-      if (abs(this.d - o.d) * metric > o.r + 4) continue;
+      if (abs(this.d - o.d) * metric > o.r + (tracked ? 7 : 4)) continue;
       let dx = this.x - obstacleX(o, this.time * p.pace),
         dd = (this.d - o.d) * metric;
       // Project onto the axle line, extending it to the leading edge of a fitted blade.
-      let alongAxle = clamp(dx * sn + dd * cs, blade ? -2.1 : -0.91, 0.91);
+      let alongAxle = tracked
+        ? clamp(dx * sn + dd * cs, -1.62, 1.62)
+        : clamp(dx * sn + dd * cs, blade ? -2.1 : -0.91, 0.91);
       dx -= alongAxle * sn;
       dd -= alongAxle * cs;
       let len = hypot(dx, dd) || 0.001;
-      if (
-        len > o.r + (blade ? blade.reach : 1.17) ||
-        this.y > floor + (o.kind === "giant" ? 3 : 2)
-      )
+      let radius = tracked ? 1.7 : blade ? blade.reach : 1.17;
+      if (tracked && this.blade) {
+        const ox = obstacleX(o, this.time * p.pace);
+        for (let j = -6; j <= 6; j++) {
+          const edge = bladePoint(this, j / 6);
+          const ex = edge.x - ox,
+            ed = (edge.d - o.d) * metric;
+          const dist = hypot(ex, ed);
+          if (dist - 0.34 < len - radius) {
+            dx = ex;
+            dd = ed;
+            len = dist || 0.001;
+            radius = 0.34;
+          }
+        }
+      }
+      if (len > o.r + radius || this.y > floor + (o.kind === "giant" ? 3 : 2))
         continue;
       this.collisions.add(o.type);
       if (o.type === "log" && o.swing) this.rollingLogHit = true;
@@ -2154,19 +2273,7 @@ export class Run {
         this.kick = side * min(0.1, loss * speed * 0.035);
         this.recoil = min(0.09, loss * speed * 0.018);
         if (o.kind) {
-          this.snowmen++;
-          if (!this.trial)
-            this.zombieCoins += 5 * tough + this.combo.hit(this.time);
-          this.award(
-            this.trial
-              ? "Čaro zlomené!|Spell broken!"
-              : "Čaro zlomené! +" +
-                  5 * tough +
-                  " 🪙|Spell broken! +" +
-                  5 * tough +
-                  " 🪙",
-            100 * tough,
-          );
+          this.rewardSnowman(tough);
         } else
           this.award(
             snow ? "Snehová vlna!|Snow wave!" : "Bum!|Smash!",
@@ -2188,8 +2295,8 @@ export class Run {
           x: obstacleX(o, this.time * p.pace),
           d: o.d,
         });
-      this.x += dx * (o.r + 1.18 - len);
-      this.d += (dd * (o.r + 1.18 - len)) / metric;
+      this.x += dx * (o.r + (tracked ? radius + 0.01 : 1.18) - len);
+      this.d += (dd * (o.r + (tracked ? radius + 0.01 : 1.18) - len)) / metric;
       const bounce = 1 + (o.type === "bank" ? 0.14 : 0.33) / spec.mass;
       this.vx += dx * impact * bounce;
       this.vd += dd * impact * bounce;

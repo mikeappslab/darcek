@@ -32,6 +32,7 @@ import {
   dark,
   type Obj,
 } from "./models.ts";
+import { tankId } from "./content.ts";
 import { Track, obstacleX } from "./rally.ts";
 const { sin, cos, abs, min, max, PI } = Math;
 // Battery garlands are independent of the story's village power grid.
@@ -1836,6 +1837,7 @@ export function landscape(track: Track) {
             (abs(o.d - d) * lane.scale > 216 ||
               (!replaying &&
                 density < 0.8 &&
+                r.vehicle !== tankId &&
                 o.d < d - 19 &&
                 abs(r.yaw) < 1 &&
                 !broken)))
@@ -1993,7 +1995,7 @@ export function landscape(track: Track) {
             // ground queries on the low and medium presets.
             if (
               o.kind &&
-              (k < 2 ||
+              ((k < 2 && !hit.shell) ||
                 (density < 0.8 && !m.name && initial[k].s.length() < 0.32))
             ) {
               m.scale.setScalar(0);
@@ -2033,7 +2035,9 @@ export function landscape(track: Track) {
               ? min(1, (1.75 - age) * 1.5) *
                 max(0.28, 1 - age * (m.name === "hat" ? 0.92 : 1.55))
               : min(1, (3.2 - age) * 1.8);
-            m.scale.copy(u.s).multiplyScalar(fade);
+            m.scale
+              .copy(u.s)
+              .multiplyScalar(hit.shell && k < 2 ? fade * 0.64 : fade);
           });
         }
         item.nearBatch?.();

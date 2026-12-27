@@ -1,4 +1,5 @@
-import { fleet } from "./content.ts";
+import { bladePoint } from "./plough.ts";
+import { fleet, tankId } from "./content.ts";
 import { Run, Track } from "./rally.ts";
 import { RenderPose } from "./motion.ts";
 import { Hitch } from "./trailers.ts";
@@ -402,7 +403,15 @@ export function restore(
   vehicle: number,
   tow?: Tow,
 ): Ride {
-  const r: Ride = { x: 0, z: 347, yaw: 0, tail: 0, vehicle, tow, found: [] };
+  const r: Ride = {
+    x: 0,
+    z: 347,
+    yaw: 0,
+    tail: 0,
+    vehicle,
+    tow: vehicle === tankId ? undefined : tow,
+    found: [],
+  };
   if (!raw) return r;
   if (Array.isArray(raw.found))
     r.found = [1, 2].filter((i) => raw.found.includes(i));
@@ -422,6 +431,10 @@ export function restore(
     Array.isArray(t.cleared)
   )
     r.trip = t;
+  if (r.vehicle === tankId) {
+    r.tow = undefined;
+    if (r.trip && jobs[r.trip.id].load >= 0) delete r.trip;
+  }
   return r;
 }
 export function payout(t: Trip) {
@@ -508,6 +521,7 @@ export class Driver {
     blocked: Driver["blocked"],
   ) {
     this.r = r;
+    if (r.vehicle === tankId) r.tow = undefined;
     this.run = new Run(
       new ValleyTrack(),
       r.vehicle,
@@ -531,6 +545,20 @@ export class Driver {
       this.blocked(x + sin(yaw) * 1.6, z - cos(yaw) * 1.6, 1.45)
     )
       return true;
+    if (this.r.vehicle === tankId) {
+      if (this.blocked(x - sin(yaw) * 1.62, z + cos(yaw) * 1.62, 1.72))
+        return true;
+      if (this.run.blade) {
+        const pose = Object.create(this.run) as Run;
+        pose.x = x;
+        pose.d = -z;
+        pose.yaw = yaw;
+        for (let i = -6; i <= 6; i++) {
+          const p = bladePoint(pose, i / 6);
+          if (this.blocked(p.x, -p.d, 0.34)) return true;
+        }
+      }
+    }
     if (tow)
       for (const d of [
         1,

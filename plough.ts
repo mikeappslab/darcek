@@ -1,4 +1,4 @@
-import { chassis } from "./content.ts";
+import { chassis, bladeOffset, tankId } from "./content.ts";
 import type { Run } from "./rally.ts";
 
 const { sin, cos, abs, min, max, hypot, ceil } = Math;
@@ -14,10 +14,16 @@ export function bladePoint(r: Run, side: number, ahead = 0) {
   const f = ahead - blade.sweep * abs(w);
   const a = r.yaw + r.bladeAngle;
   return {
-    x: r.x + 3.36 * scale * sin(r.yaw) + w * cos(a) + f * sin(a),
+    x:
+      r.x +
+      (3.36 + bladeOffset(r.vehicle)) * scale * sin(r.yaw) +
+      w * cos(a) +
+      f * sin(a),
     d:
       r.d +
-      (3.36 * scale * cos(r.yaw) - w * sin(a) + f * cos(a)) /
+      ((3.36 + bladeOffset(r.vehicle)) * scale * cos(r.yaw) -
+        w * sin(a) +
+        f * cos(a)) /
         r.track.metric(r.d),
   };
 }
@@ -77,7 +83,15 @@ export abstract class Plough {
     const blade = r.blade,
       prev = this.last;
     const metric = r.track.metric(r.d);
-    const travel = prev ? hypot(r.x - prev.x, (r.d - prev.d) * metric) : 0;
+    const pivot =
+      prev && r.vehicle === tankId
+        ? abs(Math.atan2(sin(r.yaw - prev.yaw), cos(r.yaw - prev.yaw))) *
+          (3.36 + bladeOffset(r.vehicle)) *
+          chassis[r.vehicle].scale
+        : 0;
+    const travel = prev
+      ? hypot(r.x - prev.x, (r.d - prev.d) * metric, pivot)
+      : 0;
     if (travel > 3 || r.air || r.recover) {
       this.disconnect();
       if (r.track.openWorld) r.ploughLoad = 0;
@@ -90,7 +104,11 @@ export abstract class Plough {
     }
     const scale = chassis[r.vehicle].scale,
       width = blade.span * scale;
-    if (!r.workingBlade || r.travelSpeed <= 0.01) {
+    if (
+      !r.workingBlade ||
+      (r.travelSpeed <= 0.01 &&
+        !(r.vehicle === tankId && abs(r.turn) > 0.01 && r.travelSpeed >= -0.01))
+    ) {
       // The last curl slumps into the terrain when the tractor stops or lifts.
       if (prev && this.flow > 0) {
         const n = ceil(width * 4);
@@ -123,9 +141,14 @@ export abstract class Plough {
       const t = j / steps,
         yaw = prev.yaw + turn * t,
         angle = prev.angle + delta * t;
-      const x = prev.x + (r.x - prev.x) * t + sin(yaw) * 3.36 * scale;
+      const x =
+        prev.x +
+        (r.x - prev.x) * t +
+        sin(yaw) * (3.36 + bladeOffset(r.vehicle)) * scale;
       const d =
-        prev.d + (r.d - prev.d) * t + (cos(yaw) * 3.36 * scale) / metric;
+        prev.d +
+        (r.d - prev.d) * t +
+        (cos(yaw) * (3.36 + bladeOffset(r.vehicle)) * scale) / metric;
       const h = sin(yaw + angle),
         c = cos(yaw + angle);
       for (let k = -half; k <= half; k++) {

@@ -30,6 +30,7 @@ export const stepSeconds = 1 / 60;
 export class RenderPose {
   private previous = {} as Sample;
   private wheel = new Float64Array(8);
+  private bogies?: Float32Array;
   private view: Run;
   private source: Run;
   private lane: Run["track"];
@@ -37,12 +38,17 @@ export class RenderPose {
     this.source = run;
     this.lane = run.track;
     this.view = Object.create(run);
+    if (run.bogies) {
+      this.bogies = run.bogies.slice();
+      this.view.bogies = run.bogies.slice();
+    }
     this.view.wheels = run.wheels.map((w) => Object.create(w));
     this.capture();
   }
   capture() {
     const r = this.source;
     this.lane = r.track;
+    if (r.bogies) this.bogies?.set(r.bogies);
     for (const key of continuous) this.previous[key] = r[key];
     for (let i = 0; i < 4; i++) {
       this.wheel[2 * i] = r.wheels[i].spin;
@@ -70,6 +76,9 @@ export class RenderPose {
       v.wheels[i].compression =
         compression + (r.wheels[i].compression - compression) * alpha;
     }
+    if (this.bogies && r.bogies && v.bogies)
+      for (let i = 0; i < 6; i++)
+        v.bogies[i] = this.bogies[i] + (r.bogies[i] - this.bogies[i]) * alpha;
     return v;
   }
 }

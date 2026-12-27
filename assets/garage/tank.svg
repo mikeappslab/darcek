@@ -1,0 +1,24 @@
+<svg viewBox="0 0 96 76" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="armor" x2="0" y2="1">
+      <stop stop-color="#b3ebc5"/><stop offset=".34" stop-color="#54b58c"/><stop offset="1" stop-color="#216055"/>
+    </linearGradient>
+    <g id="wheel">
+      <circle r="7" stroke="#122336" stroke-width="2" fill="#6ba299"/>
+      <circle r="4" fill="#173f47"/><circle r="2" fill="#8bcab2"/>
+    </g>
+  </defs>
+  <ellipse cx="54" cy="68" rx="37" ry="4" fill="#102039" opacity=".55"/>
+  <g stroke="#142d3b" stroke-width="3" stroke-linejoin="round" fill="url(#armor)">
+    <path d="M56 16v-6h13v6M75 26l5-23"/>
+    <path d="M45 25 6 16l-2 8 41 9Z"/>
+    <path d="M2 25 5 13l9 2-3 12Z" fill="#367664"/>
+    <path d="M34 36q1-21 22-21 20-1 24 20Z"/>
+    <path d="M17 49q-8-4 5-9h61q14 1 7 11L78 65H32Z" fill="#374c5d"/>
+    <path d="m16 44 14-10h53l9 12H16Z"/>
+  </g>
+  <path d="M58 19v13m-6-10 12 7m-12 0 12-7" stroke="#f8ffff" stroke-width="3"/>
+  <path d="M32 39h12m4 0h12m4 0h12" stroke="#9cd6ae" stroke-width="4"/>
+  <path d="m17 42 8-5h6l-2 6" fill="#ffd45c"/>
+  <use href="#wheel" x="31" y="54"/><use href="#wheel" x="46" y="56"/><use href="#wheel" x="61" y="56"/><use href="#wheel" x="76" y="54"/>
+</svg>

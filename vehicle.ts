@@ -1,4 +1,5 @@
-import { bladeFor } from "./content.ts";
+import { tankRig } from "./tankRig.ts";
+import { bladeFor, bladeOffset, tankId } from "./content.ts";
 import { FenderRig, wheelEnvelope } from "./fenders.ts";
 import type { Quality } from "./profiles.ts";
 import { assets } from "./assets.ts";
@@ -118,8 +119,21 @@ export function machine(scene: T.Scene) {
         deck,
       ),
   );
+  // A pair of hinge brackets bridges the longer glacis to the stock rams.
+  const brackets = group(car.a);
+  for (const side of [-1, 1]) {
+    box(brackets, dark, side * 0.58, 0.86, -2.69, 0.195, 0.21, 0.76);
+    cyl(brackets, 0xb7bdca, side * 0.58, 0.86, -2.98, 0.14, 0.26).rotation.z =
+      Math.PI / 2;
+  }
+  const tractorOnly = group(car.a);
+  for (const child of [...car.a.children])
+    if (child !== brackets && child !== tractorOnly && child !== car.plough)
+      tractorOnly.add(child);
+  let tank: ReturnType<typeof tankRig> | undefined;
   let fit = runningGear(0, []);
   function wheels() {
+    if (tank?.model.visible) return;
     car.wheels.forEach((wheel, i) => {
       const { arm, link } = arms[i];
       arm.position.y = wheel.position.y;
@@ -182,7 +196,11 @@ export function machine(scene: T.Scene) {
   }
   return {
     films,
+    get tank() {
+      return tank;
+    },
     poseWheels(r: import("./rally").Run) {
+      if (r.vehicle === tankId) tank?.tracks(r.wheels, r.bogies);
       car.wheels.forEach((q, i) => {
         films[i].set(r.wheels[i].snow, r.wheels[i].mud);
         q.rotation.order = "YXZ";
@@ -248,7 +266,11 @@ export function machine(scene: T.Scene) {
       const snow = road === 1 || road === 5 || road === 3;
       for (const light of twin ? [lamp, second] : [lamp]) {
         const side = twin ? (light === lamp ? -1 : 1) : 0;
-        light.position.set(side * 0.77, 1.57, -2.23);
+        light.position.set(
+          side * 0.77,
+          1.57,
+          tank?.model.visible ? -2.64 : -2.23,
+        );
         light.target.position.set(
           side * 1.41 + bias * 18,
           1.57 - 18 * dip,
@@ -268,7 +290,27 @@ export function machine(scene: T.Scene) {
       return Math.atan(bias);
     },
     configure(s: Equipment) {
-      let v = s.vehicle;
+      const v = s.vehicle;
+      const tracked = v === tankId;
+      if (tracked && !tank) {
+        const model = assets.clone("tank");
+        if (model) {
+          tank = tankRig(model, body);
+          car.a.add(model);
+        }
+      }
+      tractorOnly.visible = !tracked;
+      if (tank) {
+        tank.model.visible = tracked;
+        if (tracked) {
+          tank.tracks();
+          tank.aim(-0.21, 0.069, 0);
+        }
+      }
+      const lightsParent = tracked ? car.a : suspension;
+      if (lamp.parent !== lightsParent)
+        lightsParent.add(lamp, lamp.target, second, second.target);
+      car.plough.position.z = -bladeOffset(v);
       finish.coat.value.set(0, 0, 0, 0);
       for (const film of films) film.set(0, 0);
       driver.a.visible = driver.head.visible = true;
@@ -318,10 +360,11 @@ export function machine(scene: T.Scene) {
         )
           m.visible = !engines.has(v);
 
-      const gear = s.gear ?? [];
+      const gear = (s.gear ?? []).filter((i) => !tracked || !!bladeFor([i]));
       car.variants.forEach((g, i) => (g.visible = i === v));
       car.pivot.rotation.y = car.steering.rotation.y = car.shaft.rotation.z = 0;
       const blade = bladeFor(gear);
+      brackets.visible = tracked && !!blade;
       car.plough.visible = !!blade;
       car.vee.visible = !!blade?.sweep;
       car.heavy.visible = blade?.id === 3;
@@ -367,7 +410,9 @@ export function machine(scene: T.Scene) {
                   ? 0xde9417
                   : v === 4
                     ? 0x175eae
-                    : paints[v],
+                    : tracked
+                      ? 0x39796a
+                      : paints[v],
       );
       body.metalness = s.mods.includes(7) ? 0.48 : 0.19;
       rim.color.setHex(s.mods.includes(2) ? gold : body.color.getHex());

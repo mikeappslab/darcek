@@ -1,3 +1,4 @@
+import { tankId } from "./content.ts";
 import { joinLoop } from "./loop.ts";
 import { foley } from "./foley.ts";
 import type { Run, ContactSound } from "./rally";
@@ -126,8 +127,27 @@ export function starter(vehicle: number) {
     false,
     0.45,
     0,
-    [1.06, 0.92, 0.82, 1.22, 0.91, 0.77][vehicle],
+    [1.06, 0.92, 0.82, 1.22, 0.91, 0.77, 0.67][vehicle],
   );
+}
+export function cannonSound(
+  cue: "fire" | "reload" | "timber" | "snow" | "solid",
+) {
+  if (!ctx) return;
+  if (cue === "reload") {
+    effect("shift", 0.44);
+    return;
+  }
+  if (cue !== "fire") {
+    if (cue === "timber") effect("wood", 0.6);
+    voice("crash", false, 0.48, 0, 0.81, 0.62);
+    voice("powder", false, 0.38);
+  } else {
+    duck(0.39);
+    voice("land", false, 0.89, 0, 0.56);
+    voice("crash", false, 0.62, 0, 1.27, 0.23);
+    voice("land", false, 0.24, 0, 0.73, 0.65, 0.17);
+  }
 }
 export function forestCue(side: number, step: boolean) {
   if (!ctx) return;
@@ -343,7 +363,7 @@ export function motor(
     const cab = cockpit && (vehicle === 1 || vehicle >= 4);
     exterior.frequency.setTargetAtTime(cab ? 1580 : 17000, time, 0.081);
     engineTone.frequency.setTargetAtTime(
-      [3900, 3300, 3700, 1450, 3200, 2900][vehicle] + rev * 1550,
+      [3900, 3300, 3700, 1450, 3200, 2900, 2360][vehicle] + rev * 1550,
       time,
       0.067,
     );
@@ -355,7 +375,7 @@ export function motor(
       Math.min(0.97, 0.73 * load + 0.28 * throttle) *
       (1 - shift * 0.67) *
       (run?.air ? 0.23 : 1);
-    const ratio = [0.97, 0.91, 0.89, 0.77, 0.88, 0.92][vehicle];
+    const ratio = [0.97, 0.91, 0.89, 0.77, 0.88, 0.92, 0.76][vehicle];
     const pitch =
       (0.82 + 0.42 * rev + 0.038 * throttle - 0.035 * shift) * ratio;
     const gain =
@@ -363,19 +383,19 @@ export function motor(
       Math.min(1, 0.08 + Math.max(0, time - starterAt - 0.4) * 1.95);
     // Retain a little idle knock under load on the two-cylinder engine.
     layer(
-      vehicle + "-idle",
+      (vehicle === tankId ? 5 : vehicle) + "-idle",
       gain *
         (vehicle === 3 ? 0.21 : 0.39) *
         (1 - cruise * (vehicle === 0 ? 0.73 : 0.97)),
       ratio * (0.92 + 0.31 * rev),
     );
     layer(
-      vehicle + "-cruise",
+      (vehicle === tankId ? 5 : vehicle) + "-cruise",
       gain * (0.5 * cruise * Math.sqrt(1 - pull) + 0.11 * brake),
       pitch,
     );
     layer(
-      vehicle + "-load",
+      (vehicle === tankId ? 5 : vehicle) + "-load",
       gain * (0.63 * pull + 0.18 * brake),
       pitch * (1.04 - 0.17 * brake),
     );
@@ -398,7 +418,12 @@ export function motor(
         if (tracks)
           layer(
             "rollers",
-            Math.min(1, v / 6) * (0.11 + tracks * 0.055),
+            Math.min(
+              1,
+              (vehicle === tankId ? Math.max(v, Math.abs(run.turn) * 3) : v) /
+                6,
+            ) *
+              (0.11 + tracks * 0.055),
             0.53 + Math.min(1.33, v * 0.056),
           );
         if (

@@ -2,6 +2,7 @@
 
 | Asset | Origin | Rights and use | Modifications |
 | --- | --- | --- | --- |
+| `tank.blend`, `tank.glb` | Original Blender source in [scripts/tank.py](../scripts/tank.py) | Created for this project | Lynx 55 hull, turret, gun, wheels and links. The editable file has a 121-frame preview. [tankRig.ts](../tankRig.ts) animates the exported assemblies and instances 120 shoes and 14 wheels. |
 | `engine0.glb` through `engine5.glb` | Original Blender source in [scripts/models.py](../scripts/models.py) | Created for this project | Rounded body panels, radiator, badges, fasteners and side vents. The runtime binds the purchased paint. |
 | `trim0.glb` through `trim5.glb` | Same Blender source | Created for this project | Additional tubing, mirrors, bezels, steps and vents for High and Ultra. The Snow Beast trim leaves both track covers to the dynamic [wheel guards](../fenders.ts). The index matches the engine and fleet entry. |
 | `jurko.glb`, `bonnet.glb` | Same Blender source | Created for this project | Jurko's face, hair, cheeks and knitted hat attach to the animated head. Facial features, clothing and limb pivots live in [models.ts](../models.ts). |
@@ -13,6 +14,8 @@
 The wood file has SHA-256 `abc46d8e3163d911220f4ec3a4043b68d2b0c6d750513f80871211acfefb2a98`. [The source JPEG](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_wood/rough_wood_diff_1k.jpg) is only needed to replace a missing file.
 
 ## Regenerating models
+
+Rebuild the tank separately with Blender 4.5 using `blender --background --factory-startup --python-exit-code 1 --python scripts/tank.py` from the repository root. This replaces both tank files.
 
 Use Blender 4.3.2 in background mode from this repository. This runs in a fresh Blender session, clears the default scene and replaces generated GLBs.
 

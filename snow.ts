@@ -1,7 +1,7 @@
 import { Plough } from "./plough.ts";
 import { soilTyre } from "./runningGear.ts";
 import * as T from "three";
-import { axle, chassis } from "./content.ts";
+import { axle, chassis, tankId } from "./content.ts";
 import type { Run } from "./rally.ts";
 import {
   colour,
@@ -323,7 +323,7 @@ export class SnowSystem extends Plough {
       }
       const side = i < 2 ? -1 : 1,
         choice = r.running.pair[i % 2],
-        z = i % 2 ? -axle.halfLength : axle.halfLength;
+        z = (i % 2 ? -1 : 1) * (r.vehicle === tankId ? 1.64 : axle.halfLength);
       const width =
         [0.31, 0.27, 0.39, 0.33, 0.41, 0.47, 0.45][choice.tyre] *
         (r.mods.includes(1) ? 1.21 : 1);
@@ -350,7 +350,7 @@ export class SnowSystem extends Plough {
           choice.tyre,
           Math.min(
             250,
-            61 +
+            (r.vehicle === tankId ? 115 : 61) +
               Math.abs(r.land) * 250 +
               (kind === 5 ? 25 : 0) +
               (kind === 4 ? Math.min(68, Math.abs(r.slip) * 12) : 0),

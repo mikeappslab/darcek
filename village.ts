@@ -5,6 +5,7 @@ import { valleyForest, type Fir } from "./valleyForest";
 import { grove } from "./environment";
 import { ValleySnow, valleyDepth } from "./valleySnow";
 import * as T from "three";
+import { cottageFrame, snowTargets } from "./destruction.ts";
 import { house, pine, batch } from "./world";
 import { family, hare, hound, snowplough } from "./roadside";
 import { deer } from "./landmarks";
@@ -93,21 +94,42 @@ export function village(scene: T.Scene, t: (s: string) => string) {
   let seed = 3062;
   const rnd = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const solids = new Map<number, { x: number; z: number; r: number }[]>();
+  const cottages: ReturnType<typeof cottageFrame>[] = [];
+  const practice = snowTargets(scene);
+  let tankActive = false;
+  const original = group(scene),
+    originalParts = new T.Group();
+  const solids = new Map<
+    number,
+    {
+      x: number;
+      z: number;
+      r: number;
+      frame?: ReturnType<typeof cottageFrame>;
+    }[]
+  >();
   const cell = (x: number, z: number) =>
     Math.floor(x / 24) * 100 + Math.floor(z / 24);
-  function block(x: number, z: number, r: number) {
+  function block(
+    x: number,
+    z: number,
+    r: number,
+    frame?: ReturnType<typeof cottageFrame>,
+  ) {
     const key = cell(x, z);
     if (!solids.has(key)) solids.set(key, []);
-    solids.get(key)!.push({ x, z, r });
+    solids.get(key)!.push({ x, z, r, frame });
   }
-  function blocked(x: number, z: number, r: number) {
+  function blocked(x: number, z: number, r: number, shot = false) {
     for (let a = -24; a <= 24; a += 24)
       for (let b = -24; b <= 24; b += 24) {
         const items = solids.get(cell(x + a, z + b));
         if (items)
           for (const p of items)
-            if ((x - p.x) ** 2 + (z - p.z) ** 2 < (r + p.r) ** 2) return true;
+            if (p.frame && tankActive) {
+              if (!shot && p.frame.contains(x, z, r)) return true;
+            } else if ((x - p.x) ** 2 + (z - p.z) ** 2 < (r + p.r) ** 2)
+              return true;
       }
     return false;
   }
@@ -126,13 +148,27 @@ export function village(scene: T.Scene, t: (s: string) => string) {
     yaw: number,
     large = false,
     color = 0xe59652,
+    destructible = false,
   ) {
     const a = place(x, z);
     a.rotation.y = yaw;
     house(a, color, large);
-    if (x !== -16 && z > -200) garden(a, block);
+    if (x !== -16 && z > -200) {
+      // Keep the fence and its collider together when the cottage changes.
+      const yard = destructible ? place(x, z) : a;
+      yard.rotation.y = yaw;
+      garden(yard, block);
+    }
     box(a, brown, 0, -0.8, 0, 8.2, 1.8, 7.2);
-    block(x, z, 5);
+    const frame = destructible
+      ? cottageFrame(scene, x, z, yaw, color)
+      : undefined;
+    if (frame) {
+      cottages.push(frame);
+      originalParts.add(a);
+      frame.mesh.visible = false;
+    }
+    block(x, z, 5, frame);
     // Warm glass in the occupied valley. Campaign buildings keep their blackout state.
     for (const side of [-1, 1])
       for (let i = 0; i < (large ? 2 : 1); i++) {
@@ -156,6 +192,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       z - 1.7 * cos(yaw) - 2.55 * sin(yaw),
     );
     for (let i = 0; i < 5; i++) ball(plume, 0xe3e8ec, 0, 0, 0, 0.4);
+    plume.userData.training = destructible;
     smoke.push(plume);
     return a;
   }
@@ -190,6 +227,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       ((i % 2 ? -1 : 1) * PI) / 2,
       i === 1,
       [0xf4ca70, 0x389591, 0xd46656][i % 3],
+      i !== 1,
     );
   for (const id of [1, 2, 3, 4, 5, 6, 8, 10, 11]) {
     const p = stops[id];
@@ -379,6 +417,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
     mountain(decor, x, -h * 0.29, z, 90, h * 1.35, i);
   }
   const showTrees = valleyForest(scene, trees);
+  batch(originalParts, original);
   batch(decor, staticMeshes);
   const chunks = staticMeshes.children.map((o) => {
     const m = o as T.InstancedMesh;
@@ -472,7 +511,10 @@ export function village(scene: T.Scene, t: (s: string) => string) {
     for (const { m, b } of chunks)
       m.visible = dist(b.center, r) < b.radius + 175 + rank * 32;
     for (const a of smoke) {
-      a.visible = !reduced && dist(a.position, r) < 70;
+      a.visible =
+        !(tankActive && a.userData.training) &&
+        !reduced &&
+        dist(a.position, r) < 70;
       if (a.visible)
         a.children.forEach((c, i) => {
           const f = (time * 0.23 + i * 0.2 + (a.position.x % 1) + 1) % 1;
@@ -532,5 +574,34 @@ export function village(scene: T.Scene, t: (s: string) => string) {
     }
     rescue.visible = r.trip?.id === 6 && dist(rescue.position, r) < 100;
   }
-  return { blocked, update, refreshSign, snow };
+  function training(active: boolean) {
+    tankActive = active;
+    original.visible = !active;
+    practice.reset(active);
+    for (const house of cottages) {
+      house.reset();
+      house.mesh.visible = active;
+    }
+  }
+  function strike(p: T.Vector3) {
+    if (practice.strike(p)) return "snow" as const;
+    for (const house of cottages) if (house.strike(p)) return "timber" as const;
+    const h = p.y - height(p.x, p.z);
+    if (h <= 0) return "snow" as const;
+    if (h < 4 && blocked(p.x, p.z, 0.12, true)) return "solid" as const;
+  }
+  function debris(dt: number, r: Ride) {
+    practice.step(dt, r);
+    for (const house of cottages) house.step(dt);
+  }
+  return {
+    blocked,
+    update,
+    refreshSign,
+    snow,
+    training,
+    strike,
+    debris,
+    practice,
+  };
 }

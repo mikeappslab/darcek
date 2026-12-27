@@ -31,6 +31,15 @@ The clock starts when you press the accelerator, reverse or fire the rockets. Fo
 | Restart | R | Restart in the tools menu or pause screen |
 | Horn | H | Round horn button above steering |
 
+### Lynx 55 medium tank
+
+Reach stage 16 by completing the first 15 stages. The Lynx 55 costs 1,800 coins in the garage. Use **Test drive** to try it for free. Its tracks stay fitted, and it accepts the compact, V, heavy and wide box blades. Your trailer stays in the garage. Select a tractor for towing jobs.
+
+- Hold left or right at a standstill to pivot. Use the usual accelerator, reverse and brake controls while turning.
+- Drag on the scenery to traverse and elevate the gun. **U / O** turn the turret, **I / K** raise and lower the barrel, **X** recenters, and **C** switches to the magnified gunner view.
+- Click the scenery, press **F** or tap **Fire**. Hold the button or key to fire every 2.6 seconds. The ring shows the trajectory at 25 m from the muzzle. The gunner view adds marks at 12 and 61 m. A raised plough limits depression over the nose.
+- In Free Ride, follow the road straight ahead from the garage. Three snowmen and four cottages with gold diamonds on their gables are set up for target practice. Shoot different parts of a wall to bring down the roof. Targets and buildings reset when you enter Free Ride again.
+
 ### Winter deliveries
 
 Open stages **1, 2, 6 or 14** and choose the green delivery button. Each job is optional and untimed. Borrow a trailer for free or bring your matching trailer. Stop in the marked bay under the gold arrow and press **E** to load. Follow the destination on the dashboard and repeat to unload. Press **E** again to skip the animation. First deliveries pay 80, 100, 120 and 140 coins respectively.
@@ -61,7 +70,7 @@ Drag the tractor to rotate it, use the viewpoint and zoom buttons, or focus the 
 Classic and Sport tyres are free. Mud tyres cost 120 coins, Studded 180, Balloon 220, Monster 320 and Tank tracks 420. Snow Beast comes with tracks. Fitting rear tracks temporarily disables twin wheels. **Test drive** takes the preview, including unpurchased parts, onto a short practice road with ice, a jump and respawning snow zombies. Return with the garage button or finish the run. Practice never changes coins, records or progress.
 
 
-Choose among six tractors, eight permanent upgrades, cosmetic parts and six removable attachments. A lowered light or heavy plough helps push through snowmen and snow walls. Lift it with **P** to leave loose snow between your tracks. The protective bumper uses the same front mount. Dual rear wheels improve grip and expedition lights improve visibility. Rockets cost 260 coins, add 55% to top speed and 80% to engine power for five seconds, then need 20 seconds to recharge. Braking cancels the boost.
+Choose among six tractors, eight permanent upgrades, cosmetic parts and eight removable attachments. A lowered light or heavy plough helps push through snowmen and snow walls. Lift it with **P** to leave loose snow between your tracks. The protective bumper uses the same front mount. Dual rear wheels improve grip and expedition lights improve visibility. Rockets cost 260 coins, add 55% to top speed and 80% to engine power for five seconds, then need 20 seconds to recharge. Braking cancels the boost.
 
 Each stage offers a separate cash challenge worth 30, 45, 60 or 75 coins depending on the chapter. The map shows the task and the dashboard tracks it. Complete the stage to bank the bonus once per attempt. Repairs never erase damage history.
 
@@ -96,6 +105,8 @@ The journal shows completed missions, vocabulary, badges and independent answers
 ## Development
 
 Use Node 24.2+ or 25. Run `npm ci`, then `npm run dev`. Edit vehicle stats, parts, stage themes and the bilingual dedication in `content.ts`. Stage lengths, objectives and clues are in `journey.ts`. Each stage has its own bends, gradient controls, bypass, surface patches and jump stations in `routes.ts`. The two road paths, checkpoints, simulation, scoring and cash challenge checks live in `rally.ts`. Run `npm run build` for the type-checked site and `npm run offline` to regenerate the single-file game after changes.
+
+Run `node tank.test.mjs` to check the tank model budget, pivot steering, blade contacts, snow clearing, muzzle alignment, ballistics, cooldown, scoring and cottage destruction.
 
 The [graphics asset manifest](assets/MANIFEST.md) documents the Blender exports and timber texture. Static geometry uses instancing. A shared blade simulation in `plough.ts` moves snow between the rolling load and the tiled deformation fields in `snow.ts` and `valleySnow.ts`. Free Ride reuses a pool of detailed terrain patches near the tractor. The renderer interpolates the last two 60 Hz simulation poses for the tractor, driver and cameras. Animated snowmen share instanced geometry and the simulation supplies their movement paths. Track contact and scoring stay in the fixed-step simulation.
 

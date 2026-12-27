@@ -1,7 +1,15 @@
-import { drivingPad, hudIcon, utilityMenu, ploughButton, touchHud } from "./drivingHud";
+import { cannon } from "./cannon";
+import {
+  tankHud,
+  drivingPad,
+  hudIcon,
+  utilityMenu,
+  ploughButton,
+  touchHud,
+} from "./drivingHud";
 import { coinHTML } from "./currency";
 import { clearingGoal } from "./plough";
-import { bladeFor } from "./content.ts";
+import { bladeFor, tankId } from "./content.ts";
 import { RoadSpray } from "./roadSpray";
 import { EnvironmentSystem } from "./environment";
 import { snowfall } from "./weather";
@@ -18,7 +26,14 @@ import {
   towPose,
   type Locker,
 } from "./trailers";
-import { theme, tone, motor, hydraulic, clearChime } from "./sound";
+import {
+  cannonSound,
+  theme,
+  tone,
+  motor,
+  hydraulic,
+  clearChime,
+} from "./sound";
 import { village } from "./village";
 import { group, ball, peak, gold } from "./models";
 import {
@@ -112,6 +127,9 @@ export function freeRide(
   scene.add(shade);
   const world = village(scene, t),
     spray = new RoadSpray(group(scene));
+  const gun = cannon(scene, rig, lookInput, held, cannonSound, (_, p) =>
+    world.strike(p),
+  );
   const ring = new T.Mesh(
     new T.RingGeometry(5.65, 6, 40),
     new T.MeshBasicMaterial({ color: 0xffbd30, side: T.DoubleSide }),
@@ -188,10 +206,12 @@ export function freeRide(
     world.snow.disconnect();
     tow?.dispose();
     tow = r.tow ? wagon(scene, r.tow) : undefined;
+    const selected =
+      r.vehicle === tankId ? s.gear.filter((i) => !!bladeFor([i])) : s.gear;
     const gear =
       r.trip?.id === 5 && !bladeFor(s.gear)
-        ? [...s.gear.filter((i) => i !== 2), 0]
-        : s.gear;
+        ? [...selected.filter((i) => i !== 2), 0]
+        : selected;
     rig.configure({ ...s, vehicle: r.vehicle, gear });
     driver.run.gear = gear;
     driver.run.lowering = driver.run.equippedBlade;
@@ -214,6 +234,8 @@ export function freeRide(
     save = persist;
     notify = message;
     exit = leave;
+    gun.reset();
+    world.training(r.vehicle === tankId);
     driver = new Driver(r, s.gear, s.kit, s.setups?.[r.vehicle], world.blocked);
     pipeline.configure(s, scene, sun);
     pipeline.resize(innerWidth, innerHeight);
@@ -236,9 +258,17 @@ export function freeRide(
       <div class="rideTools"><div class="points rideBalance">🪙 <span id="rideWallet"></span></div>${button("pause", hudIcon("pause"))}${button("horn", hudIcon("horn"), "hudHorn")}${utilityMenu(t, tools)}</div>
     </div></div><div class="freePlough"><button data-free="blade">${ploughButton()}</button><button data-free="angle"></button><div class="clearing" id="freeClearArea" hidden></div></div>
     <div id="rideBottom"><div id="rideSpeed"><div class="speedReadout"><strong id="rideVelocity">0</strong> km/h</div><div id="rideSurface"></div><div class="healthReadout"><div class="rideHealth">♥ <span id="rideHealthValue">100%</span></div><div class="bar" role="progressbar" aria-label="${t("Zdravie|Health")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="rideCondition"></i></div></div></div>${button("act", "E", "gold")}</div>
-    ${drivingPad(t)}<div id="rideOverlay" hidden></div>`);
-    for (const [id, label] of [["map", "Mapa|Map"], ["pause", "Pauza|Pause"], ["horn", "Klaksón|Horn"], ["camera", "Prepnúť kameru|Switch camera"], ["recenter", "Vycentrovať kameru|Recenter camera"]])
-      el("ui").querySelector(`[data-free="${id}"]`)?.setAttribute("aria-label", t(label));
+    ${r.vehicle === tankId ? tankHud(t) : ""}${drivingPad(t)}<div id="rideOverlay" hidden></div>`);
+    for (const [id, label] of [
+      ["map", "Mapa|Map"],
+      ["pause", "Pauza|Pause"],
+      ["horn", "Klaksón|Horn"],
+      ["camera", "Prepnúť kameru|Switch camera"],
+      ["recenter", "Vycentrovať kameru|Recenter camera"],
+    ])
+      el("ui")
+        .querySelector(`[data-free="${id}"]`)
+        ?.setAttribute("aria-label", t(label));
     updateHud();
     save();
   }
@@ -348,7 +378,8 @@ export function freeRide(
         '</p><div class="jobList">' +
         jobs
           .map((j, i) => {
-            if (a && a.id !== i) return "";
+            if ((r.vehicle === tankId && j.load >= 0) || (a && a.id !== i))
+              return "";
             const spec = trailers[j.load];
             return (
               "<article><strong>" +
@@ -409,7 +440,7 @@ export function freeRide(
       drawMap(el("bigMap") as HTMLCanvasElement, r, path, t, true);
   }
   function resetTow() {
-    r.tow = equipment(s.haul);
+    r.tow = r.vehicle === tankId ? undefined : equipment(s.haul);
     r.tail = r.yaw;
     attach();
   }
@@ -470,6 +501,7 @@ export function freeRide(
     }
     if (id.startsWith("take") && !a) {
       const i = +id.slice(4);
+      if (r.vehicle === tankId && jobs[i].load >= 0) return;
       r.trip = {
         id: i,
         leg: 0,
@@ -709,6 +741,7 @@ export function freeRide(
       if (q) m.position.set(q.x, height(q.x, q.z) + 0.34, q.z);
     });
   }
+  const impact = new T.Vector3();
   function step(dt: number) {
     const a = r.trip;
     if (a?.phase) {
@@ -729,6 +762,21 @@ export function freeRide(
     const gas = +held("ArrowUp", "KeyW") - +held("ArrowDown", "KeyS"),
       turn = +held("ArrowRight", "KeyD") - +held("ArrowLeft", "KeyA");
     driver.step(dt, gas, turn, held("Space"), held("ShiftLeft", "ShiftRight"));
+    if (r.vehicle === tankId) {
+      lookInput.step(dt, held);
+      gun.step(driver.run, dt, s.reduced);
+      world.debris(dt, r);
+      const front = driver.run.workingBlade ? 4.8 : 2.65;
+      impact.set(
+        r.x + Math.sin(r.yaw) * front,
+        driver.run.y + 1,
+        r.z - Math.cos(r.yaw) * front,
+      );
+      if (world.practice.strike(impact)) {
+        gun.burst(impact, "snow", s.reduced);
+        cannonSound("snow");
+      }
+    }
     world.snow.prepareDrifts(a);
     const before = world.snow.area;
     world.snow.stamp(driver.run);
@@ -883,7 +931,7 @@ export function freeRide(
         1 / drops,
       );
     }
-    const cab = s.cockpit && !trip?.phase,
+    const cab = r.vehicle !== tankId && s.cockpit && !trip?.phase,
       transfer = tow && trip?.phase && !s.reduced;
     if (eye.distanceTo(car.a.position) > 40) instant = true;
     const mode = cab ? "cab" : transfer ? "transfer" : "chase";
@@ -905,7 +953,7 @@ export function freeRide(
           : 0;
     const sn = sin(yaw),
       cs = cos(yaw);
-    lookInput.step(dt);
+    if (r.vehicle !== tankId) lookInput.step(dt);
     const bearing = yaw + (transfer || cab ? 0 : lookInput.yaw);
     const X = x - sin(bearing) * behind + cos(bearing) * side,
       Z = z + cos(bearing) * behind + sin(bearing) * side;
@@ -960,6 +1008,7 @@ export function freeRide(
       camera.rotateY(-lookInput.yaw * 0.66);
       camera.rotateX(lookInput.pitch);
     }
+    if (r.vehicle === tankId) gun.view(state, camera, s.cockpit, s.reduced);
     camera.updateProjectionMatrix();
     instant = false;
     sun.position.set(x - 32, y + 51, z + 20);
