@@ -60,11 +60,16 @@ try {
   assert.equal(tankPurchase.level, 0);
   assert.ok(tankPurchase.garage.includes(tankId));
   assert.equal(tankPurchase.vehicle, tankId);
-  assert.equal(await p.locator('[data-id="tab4"], [data-id="tab5"]').count(), 0);
+  assert.equal(
+    await p.locator('[data-id="tab4"], [data-id="tab5"]').count(),
+    0,
+  );
   const offered = () =>
-    p.locator(".partRow button").evaluateAll((buttons) =>
-      buttons.map((b) => b.dataset.id).filter((id) => !id.startsWith("try")),
-    );
+    p
+      .locator(".partRow button")
+      .evaluateAll((buttons) =>
+        buttons.map((b) => b.dataset.id).filter((id) => !id.startsWith("try")),
+      );
   await press("tab1");
   assert.deepEqual(await offered(), ["u2", "u3", "u4", "u7"]);
   await buy("u2", 140);
@@ -103,6 +108,7 @@ try {
       ...data,
       en: false,
       money: 160,
+      ride: { x: 0, z: 347, vehicle: data.vehicle, yaw: 0, tail: 0, found: [] },
     });
   });
   await p.setViewportSize({ width: 844, height: 390 });
@@ -119,9 +125,61 @@ try {
   await closed();
   assert.equal((await saved()).money, 0);
   assert.deepEqual((await saved()).gear, [0]);
+  const previous = await saved();
+  await press("sell", "cancelBuy");
+  await closed();
+  assert.deepEqual(await saved(), previous);
+  await press("sell", "confirmSell");
+  await closed();
+  const sale = await saved();
+  assert.equal(sale.vehicle, 0);
+  assert.equal(sale.ride.vehicle, 0);
+  assert.equal(sale.money, 140);
+  assert.deepEqual(sale.garage, [0, tankId]);
+  assert.deepEqual(sale.gear, previous.gear);
+  assert.deepEqual(sale.kit, previous.kit);
+  await p.reload();
+  await press("garage");
+  assert.equal(await p.locator("[data-id=sell]").count(), 0);
+  await press("prev", "sell", "confirmSell");
+  await closed();
+  assert.deepEqual((await saved()).garage, [0]);
+  assert.equal((await saved()).money, 1040);
+  // Older saves can have a delivery running in a different vehicle.
+  await p.evaluate(() => {
+    const data = JSON.parse(localStorage["jurko-rally"]);
+    data.vehicle = 1;
+    data.garage = [0, 1, 2];
+    data.ride.trip = {
+      id: 0,
+      leg: 0,
+      condition: 100,
+      left: 38,
+      phase: 0,
+      elapsed: 0,
+      cleared: [],
+    };
+    localStorage["jurko-rally"] = JSON.stringify(data);
+  });
+  await p.reload();
+  await press("garage", "forward", "sell");
+  assert.equal(await p.locator("dialog").count(), 0);
+  assert.deepEqual((await saved()).garage, [0, 1, 2]);
+  assert.equal((await saved()).money, 1040);
+  await p.evaluate(() => {
+    const data = JSON.parse(localStorage["jurko-rally"]);
+    delete data.ride.trip;
+    localStorage["jurko-rally"] = JSON.stringify(data);
+  });
+  await p.reload();
+  await press("garage", "forward", "sell", "confirmSell");
+  await closed();
+  assert.equal((await saved()).vehicle, 1);
+  assert.deepEqual((await saved()).garage, [0, 1]);
+  assert.equal((await saved()).money, 1280);
   assert.deepEqual(errors, []);
   console.log(
-    "Confirmation, cancellation, ownership, re-equipping and persistence passed",
+    "Checkout, cancellation, resale, delivery protection, equipment and persistence passed",
   );
 } finally {
   await browser.close();

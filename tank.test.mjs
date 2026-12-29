@@ -6,10 +6,12 @@ import { tankId, fleet, chassis, bladeOffset } from "./content.ts";
 import { bladePoint, tilt } from "./plough.ts";
 import { Run, Track } from "./rally.ts";
 import { Driver, restore, ValleyTrack, height } from "./trails.ts";
+import { SnowSystem } from "./snow.ts";
+import { ranges, RangeRound, firingLine } from "./ranges.ts";
 import { ValleySnow } from "./valleySnow.ts";
 import { tankRig } from "./tankRig.ts";
 import { cannon, bore } from "./cannon.ts";
-import { cottageFrame } from "./destruction.ts";
+import { cottageFrame, snowTargets } from "./destruction.ts";
 
 const dt = 1 / 60,
   idle = { gas: 0, turn: 0, brake: false };
@@ -175,3 +177,99 @@ const sprung = new Run(ridge, tankId, []);
 for (let i = 0; i < 30; i++) sprung.step(idle);
 assert.ok(sprung.bogies[1] > 0.09);
 assert.equal(sprung.bogies[4], 0);
+
+// Both masks should record a solid belt at the mid-axle, even on one step.
+for (const valley of [false, true]) {
+  const lane = valley ? new ValleyTrack() : new Track(0);
+  const surface = valley ? new ValleySnow() : new SnowSystem(lane);
+  const r = new Run(lane, tankId, []);
+  Object.assign(r, { x: 0, d: 80, vd: 4, yaw: 0 });
+  r.wheels.forEach((w) => (w.contact = true));
+  const stamp = () => (valley ? surface.stamp(r) : surface.step(r));
+  const value = (x, d, ch = 0) =>
+    valley
+      ? surface.read(x, -d, ch)
+      : surface.data[surface.index(x, d) + ch] / 255;
+  stamp();
+  for (const sign of [-1, 1]) {
+    const x = sign * 1.14 * chassis[tankId].scale;
+    const bars = [];
+    for (let i = -9; i <= 9; i++) {
+      const d = 80 + i / 6;
+      assert.ok(value(x, d) > 0.8);
+      assert.equal(value(0, d), 0);
+      assert.equal(value(x + sign * 0.62, d), 0);
+      bars.push(value(x, d, 2));
+    }
+    assert.ok(Math.max(...bars) > 0.6 && Math.min(...bars) === 0);
+  }
+  for (let i = 0; i < 60; i++) {
+    r.yaw += Math.PI / 120;
+    stamp();
+  }
+  assert.ok(value(0, 81.33) > 0.7);
+  assert.equal(value(0, 80), 0);
+  Object.assign(r, { d: 90, air: true });
+  stamp();
+  assert.equal(value(0, 91.33), 0);
+  Object.assign(r, { d: 110, air: false, vd: -4, yaw: 0 });
+  for (let i = 0; i < 28; i++) {
+    r.d -= 0.25;
+    stamp();
+  }
+  for (let i = 0; i < 27; i++) assert.ok(value(-1.33, 109.75 - i * 0.25) > 0.7);
+  assert.equal(value(-1.33, 96), 0);
+  if (!valley) surface.dispose();
+}
+
+const figures = snowTargets(new T.Scene(), () => false);
+let bursts = 0;
+for (const vehicle of [0, tankId]) {
+  const r = new Run(new ValleyTrack(), vehicle, [], 1, false, [7]);
+  const tip = bladePoint(r, 1);
+  r.x -= tip.x;
+  r.d += -322 - tip.d;
+  figures.reset();
+  figures.collide(r, () => bursts++);
+  figures.collide(r, () => bursts++);
+}
+assert.equal(bursts, 2);
+figures.reset();
+const impact = new T.Vector3(0, height(0, 322) + 2, 322);
+assert.ok(figures.strike(impact));
+assert.ok(!figures.strike(impact));
+for (let i = 0; i < 190; i++) figures.step(dt, impact);
+figures.reset();
+assert.ok(figures.strike(impact));
+const records = {};
+for (const [site, p] of ranges.entries()) {
+  assert.equal(firingLine(p), site);
+  const test = new RangeRound(site, "accuracy");
+  test.hit(site);
+  assert.equal(test.hits, 0);
+  for (let i = 0; i < 5; i++) {
+    test.fired();
+    assert.equal(test.step(dt, true), false);
+    test.hit(i === 1 ? 1 - site : site);
+    assert.equal(test.step(dt, false), i === 4);
+  }
+  assert.equal(test.hits, 4);
+  assert.ok(test.finish(records));
+  assert.ok(!test.finish(records));
+  const timed = new RangeRound(site, "timed");
+  assert.equal(timed.step(35, false), false);
+  timed.fired();
+  timed.hit(site);
+  assert.equal(timed.step(29, false), false);
+  assert.equal(timed.step(1, false), true);
+  assert.ok(timed.finish(records));
+  const practice = new RangeRound(site, "practice");
+  practice.fired();
+  practice.hit(site);
+  assert.equal(practice.step(200, false), false);
+  assert.ok(!practice.finish(records));
+}
+assert.equal(Object.keys(records).length, 4);
+console.log(
+  "Tank belt imprints, pivots, reverse, airborne gaps, village collisions and range scoring passed",
+);

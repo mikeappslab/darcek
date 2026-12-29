@@ -1,3 +1,4 @@
+import { inLane } from "./ranges";
 import { snowPatches } from "./snowPatches";
 import { mountain } from "./alpine.ts";
 import { details, garden } from "./valleyDetails";
@@ -95,7 +96,6 @@ export function village(scene: T.Scene, t: (s: string) => string) {
   const rnd = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const cottages: ReturnType<typeof cottageFrame>[] = [];
-  const practice = snowTargets(scene);
   let tankActive = false;
   const original = group(scene),
     originalParts = new T.Group();
@@ -404,6 +404,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
     )
       continue;
     const size = 0.76 + rnd() * 1.34;
+    if (inLane(x,z)) continue;
     if (i % 37 === 0 && surface(x, z).distance < 23) grove(place(x, z), i);
     else trees.push({ x, y: height(x, z), z, size });
     block(x, z, 0.5);
@@ -416,6 +417,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
       h = 115 + rnd() * 190;
     mountain(decor, x, -h * 0.29, z, 90, h * 1.35, i);
   }
+  const practice = snowTargets(scene, blocked);
   const showTrees = valleyForest(scene, trees);
   batch(originalParts, original);
   batch(decor, staticMeshes);
@@ -577,7 +579,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
   function training(active: boolean) {
     tankActive = active;
     original.visible = !active;
-    practice.reset(active);
+    practice.reset();
     for (const house of cottages) {
       house.reset();
       house.mesh.visible = active;
@@ -592,7 +594,7 @@ export function village(scene: T.Scene, t: (s: string) => string) {
   }
   function debris(dt: number, r: Ride) {
     practice.step(dt, r);
-    for (const house of cottages) house.step(dt);
+    if (tankActive) for (const house of cottages) house.step(dt);
   }
   return {
     blocked,

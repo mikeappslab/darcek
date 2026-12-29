@@ -1,3 +1,12 @@
+import { rangeScene } from "./rangeScene";
+import {
+  ranges,
+  RangeRound,
+  firingLine,
+  shotsPerRound,
+  secondsPerRound,
+  type RangeBests,
+} from "./ranges";
 import { cannon } from "./cannon";
 import {
   tankHud,
@@ -68,6 +77,7 @@ type Settings = Equipment &
   Preferences & {
     gear: number[];
     learning: Book;
+    rangeBests?: RangeBests;
     money: number;
     haul: Locker;
     reduced: boolean;
@@ -127,8 +137,24 @@ export function freeRide(
   scene.add(shade);
   const world = village(scene, t),
     spray = new RoadSpray(group(scene));
-  const gun = cannon(scene, rig, lookInput, held, cannonSound, (_, p) =>
-    world.strike(p),
+  const targets = rangeScene(scene);
+  let round: RangeRound | undefined;
+  const gun = cannon(
+    scene,
+    rig,
+    lookInput,
+    held,
+    cannonSound,
+    (_, p) => {
+      const site = targets.strike(p);
+      if (site < 0) return world.strike(p);
+      round?.hit(site);
+      tone(1160, 0.22, 0.18);
+      notify("Zásah!|Hit!");
+      hud = 0;
+      return "solid";
+    },
+    () => round?.fired(),
   );
   const ring = new T.Mesh(
     new T.RingGeometry(5.65, 6, 40),
@@ -235,6 +261,8 @@ export function freeRide(
     notify = message;
     exit = leave;
     gun.reset();
+    targets.reset();
+    round = undefined;
     world.training(r.vehicle === tankId);
     driver = new Driver(r, s.gear, s.kit, s.setups?.[r.vehicle], world.blocked);
     pipeline.configure(s, scene, sun);
@@ -272,7 +300,7 @@ export function freeRide(
     updateHud();
     save();
   }
-  function menu(id = "") {
+  function menu(id = "", result = "") {
     el("ui").querySelector(".utilityToggle")?.setAttribute("aria-expanded", "false");
     open = id;
     clear();
@@ -287,7 +315,24 @@ export function freeRide(
     }
     const a = r.trip;
     let content = "";
-    if (id === "discovery" || id === "challenge") {
+    if (id === "range") {
+      const site = firingLine(r);
+      const best = (mode: "accuracy" | "timed") =>
+        s.rangeBests?.[site + "-" + mode] ?? 0;
+      const bestLabel = t("Rekord|Best");
+      const distances = ranges[site].distances.join(" / ");
+      const accuracy =
+        t("Presnosť|Accuracy") + " · " + shotsPerRound + t(" striel| shots");
+      const timed = t("Na čas|Timed") + " · " + secondsPerRound + " s";
+      content = `<h2>◎ ${t(ranges[site].name)}</h2>
+        ${result ? '<strong class="rangeResult">' + result + "</strong>" : ""}
+        <p>${t("Zostaň v kruhu. Čas sa spustí prvým výstrelom. Terče sa vrátia po 4 sekundách.|Stay inside the ring. The timer starts on your first shot. Targets reset after 4 seconds.")}</p>
+        <div class="rangeOptions">
+          ${button("practice", t("Voľný tréning|Free practice") + "<small>" + distances + " m</small>", "gold")}
+          ${button("accuracy", accuracy + "<small>" + bestLabel + " " + best("accuracy") + "/" + shotsPerRound + "</small>")}
+          ${button("timed", timed + "<small>" + bestLabel + " " + best("timed") + "</small>")}
+        </div>`;
+    } else if (id === "discovery" || id === "challenge") {
       const d = discoveries[activeChallenge];
       const data = discoveryState(s.learning);
       const completed = data.completed.includes(d.id);
@@ -324,19 +369,6 @@ export function freeRide(
               .map((option, i) => button("answerChallenge" + i, option))
               .join("") +
             "</div>" +
-            (run.mistakes
-              ? '<p role="status">' +
-                t("Skús to znova!|Try again!") +
-                " 💡 " +
-                t(run.task.hint) +
-                (run.mistakes >= 3
-                  ? " · " +
-                    t("Správna odpoveď:|Correct answer:") +
-                    " " +
-                    t(run.task.answers[0])
-                  : "") +
-                "</p>"
-              : "") +
             button("close", "Neskôr|Later");
       }
     } else if (id === "map") {
@@ -359,13 +391,25 @@ export function freeRide(
             "<p>" +
             t(jobs[a.id].task) +
             "</p>"
-          : stops
+          : (r.vehicle === tankId
+              ? ranges
+                  .map((site, i) =>
+                    button(
+                      "to" + (stops.length + i),
+                      "◎ " + t(site.name),
+                      "gold",
+                    ),
+                  )
+                  .join("")
+              : "") +
+            stops
               .map((p, i) =>
                 p.secret && !r.found.includes(p.secret)
                   ? ""
                   : button("to" + i, p.name),
               )
-              .join("") + button("to-1", "Vypnúť GPS|Clear GPS")) +
+              .join("") +
+            button("to-1", "Vypnúť GPS|Clear GPS")) +
         "</div>";
     } else if (id === "jobs") {
       content =
@@ -450,12 +494,26 @@ export function freeRide(
   function replayDiscovery() {
     const discovery = nearbyDiscovery();
     return discovery &&
-      discoveryState(s.learning).completed.includes(discovery.id)
+      (nearbyChallenge === discovery.id ||
+        discoveryState(s.learning).completed.includes(discovery.id))
       ? discovery
       : undefined;
   }
   function action(id: string) {
     const a = r.trip;
+    if (
+      open === "range" &&
+      (id === "practice" || id === "accuracy" || id === "timed")
+    ) {
+      const site = firingLine(r);
+      if (site < 0 || r.vehicle !== tankId || a) return;
+      round = new RangeRound(site, id);
+      targets.reset();
+      waypoint = -1;
+      lookInput.faceRange(r.yaw);
+      menu();
+      return;
+    }
     if (id === "beginChallenge" && open === "discovery") {
       startDiscovery(s.learning, activeChallenge);
       menu("challenge");
@@ -463,13 +521,18 @@ export function freeRide(
     }
     if (id.startsWith("answerChallenge") && open === "challenge") {
       const run = discoveryState(s.learning).sessions[activeChallenge];
-      if (run.solved) return;
+      if (!run || run.solved) return;
       const option =
         run.task.options[Number(id.slice("answerChallenge".length))];
       if (option === run.task.answers[0]) {
         s.money += finishDiscovery(s.learning, activeChallenge);
         tone(990, 0.3, 0.15);
-      } else run.mistakes++;
+      } else {
+        delete discoveryState(s.learning).sessions[activeChallenge];
+        menu();
+        notify("Nesprávna odpoveď. Skús novú úlohu.|Wrong answer. Reopen for a new question.");
+        return;
+      }
       menu("challenge");
       return;
     }
@@ -502,6 +565,7 @@ export function freeRide(
     if (id.startsWith("take") && !a) {
       const i = +id.slice(4);
       if (r.vehicle === tankId && jobs[i].load >= 0) return;
+      round = undefined;
       r.trip = {
         id: i,
         leg: 0,
@@ -575,6 +639,9 @@ export function freeRide(
       save();
       clear();
       hud = 0;
+    } else if (!a && r.vehicle === tankId && firingLine(r) >= 0) {
+      round = undefined;
+      menu("range");
     } else if (dist(r, stops[0]) < 13) {
       save();
       exit(true);
@@ -606,11 +673,12 @@ export function freeRide(
     const mobile = touchHud();
     const a = r.trip,
       j = a && jobs[a.id],
-      p = a ? objective(r) : stops[waypoint],
+      site = !a && waypoint >= stops.length ? ranges[waypoint - stops.length] : undefined,
+      p = a ? objective(r) : site ?? stops[waypoint],
       id = a ? destination(r) : waypoint;
     const hidden = id === 10 && !r.found.includes(2);
     const drift = p && drifts.includes(p);
-    path = p ? route(r, hidden ? 7 : id, r.found, r.tow) : [];
+    path = site ? [site] : p ? route(r, hidden ? 7 : id, r.found, r.tow) : [];
     if (drift) {
       const end = path.indexOf(p);
       path = end >= 0 ? path.slice(0, end + 1) : [p];
@@ -631,7 +699,7 @@ export function freeRide(
             (a!.cleared.length + 1) +
             "/" +
             drifts.length
-          : t(stops[hidden ? 7 : id].name)) +
+          : t((site ?? stops[hidden ? 7 : id]).name)) +
         " · " +
         Math.round(km) +
         " m"
@@ -654,19 +722,34 @@ export function freeRide(
                 : "Zastav v kruhu|Stop inside circle",
             )
           : guidance;
-    el("trip").innerHTML = coinHTML(
-      a && j
-        ? "<strong>" +
-          t(j.name) +
-          "</strong><br>" +
-          hint +
-          "<br>♡ " +
-          Math.round(a.condition) +
-          "%　◷ " +
-          Math.ceil(a.left) +
-          " s"
-        : guidance || t("Voľná jazda|Free Ride") + (mobile ? "" : " · 🪙 " + s.money.toLocaleString(document.documentElement.lang)),
-    );
+    const line = !a && r.vehicle === tankId ? firingLine(r) : -1;
+    const atRange = line >= 0;
+    let status = guidance;
+    if (round) {
+      const counter =
+        round.mode === "timed"
+          ? "◷ " + Math.ceil(round.left) + " s"
+          : t("Strely|Shots") +
+            " " +
+            round.shots +
+            (round.mode === "accuracy" ? "/" + shotsPerRound : "");
+      status = `<strong>◎ ${t("Zásahy|Hits")} ${round.hits}</strong><br>${counter}`;
+    } else if (atRange) {
+      status = t(
+        abs(driver.v) > 1
+          ? "Zastav v kruhu|Stop in the ring"
+          : ranges[line].name,
+      );
+    } else if (a && j) {
+      status = `<strong>${t(j.name)}</strong><br>${hint}<br>♡ ${Math.round(a.condition)}%　◷ ${Math.ceil(a.left)} s`;
+    } else if (!guidance) {
+      status =
+        t("Voľná jazda|Free Ride") +
+        (mobile
+          ? ""
+          : " · 🪙 " + s.money.toLocaleString(document.documentElement.lang));
+    }
+    el("trip").innerHTML = coinHTML(status);
     const blade =
       el("ui").querySelector<HTMLButtonElement>("[data-free=blade]")!;
     const direction =
@@ -693,22 +776,28 @@ export function freeRide(
     const ready = a && canTransfer(r);
     const garageNearby = dist(r, stops[0]) < 13;
     const replay = !ready && !garageNearby && replayDiscovery();
+    button.classList.toggle("rangeAction", atRange);
     button.hidden =
-      !a?.phase && ((!ready && !garageNearby && !replay) || abs(driver.v) > 1);
+      !a?.phase &&
+      ((!ready && !garageNearby && !replay && !atRange) || abs(driver.v) > 1);
     button.textContent =
       (mobile ? "" : "E · ") +
       t(
         a?.phase
           ? "Preskočiť|Skip"
-          : replay
-            ? "Zopakovať úlohu|Replay challenge"
-            : !ready
-              ? "Garáž|Garage"
-              : j!.load < 0
-                ? "Pomôcť|Assist"
-                : a!.leg
-                  ? "Vyložiť|Unload"
-                  : "Naložiť|Load",
+          : atRange
+            ? round
+              ? "Ukončiť|End round"
+              : "Strelnica|Range"
+            : replay
+              ? "Zopakovať úlohu|Replay challenge"
+              : !ready
+                ? "Garáž|Garage"
+                : j!.load < 0
+                  ? "Pomôcť|Assist"
+                  : a!.leg
+                    ? "Vyložiť|Unload"
+                    : "Naložiť|Load",
       );
     const k = surface(r.x, r.z).kind;
     const terrain = t(surfaces[k]) + (driver.run.wheelspin > 2.4 ? t(" · Preklz| · Wheelspin") : "");
@@ -722,7 +811,7 @@ export function freeRide(
     el("rideCondition").style.width = driver.run.health + "%";
     el("rideCondition").style.background = driver.run.health > 44 ? (mobile ? "#2be34c" : "#58eda2") : "#ff6752";
     drawMap(el("mini") as HTMLCanvasElement, r, path, t);
-    ring.visible = arrow.visible = !!p && !hidden && dist(p, r) < 110;
+    ring.visible = arrow.visible = !!p && !hidden && !atRange && dist(p, r) < 110;
     if (p) {
       ring.position.set(p.x, height(p.x, p.z) + 0.16, p.z);
       ring.rotation.set(
@@ -741,7 +830,10 @@ export function freeRide(
       if (q) m.position.set(q.x, height(q.x, q.z) + 0.34, q.z);
     });
   }
-  const impact = new T.Vector3();
+  function smash(p: T.Vector3) {
+    gun.burst(p, "snow", s.reduced);
+    cannonSound("snow");
+  }
   function step(dt: number) {
     const a = r.trip;
     if (a?.phase) {
@@ -762,21 +854,31 @@ export function freeRide(
     const gas = +held("ArrowUp", "KeyW") - +held("ArrowDown", "KeyS"),
       turn = +held("ArrowRight", "KeyD") - +held("ArrowLeft", "KeyA");
     driver.step(dt, gas, turn, held("Space"), held("ShiftLeft", "ShiftRight"));
+    targets.step(dt, r, s.reduced);
     if (r.vehicle === tankId) {
+      if (round && firingLine(r) !== round.site) {
+        round = undefined;
+        notify("Opustil si strelnicu.|Left the firing line.");
+      }
       lookInput.step(dt, held);
       gun.step(driver.run, dt, s.reduced);
-      world.debris(dt, r);
-      const front = driver.run.workingBlade ? 4.8 : 2.65;
-      impact.set(
-        r.x + Math.sin(r.yaw) * front,
-        driver.run.y + 1,
-        r.z - Math.cos(r.yaw) * front,
-      );
-      if (world.practice.strike(impact)) {
-        gun.burst(impact, "snow", s.reduced);
-        cannonSound("snow");
+      if (round?.step(dt, gun.inFlight)) {
+        const record = round.finish((s.rangeBests ??= {}));
+        const result =
+          t("Zásahy|Hits") +
+          " · " +
+          round.hits +
+          " / " +
+          round.shots +
+          (record ? " · " + t("Nový rekord!|New record!") : "");
+        round = undefined;
+        updateHud();
+        menu("range", result);
+        return;
       }
-    }
+    } else if (gun.fx.visible) gun.updateParticles(dt);
+    world.debris(dt, r);
+    world.practice.collide(driver.run, smash);
     world.snow.prepareDrifts(a);
     const before = world.snow.area;
     world.snow.stamp(driver.run);
@@ -838,6 +940,10 @@ export function freeRide(
       accumulator = max(0, accumulator - stepSeconds);
       if (r.trip?.phase) driver.motion.capture();
       step(stepSeconds);
+      if (open) {
+        accumulator = 0;
+        return;
+      }
     }
     const nearest = nearbyDiscovery();
     if (nearbyChallenge >= 0 && dist(discoveries[nearbyChallenge], r) > 14)

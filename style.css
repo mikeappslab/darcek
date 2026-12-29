@@ -4131,3 +4131,47 @@ html:lang(sk) .home .menu .gold svg {
     opacity: 0;
   }
 }
+
+.garagePanel .garageActions:has([data-id="sell"]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4em;
+}
+.garage .garagePanel .garageFooter [data-id="sell"] {
+  background: #792f34;
+  color: #fff3df;
+  border-color: #ffb59e;
+}
+.ridePanel.range {
+  max-width: 34em;
+}
+.rangeOptions {
+  display: grid;
+  gap: 0.6em;
+}
+.rangeOptions button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+.rangeOptions small {
+  font-size: 0.82em;
+  font-weight: 800;
+}
+.rangeOptions button.gold small {
+  color: inherit;
+}
+.rangeResult {
+  display: block;
+  color: #a4ffca;
+  font-size: 1.4em;
+}
+@media (orientation: landscape) and (any-pointer: coarse), (orientation: landscape) and (max-width: 760px) {
+  .free #rideBottom > button.rangeAction {
+    left: var(--hud-left);
+    top: calc(var(--hud-top) + clamp(52px, 12vmin, 100px) + var(--hud-gap));
+    bottom: auto;
+    transform: none;
+  }
+}

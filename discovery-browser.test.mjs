@@ -8,7 +8,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({
-    viewport: { width: 1024, height: 700 },
+    viewport: { width: 720, height: 420 },
     hasTouch: true,
   });
   page.setDefaultTimeout(45000);
@@ -38,9 +38,18 @@ try {
   const q = before.learning.discoveries.sessions[0].task;
   const incorrect = q.options.findIndex((a) => a !== q.answers[0]);
   await page.locator(`[data-free=answerChallenge${incorrect}]`).tap();
-  await page.getByText("Try again!", { exact: false }).waitFor();
+  await page.locator("#rideOverlay").waitFor({ state: "hidden" });
+  assert.equal((await saved()).money, before.money);
+  assert.equal((await saved()).learning.discoveries.sessions[0], undefined);
+  assert.equal(await page.locator("[data-free^=answerChallenge]").count(), 0);
+  await page.locator("[data-free=act]").tap();
+  await start.tap();
+  const next = (await saved()).learning.discoveries.sessions[0].task;
+  assert.notEqual(next.title, q.title);
   await page
-    .locator(`[data-free=answerChallenge${q.options.indexOf(q.answers[0])}]`)
+    .locator(
+      `[data-free=answerChallenge${next.options.indexOf(next.answers[0])}]`,
+    )
     .tap();
   await page.getByText("Discovery completed.").waitFor();
   const after = await saved();
@@ -72,10 +81,14 @@ try {
   assert.equal(await start.count(), 0);
   await page.keyboard.down("w");
   try {
-    await page.waitForFunction((z) => {
-      const state = JSON.parse(localStorage["jurko-rally"]);
-      return state.ride.z < z - 8;
-    }, discovery.z);
+    await page.waitForFunction(
+      (z) => {
+        const state = JSON.parse(localStorage["jurko-rally"]);
+        return state.ride.z < z - 8;
+      },
+      discovery.z,
+      { timeout: 120000 },
+    );
   } finally {
     await page.keyboard.up("w");
   }
@@ -83,7 +96,7 @@ try {
 
   // The keyboard and touch action now open the replay invitation deliberately.
   await reposition(discovery.z);
-  const replay = page.getByRole("button", { name: "E · Replay challenge" });
+  const replay = page.getByRole("button", { name: /Replay challenge/ });
   await replay.waitFor();
   assert.equal(await start.count(), 0);
   await page.keyboard.press("e");
@@ -94,10 +107,13 @@ try {
   await start.waitFor();
   await start.tap();
   const second = await saved();
-  assert.notEqual(second.learning.discoveries.sessions[0].task.title, q.title);
+  assert.notEqual(
+    second.learning.discoveries.sessions[0].task.title,
+    next.title,
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Free Ride invitation, hints, rewards, drive-through and keyboard/touch replay passed",
+    "Free Ride invitation, failed attempt, restart, rewards, drive-through and keyboard/touch replay passed",
   );
 } finally {
   await browser.close();

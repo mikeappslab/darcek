@@ -38,7 +38,18 @@ The Lynx 55 is available in the garage from the start for 1,800 coins. Use **Tes
 - Hold left or right at a standstill to pivot. Use the usual accelerator, reverse and brake controls while turning.
 - Drag on the scenery to traverse and elevate the gun. **U / O** turn the turret, **I / K** raise and lower the barrel, **X** recenters, and **C** switches to the magnified gunner view.
 - Click the scenery, press **F** or tap **Fire**. Hold the button or key to fire every 2.6 seconds. The ring shows the trajectory at 25 m from the muzzle. The gunner view adds marks at 12 and 61 m. A raised plough limits depression over the nose.
+- In campaign and Free Ride, the two continuous belts press tread bars into snow as you turn, reverse and pivot. Lower the blade to clear snow ahead of the tracks.
 - In Free Ride, follow the road straight ahead from the garage. Three snowmen and four cottages with gold diamonds on their gables are set up for target practice. Shoot different parts of a wall to bring down the roof. Targets and buildings reset when you enter Free Ride again.
+
+### Free Ride ranges and villages
+
+Open the map with **M** or tap the minimap while driving the Lynx 55. Select **South range** near the garage or **Forest range** northwest of the market. Stop in the yellow circle between the flags, then press **E** or tap **Range**. Finish or cancel any active delivery first.
+
+Choose unlimited practice, five shots for accuracy or a 30-second challenge. The timer starts on your first shot. The farthest target moves, and each target pops back up four seconds after a hit. Stay inside the ring to finish. The game saves personal bests for each range and challenge. These rounds award no coins.
+
+Ordinary snowmen stand in Lakeside, Whispering Forest and Market. Drive into them, catch them with a plough or hit them with a shell to scatter their parts. They return when you reenter Free Ride.
+
+A wrong answer closes a Free Ride quiz without a payout. Stop at the same marker and press **E** or tap **Replay challenge** to start a new question. A correct answer earns 25 coins. Story learning missions keep their own rules.
 
 ### Winter deliveries
 
@@ -64,6 +75,8 @@ Smash another zombie within 2.5 seconds to keep a combo going. The 3rd, 5th, 8th
 Snow splashes onto the tractor for a few seconds. Speed, bumps and rockets shake it off. Snowmen never damage the tractor. Hard collisions with solid objects can dent the bodywork. Pick up a repair to straighten it out and recover up to 25% condition.
 
 ### Garage and rewards
+
+Choose **Sell** on any owned vehicle except Little Rusty. Confirm to receive half its current Garage price, including vehicles earned in older versions. Selling the selected vehicle switches you to Little Rusty. Purchased parts and attachments stay in the Garage. Finish or cancel any active Free Ride delivery before selling.
 
 Drag the tractor to rotate it, use the viewpoint and zoom buttons, or focus the preview and use the arrow keys. Use **Try** to preview a part before purchasing. Under **Wheels**, select an axle, a size (85%, 100% or 120%) and a tyre. Mix different choices on the two axles. **Buy & fit** applies the whole setup, charging once per new type. Wheels are shared across the garage, but each tractor remembers its fitted pair. Factory restores the original preview. Press Fit to save it.
 
@@ -105,6 +118,8 @@ The journal shows completed missions, vocabulary, badges and independent answers
 ## Development
 
 Use Node 24.2+ or 25. Run `npm ci`, then `npm run dev`. Edit vehicle stats, parts, stage themes and the bilingual dedication in `content.ts`. Stage lengths, objectives and clues are in `journey.ts`. Each stage has its own bends, gradient controls, bypass, surface patches and jump stations in `routes.ts`. The two road paths, checkpoints, simulation, scoring and cash challenge checks live in `rally.ts`. Run `npm run build` for the type-checked site and `npm run offline` to regenerate the single-file game after changes.
+
+After rebuilding the offline game, run `node range-browser.test.mjs` and `npm run garage:checkout` to check range records and vehicle resale. With the development server running, use `node discovery-browser.test.mjs` for quiz failure, retry and replay.
 
 Run `node tank.test.mjs` to check the tank model budget, pivot steering, blade contacts, snow clearing, muzzle alignment, ballistics, cooldown, scoring and cottage destruction.
 

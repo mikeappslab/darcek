@@ -1,3 +1,4 @@
+import { TankSnow } from "./tankSnow.ts";
 import { Plough } from "./plough.ts";
 import { soilTyre } from "./runningGear.ts";
 import * as T from "three";
@@ -127,6 +128,7 @@ export class SnowSystem extends Plough {
       marks: this.marks,
       grid: this.grid,
       detail: this.detail,
+      tankTreads: this.tankTreads,
       beam: this.beam,
       reach: this.reach,
       spindrift: this.spindrift,
@@ -297,11 +299,15 @@ export class SnowSystem extends Plough {
       else this.tyreLast.delete(id);
     }
   }
+  readonly tankTreads = { value: false };
+  private belts = new TankSnow();
   disconnect() {
+    this.belts.reset();
     super.disconnect();
     this.tyreLast.clear();
   }
   step(r: Run) {
+    this.tankTreads.value = r.vehicle === tankId;
     this.spray.fill(0);
     this.tyreSnow.fill(0);
     if (r.air || r.recover || r.track.gap(r.d)) {
@@ -342,6 +348,7 @@ export class SnowSystem extends Plough {
           this.tyreLast.delete(id);
           continue;
         }
+        if (r.vehicle === tankId) continue;
         this.stamp(
           id,
           x,
@@ -350,7 +357,7 @@ export class SnowSystem extends Plough {
           choice.tyre,
           Math.min(
             250,
-            (r.vehicle === tankId ? 115 : 61) +
+            61 +
               Math.abs(r.land) * 250 +
               (kind === 5 ? 25 : 0) +
               (kind === 4 ? Math.min(68, Math.abs(r.slip) * 12) : 0),
@@ -359,6 +366,28 @@ export class SnowSystem extends Plough {
           depth > 0,
         );
       }
+    }
+    if (r.vehicle === tankId) {
+      this.belts.stamp(r, this.grid.value.z, (x, d, pressure, bar) => {
+        const i = this.index(x, d);
+        if (i < 0 || (this.data[i + 3] === 255 && !this.data[i + 1])) return;
+        if (this.data[i] > pressure) return;
+        if (!this.data[i + 1] && !this.data[i]) {
+          const kind = r.track.surface(x, d);
+          if (kind !== 3 && kind !== 4 && !snowDepth(r.track, x, d, kind))
+            return;
+        }
+        if (
+          this.data[i] === pressure &&
+          this.data[i + 2] === bar &&
+          !this.data[i + 1]
+        )
+          return;
+        this.index(x, d, true);
+        this.data[i] = pressure;
+        this.data[i + 1] *= 0.24;
+        this.data[i + 2] = bar;
+      });
     }
     this.trail(r, r.track);
     this.flush();
@@ -378,7 +407,7 @@ export class SnowSystem extends Plough {
 export function snowMaterial(
   inputs: Pick<
     SnowSystem,
-    "grid" | "detail" | "beam" | "reach" | "spindrift"
+    "grid" | "detail" | "beam" | "reach" | "spindrift" | "tankTreads"
   > & { marks: { value: T.DataTexture } },
   world = false,
 ) {
@@ -394,6 +423,7 @@ export function snowMaterial(
     shader.uniforms.spindrift = inputs.spindrift;
     shader.uniforms.grainMap = { value: roadNoise() };
     shader.uniforms.detail = inputs.detail;
+    shader.uniforms.tankTreads = inputs.tankTreads;
     shader.uniforms.beam = inputs.beam;
     shader.uniforms.reach = inputs.reach;
     shader.vertexShader =

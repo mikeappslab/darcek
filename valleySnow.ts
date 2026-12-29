@@ -1,3 +1,4 @@
+import { TankSnow } from "./tankSnow.ts";
 import { soilTyre } from "./runningGear.ts";
 import { Plough } from "./plough.ts";
 import * as T from "three";
@@ -79,6 +80,7 @@ export class ValleySnow extends Plough {
         marks: this.page(x / 96, z / 96).marks,
         grid: { value: new T.Vector4(x - 48, z - 48, res / size, 0.5 / size) },
         detail: this.detail,
+        tankTreads: this.tankTreads,
         beam: this.beam,
         reach: this.reach,
         spindrift: this.spindrift,
@@ -115,7 +117,10 @@ export class ValleySnow extends Plough {
   bankHeight(x: number, d: number) {
     return this.read(x, -d, 1);
   }
+  readonly tankTreads = { value: false };
+  private belts = new TankSnow();
   disconnect() {
+    this.belts.reset();
     super.disconnect();
     this.tracks.clear();
   }
@@ -226,8 +231,10 @@ export class ValleySnow extends Plough {
     }
   }
   stamp(r: Run) {
+    this.tankTreads.value = r.vehicle === tankId;
     this.tyreSnow.fill(0);
     this.sweep(r, res);
+    if (r.air || r.recover) this.belts.reset();
     if (
       r.air ||
       r.recover ||
@@ -265,13 +272,8 @@ export class ValleySnow extends Plough {
         this.read(x, z, 1);
       soilTyre(wheel, kind, depth);
       if (i % 2) this.tyreSnow[i >> 1] = depth;
-      this.track(
-        i,
-        x,
-        z,
-        k * (r.vehicle === tankId ? 0.45 : i % 2 ? 0.37 : 0.3),
-        wheel.spin,
-      );
+      if (r.vehicle === tankId) continue;
+      this.track(i, x, z, k * (i % 2 ? 0.37 : 0.3), wheel.spin);
       if (i % 2 && r.running.dual)
         this.track(
           i + 4,
@@ -280,6 +282,17 @@ export class ValleySnow extends Plough {
           0.36 * k,
           wheel.spin,
         );
+    }
+    if (r.vehicle === tankId) {
+      this.belts.stamp(r, res, (x, d, pressure, bar) => {
+        const z = -d,
+          bank = this.read(x, z, 1);
+        if (!bank && this.read(x, z, 3) === 1) return;
+        if (this.read(x, z, 0) * 255 > pressure) return;
+        this.dot(x, z, 0, pressure);
+        this.dot(x, z, 2, bar, true);
+        if (bank) this.dot(x, z, 1, Math.round(bank * 60), true);
+      });
     }
     if (r.tow && !r.tow.air) {
       const p = r.tow.current;

@@ -78,6 +78,7 @@ export function cannon(
   held: (...keys: string[]) => boolean,
   sound: (cue: Impact | "reload" | "fire") => void,
   hit: (r: Run, p: T.Vector3, v: T.Vector3) => Impact | undefined = campaignHit,
+  onFire?: () => void,
 ) {
   const fx = new T.Group();
   scene.add(fx);
@@ -161,6 +162,7 @@ export function cannon(
   }
   reset();
   function burst(p: T.Vector3, kind: Impact | "muzzle", reduced: boolean) {
+    fx.visible = true;
     const muzzle = kind === "muzzle",
       wood = kind === "timber";
     const count = reduced ? 10 : muzzle ? 18 : wood ? 65 : 46;
@@ -213,6 +215,7 @@ export function cannon(
       cool = reload;
       flight = 0;
       shell.visible = true;
+      onFire?.();
       sound("fire");
       const heading = r.track.heading(r.d);
       r.vx -= 0.29 * (dir.x * Math.cos(heading) + dir.z * Math.sin(heading));
@@ -240,6 +243,9 @@ export function cannon(
         }
       }
     }
+    updateParticles(dt);
+  }
+  function updateParticles(dt: number) {
     let count = 0,
       mists = 0;
     for (const f of puff) {
@@ -320,5 +326,16 @@ export function cannon(
         "translate3d(" + mark.x * 50 + "vw," + -mark.y * 50 + "vh,0)";
     }
   }
-  return { reset, step, view, fx, burst, aim };
+  return {
+    reset,
+    step,
+    view,
+    fx,
+    burst,
+    aim,
+    updateParticles,
+    get inFlight() {
+      return shell.visible;
+    },
+  };
 }

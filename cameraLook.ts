@@ -27,6 +27,16 @@ export function cameraLook(canvas: HTMLCanvasElement) {
     },
     yaw: 0,
     pitch: 0,
+    faceRange(heading: number) {
+      queued = false;
+      targetYaw =
+        this.yaw +
+        Math.atan2(
+          Math.sin(-heading - this.yaw),
+          Math.cos(-heading - this.yaw),
+        );
+      targetPitch = 0;
+    },
     reset() {
       queued = false;
       targetYaw = targetPitch = 0;

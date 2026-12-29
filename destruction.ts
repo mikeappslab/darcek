@@ -1,6 +1,10 @@
 import * as T from "three";
 import { snowman } from "./models.ts";
-import { height } from "./trails.ts";
+import { height, stops } from "./trails.ts";
+import { chassis } from "./content.ts";
+import { bladePoint } from "./plough.ts";
+import type { Run } from "./rally.ts";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Cottages are built from courses of staggered timber, with a separate
 // support test for each half of the pitched roof. One draw per cottage.
@@ -284,26 +288,80 @@ export function cottageFrame(
   return { strike, contains, step, reset, mesh };
 }
 
-export function snowTargets(scene: T.Scene) {
-  const targets = [
+// Keep each intact figure to one draw. Reveal the separate parts only on impact.
+function figure(color: number) {
+  const man = snowman(new T.Group(), "friend", color);
+  man.updateMatrixWorld(true);
+  const parts: T.BufferGeometry[] = [];
+  man.traverse((m) => {
+    if (!(m instanceof T.Mesh)) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(m.matrixWorld);
+    for (const key of Object.keys(g.attributes))
+      if (key !== "position" && key !== "normal") g.deleteAttribute(key);
+    const colors = new T.BufferAttribute(
+      new Float32Array(g.attributes.position.count * 3),
+      3,
+    );
+    const { r, g: green, b } = m.material.color;
+    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, r, green, b);
+    g.setAttribute("color", colors);
+    parts.push(g);
+  });
+  const whole = new T.Mesh(
+    mergeGeometries(parts),
+    new T.MeshLambertMaterial({ vertexColors: true }),
+  );
+  whole.receiveShadow = true;
+  return { man, whole };
+}
+
+export function snowTargets(
+  scene: T.Scene,
+  blocked: (x: number, z: number, r: number) => boolean,
+) {
+  const spots = [
     [0, 322],
     [-6, 301],
     [6, 290],
-  ].map(([x, z]) => {
-    const man = snowman(scene, "sleepy");
+  ];
+  for (const id of [2, 5, 8]) {
+    const center = stops[id];
+    let count = 0;
+    for (let i = 0; i < 32 && count < 5; i++) {
+      const angle = i * 2.4,
+        radius = 8.5 + (i % 4) * 2;
+      const x = center.x + Math.sin(angle) * radius,
+        z = center.z + Math.cos(angle) * radius;
+      if (
+        blocked(x, z, 1.8) ||
+        spots.some(([a, b]) => Math.hypot(a - x, b - z) < 3.5)
+      )
+        continue;
+      spots.push([x, z]);
+      count++;
+    }
+  }
+  const styles = [0xe42534, 0x098978, 0x4556c4].map(figure);
+  const targets = spots.map(([x, z], i) => {
+    const style = styles[i % styles.length];
+    const man = style.man.clone(),
+      whole = style.whole.clone();
+    scene.add(man, whole);
     man.position.set(x, height(x, z), z);
+    whole.position.copy(man.position);
     const pieces = man.children.map((m) => ({
       m,
       start: m.position.clone(),
       q: m.quaternion.clone(),
       v: new T.Vector3(),
     }));
-    return { man, pieces, age: -1 };
+    return { man, whole, pieces, age: -1 };
   });
-  function reset(enabled: boolean) {
+  function reset() {
     for (const t of targets) {
       t.age = -1;
-      t.man.visible = enabled;
+      t.whole.visible = t.man.visible = false;
       for (const p of t.pieces) {
         p.m.position.copy(p.start);
         p.m.quaternion.copy(p.q);
@@ -321,6 +379,8 @@ export function snowTargets(scene: T.Scene) {
       )
         continue;
       t.age = 0;
+      t.whole.visible = false;
+      t.man.visible = true;
       for (const part of t.pieces) {
         part.v
           .set(Math.random() - 0.5, 0.6 + Math.random(), Math.random() - 0.5)
@@ -333,8 +393,8 @@ export function snowTargets(scene: T.Scene) {
   function step(dt: number, eye: { x: number; z: number }) {
     for (const t of targets) {
       if (t.age < 0) {
-        t.man.visible =
-          Math.hypot(eye.x - t.man.position.x, eye.z - t.man.position.z) < 145;
+        t.whole.visible =
+          Math.hypot(eye.x - t.man.position.x, eye.z - t.man.position.z) < 115;
         continue;
       }
       if (!t.man.visible) continue;
@@ -363,6 +423,49 @@ export function snowTargets(scene: T.Scene) {
       }
     }
   }
-  reset(false);
-  return { strike, step, reset };
+  const impact = new T.Vector3();
+  function collide(r: Run, burst: (p: T.Vector3) => void) {
+    if (r.air || r.recover) return;
+    const c = Math.cos(r.yaw),
+      s = Math.sin(r.yaw),
+      scale = chassis[r.vehicle].scale;
+    for (const t of targets) {
+      if (t.age >= 0) continue;
+      const base = t.man.position;
+      const x = base.x - r.x,
+        d = -base.z - r.d;
+      if (x * x + d * d > 81) continue;
+      const across = Math.max(0, Math.abs(x * c - d * s) - 1.4 * scale);
+      const along = Math.max(0, Math.abs(x * s + d * c) - 2.4 * scale);
+      let hit = across * across + along * along <= 0.9 * 0.9;
+      if (!hit && r.blade) {
+        const a = bladePoint(r, 0);
+        for (const side of [-1, 1]) {
+          const b = bladePoint(r, side);
+          const u = b.x - a.x,
+            v = b.d - a.d;
+          const fraction = Math.max(
+            0,
+            Math.min(
+              1,
+              ((base.x - a.x) * u + (-base.z - a.d) * v) / (u * u + v * v),
+            ),
+          );
+          if (
+            Math.hypot(
+              base.x - a.x - u * fraction,
+              -base.z - a.d - v * fraction,
+            ) < 1.06
+          )
+            hit = true;
+        }
+      }
+      if (!hit) continue;
+      impact.copy(base);
+      impact.y += 1.15;
+      if (strike(impact)) burst(impact);
+    }
+  }
+  reset();
+  return { strike, step, reset, collide };
 }

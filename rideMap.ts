@@ -1,3 +1,4 @@
+import { ranges } from "./ranges";
 import {
   roads,
   stops,
@@ -63,6 +64,24 @@ export function drawMap(
       c.fillText(t(p.name), p.x, y);
     }
   });
+  for (const site of ranges) {
+    for (const [i, color] of [
+      "#152f42",
+      "#ff473c",
+      "white",
+      "#e42835",
+    ].entries())
+      circle(site, (large ? 16 : 7) * [1, 0.88, 0.61, 0.32][i], color);
+    if (large) {
+      c.textAlign = "left";
+      c.font = "900 19px Nunito";
+      c.strokeStyle = "#15394b";
+      c.lineWidth = 6;
+      c.strokeText(t(site.name), site.x + 21, site.z + 6);
+      c.fillStyle = "#ffdf69";
+      c.fillText(t(site.name), site.x + 21, site.z + 6);
+    }
+  }
   c.translate(r.x, r.z);
   c.rotate(r.yaw);
   const size = large ? 22 : 10;

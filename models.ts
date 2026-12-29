@@ -93,8 +93,8 @@ export function gift(a: Obj, c = red) {
   for (let i of [-1, 1])
     ball(a, gold, i * 0.15, 1.1, 0, 0.2, 0.1, 0.1).rotation.z = i * 0.45;
 }
-function hat(p: Obj) {
-  peak(p, red, 0, 0.22, 0, 0.44, 0.55);
+function hat(p: Obj, color = red) {
+  peak(p, color, 0, 0.22, 0, 0.44, 0.55);
   cyl(p, white, 0, 0, 0, 0.435, 0.115);
   ball(p, white, 0, 0.48, 0, 0.11);
 }
@@ -483,10 +483,10 @@ export function tractor(p: Obj) {
     jets,
   };
 }
-export function snowman(p: Obj, kind = "friend") {
+export function snowman(p: Obj, kind = "friend", color = red) {
   const a = group(p),
     zombie = kind !== "friend",
-    scarf = zombie ? (kind === "giant" ? 0x783cba : 0x058c86) : red;
+    scarf = zombie ? (kind === "giant" ? 0x783cba : 0x058c86) : color;
   ball(a, white, 0, 0.8, 0, 1);
   ball(a, zombie ? 0xd4f6ff : white, 0, 1.99, 0, 0.68);
   const crystal = assets.clone("snowball");
@@ -562,7 +562,7 @@ export function snowman(p: Obj, kind = "friend") {
     cyl(cap, 0x413269, 0, 0.39, 0, 0.51, 0.62);
     cyl(cap, -0x92fa51, 0, 0.22, 0, 0.526, 0.104);
     box(cap, gold, 0, 0.22, 0.52, 0.21, 0.19, 0.07);
-  } else hat(cap);
+  } else hat(cap, color);
   return a;
 }
 export function sled(p: Obj) {

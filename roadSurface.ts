@@ -51,6 +51,7 @@ export function roadNoise() {
 export const shared = `
 uniform sampler2D marks;
 uniform float detail;
+uniform bool tankTreads;
 uniform vec4 grid,beam;
 varying vec3 roadUV,terrainPos;
 varying float cover;
@@ -70,6 +71,9 @@ vec4 sampleField(vec2 p,vec2 offset){
 }
 // Four bilinear taps soften diagonals without blurring the tyre centres.
 vec4 imprint(vec2 p){
+ // Belt marks already have filtered edges. The wider tyre filter would
+ // average adjacent crossbars together on the low-resolution field.
+ if(tankTreads) return sampleField(p,vec2(0.));
  #ifdef VALLEY
  vec2 w=min(vec2(.09),max(vec2(0.),48.-abs(terrainPos.xz-grid.xy-48.)));
  #else
@@ -118,7 +122,7 @@ if(kind!=3. && kind!=6.){
 }
 #endif
 float poolWater=0.;
-float rut=tr.r*.34+tr.b*.21;
+float rut=tr.r*.34+tr.b*(tankTreads ? .38 : .21);
 diffuseColor.rgb*=1.+(.2*grit+.18*clod)*nearFade+.12*patchiness;
 if(kind<.5){
  // Worn asphalt showing through the ploughed strip.

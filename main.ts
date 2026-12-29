@@ -1194,6 +1194,7 @@ function garagePage() {
       <div class="garageActions">
         ${b("buy", !own ? t("Kúpiť|Buy") + " · 🪙 " + m.cost : view === s.vehicle ? t("✓ Vybrané|✓ Selected") : t("Vybrať|Select"), view === s.vehicle ? "active" : "gold")}
         ${b("testDrive", "Skúšobná jazda|Test drive")}
+        ${own && view !== 0 ? b("sell", t("Predať|Sell") + " · 🪙 " + m.cost / 2) : ""}
       </div>
       ${fromGarage === "free" ? b("free", "Voľná jazda →|Free Ride →", "gold") : b("play", "Trate →|Tracks →", "gold")}
     </footer>
@@ -1349,9 +1350,9 @@ function results(r: Run) {
   );
 }
 // Keep the preview and draft intact until the native dialog closes.
-async function money(n: number, item: string) {
+async function money(n: number, item: string, sale = false) {
   if (!n) return true;
-  if (s.money < n) {
+  if (!sale && s.money < n) {
     notify("Chýbajú mince. Zopakuj si trať!|Need more coins? Replay a stage!");
     return false;
   }
@@ -1359,12 +1360,13 @@ async function money(n: number, item: string) {
   dialog.className = "checkoutDialog";
   dialog.setAttribute("aria-labelledby", "purchaseTitle");
   dialog.innerHTML = coinHTML(`<form method="dialog">
-    <h2 id="purchaseTitle">${t("Potvrdiť nákup?|Confirm purchase?")}</h2>
+    <h2 id="purchaseTitle">${t(sale ? "Potvrdiť predaj?|Confirm sale?" : "Potvrdiť nákup?|Confirm purchase?")}</h2>
     <p>${item}</p>
-    <div>🪙 ${n}</div>
-    <small>${t("Po nákupe ti zostane|Balance after purchase")} · 🪙 ${s.money - n}</small>
+    ${sale && view === s.vehicle ? "<small>" + t("Po predaji presadneš do traktora Hrdzavček.|You’ll switch to Little Rusty.") + "</small>" : ""}
+    <div>🪙 ${sale ? "+" : ""}${n}</div>
+    <small>${t(sale ? "Po predaji budeš mať|Balance after sale" : "Po nákupe ti zostane|Balance after purchase")} · 🪙 ${s.money + (sale ? n : -n)}</small>
     <footer><button autofocus value="cancel" data-id="cancelBuy">${t("Zrušiť|Cancel")}</button>
-    <button class="gold" value="buy" data-id="confirmBuy">${t("Kúpiť|Buy")}</button></footer>
+    <button class="gold" value="confirm" data-id="${sale ? "confirmSell" : "confirmBuy"}">${t(sale ? "Predať|Sell" : "Kúpiť|Buy")}</button></footer>
   </form>`);
   document.body.append(dialog);
   const closed = new Promise<void>(
@@ -1373,9 +1375,13 @@ async function money(n: number, item: string) {
   dialog.showModal();
   await closed;
   dialog.remove();
-  if (dialog.returnValue !== "buy" || screen !== "garage" || s.money < n)
+  if (
+    dialog.returnValue !== "confirm" ||
+    screen !== "garage" ||
+    (!sale && s.money < n)
+  )
     return false;
-  s.money -= n;
+  s.money += sale ? n : -n;
   tone(1080, 0.4);
   return true;
 }
@@ -1758,6 +1764,33 @@ async function click(id: string) {
     }
     draft = undefined;
     previewPart = "";
+  } else if (id === "sell") {
+    if (screen !== "garage" || !view || !s.garage.includes(view)) return;
+    if (s.ride?.trip)
+      return notify(
+        "Najprv dokonči alebo zruš úlohu.|Finish or cancel the current job before selling.",
+      );
+    const sold = view;
+    if (!(await money(fleet[sold].cost / 2, t(fleet[sold].name), true))) return;
+    s.garage = s.garage.filter((v) => v !== sold);
+    if (s.vehicle === sold) s.vehicle = 0;
+    if (s.ride?.vehicle === sold) {
+      s.ride.vehicle = 0;
+      s.ride.tow = equipment(s.haul);
+      s.ride.tail = s.ride.yaw;
+    }
+    view = s.vehicle;
+    tab = 0;
+    draft = undefined;
+    previewPart = "";
+    save();
+    busy = true;
+    try {
+      if (!game.assets.ready(view, s.quality))
+        await game.assets.prepare(view, s.quality);
+    } finally {
+      busy = false;
+    }
   } else if (id === "buy") {
     if (!s.garage.includes(view)) {
       if (!(await money(fleet[view].cost, t(fleet[view].name)))) return;
